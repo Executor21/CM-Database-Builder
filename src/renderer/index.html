@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>CM Database Tool</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><img class="logo" src="icon.png" alt=""><div><div class="b1">CM Database Tool</div><div class="b2">Championship Manager 01/02</div></div></div>
+    <nav id="nav"></nav>
+    <div class="side-foot" id="sideDb"></div>
+  </aside>
+  <main id="main"></main>
+</div>
+<div id="busy" class="busy hidden"><div class="spinner"></div><div id="busyText">…</div><div id="barWrap" class="barwrap hidden"><div class="bar"><div id="barFill"></div></div></div><div id="busyDetail" class="busydetail"></div></div>
+<div id="toast" class="toast hidden"></div>
+<script src="titlecase.js"></script>
+<script src="renderer.js"></script>
+</body>
+</html>

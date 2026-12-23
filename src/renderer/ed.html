@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
+<title>CM Database Builder</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="ed.css">
+</head>
+<body>
+<div id="bar" class="bar"></div>
+<div class="body">
+  <div class="listpane"><div class="listcap" id="listcap"></div><select id="kindsel" class="hide"><option value="players">Players</option><option value="nonplayers">Non-players</option></select><input id="q" placeholder="Search…" class="hide"><div id="list" class="list"></div></div>
+  <div class="detail"><div id="title" class="title"></div><div id="subs" class="subs"></div><div id="form" class="form"></div></div>
+</div>
+<div id="msg" class="msg"></div>
+<div id="status" class="status">No database open</div>
+<script src="ed.js"></script>
+<script src="ed2.js"></script>
+</body>
+</html>

@@ -1,0 +1,54 @@
+{
+  "name": "cm-database-builder",
+  "version": "1.8.0",
+  "description": "CM Database Builder: build Championship Manager 01/02 databases with new nations, clubs, players and staff, with the game limits checked",
+  "main": "dist/main/main.js",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node scripts/build.mjs && node --test dist-test/*.test.js",
+    "start": "npm run build && electron .",
+    "dist": "node scripts/build.mjs app && electron-builder --win portable",
+    "dist32": "node scripts/build.mjs app && electron-builder --win portable --ia32",
+    "dist:win7": "node scripts/build.mjs app win7 && electron-builder --win portable --x64 --ia32 -c.electronVersion=22.3.27"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "unzipper": "^0.10.14"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "@types/node": "^26.6.12",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.28.2",
+    "resedit": "^2.0.3",
+    "typescript": "^7.1.2"
+  },
+  "keywords": [],
+  "author": "Executor21",
+  "productName": "CM Database Builder",
+  "build": {
+    "appId": "net.executor21.cmdatabasebuilder",
+    "productName": "CM Database Builder",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**/*",
+      "package.json",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/app.ico",
+      "signAndEditExecutable": false
+    },
+    "portable": {
+      "artifactName": "CM Database Builder ${version} ${arch}.exe"
+    },
+    "afterPack": "scripts/afterPack.js"
+  }
+}

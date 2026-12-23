@@ -1,0 +1,48 @@
+# Changelog
+
+## 1.8
+- New Database from an old database (70-71 ...) no longer stops with "internal check failed: derived data of the new database is inconsistent {nations:1}": the club and staff counters in nation.dat that the old database had wrong are recomputed (the result says how many).
+- File > Save Database As: choose a folder (new or empty); the whole database is copied there (and the new exe, if there is one, next to it) and you go on editing in the new folder.
+- Staff pages work: Pers (names, birth date, nations), Contr (club, job, joined, contract end, wage, value, caps), Traits (personality), Prefs (favourite and disliked clubs and people), Pos (position ratings), Player (ratings and attributes; for non-players their own), Hist (career history).
+- Nation: continent (pick) and federation. Cont: page 2 lists the nations of the continent.
+- ClCmp: page 3 lists the clubs of the competition, how many there are and how many the game needs.
+
+## 1.7
+- New stadiums (Stadia tab), new cities (Cities tab) and new club competitions (ClCmp tab): the "+ New" line at the top of the list. A new competition is a copy of another one (you can name which); the ids of the national competitions move up by one everywhere they are used (the same way Adapt does it). A new competition has no clubs: give it clubs through their Division on the Clubs tab.
+- Club tabs of the official Editor: 2 Stadium (pick the club's stadium), 3 Prefs (favourite and disliked staff, rival clubs), 4 Colours (the six kit colours with a sample), 5 Board (chairman, directors, manager, assistant: shown; people join the board through the Contr page of Staff), 6 Roster.
+
+## 1.6
+- All the pages of the official Editor are in now: Stadia, Cities, Cont, StCmp, ClCmp, IntCmp, Refs, Colour, 1st, 2nd, Cmn, Cfg and Weath (stadiums, cities, continents, awards, club and international competitions with their histories, referees, colours, the three name tables, every .cfg file of the database folder, and the weather regions).
+- Renaming works on the lists: change the name in the form of a nation, club, competition, award, colour or continent and press Save. The names that cm0102.exe looks up (the game stops without them) are renamed too: you give the new exe a name once, and it is made from the original cm0102.exe and put next to the Data folder. It is made again after every rename (a second rename of the same thing, or going back to the old name, is handled). A club that is renamed is also changed in euro.cfg. The original exe is never changed. Tools > New Game Exe makes it again or changes its name.
+- Typing on the list jumps to the first name that starts with the letters (type "e" then "t" then "r" and the list goes to the first name that starts with "etr"). Works in every list, also in the long ones (140,000 people, 13,000 clubs, the name tables), and the Up and Down keys move through the list.
+- After a save the list stays on the same record.
+- A nation or club whose short name was the same as the long name gets the new short name too.
+
+## 1.5
+- Rename Nation: euro.cfg is checked before anything is changed. A read-only mark is cleared, a locked file is tried again, and when it still cannot be written the rename stops with a clear message and changes nothing (before: "EPERM: operation not permitted").
+
+## 1.4
+- Rename Nation also changes the header in euro.cfg (a copy of the old file is kept). The game finds each nation of euro.cfg by its English name and, when it cannot, hangs silently at "Initialising game data"; this was the crash after renaming a nation that is listed there (Greece, Finland and the other European nations).
+- The short names of the nation and of its two national teams follow the rename.
+- The names in the exe are written well away from the end of the new exe section.
+
+## 1.3
+- New Database with "erase history" no longer leaves the competition history empty: the latest season of every competition is kept. The game reads the last winner of some competitions (the European Champions League for the Intercontinental Cup, Asian and African cups) and stops with world_club_cup..cpp 209 when there is none. Databases made with 1.0 to 1.2 and the erase option need to be created again.
+
+## 1.2
+- The lists (Staff, Clubs) show every record: they load 300 more when you scroll down, and have a search box. Staff has a Players / Non-players switch.
+- Import of people: new "merge" mode (the default). People that are in the database already (same name and date of birth; a staff_id is trusted only when it is the same person) are updated, only the others are added. A full export imported into the database it came from changes nothing and adds nobody twice. Before, "add as new" put everybody in a second time and the club squads overflowed ("no free place").
+- The import dialog explains this when it stops, and the confusing "looks like the same person twice" text is gone.
+
+## 1.1
+- Import from xlsx/csv fixed: a DB Tool export of the whole game (139,769 players) now imports in full. The game's real values are accepted: player home, current and world reputation 0 (and -1), squad numbers up to 99, non-player ability -1. Before, every such row stopped the import.
+- The import asks first what the file holds (add as new people, or change existing people by staff_id), checks the whole file, and shows a clear result in the dialog (rows, problems, fixes, duplicates left out, backup) instead of raw text.
+- Tested: the 139,769 players of the clean 3.9.68 database, exported to xlsx, imported into a new blank database (check 17 s, import 4 s, re-read from disk verified, no problems).
+
+## 1.0
+- First version. Built on the CM Database Tool code (reading and writing the Data files) with a window like the official CM 01/02 Editor.
+- Create a new database from a template Data folder, or open one.
+- Add nations (with a senior and an under-21 team) and clubs. Rename a nation (the exe is changed to look for the new name).
+- Generate players and staff at random, or import new clubs, nations and people from xlsx/csv.
+- Check Database: the game limits (league sizes, nations per continent, squads, ages, places per club).
+- Not in this version: deleting clubs and nations, editing players and staff in the form (use CM Database Tool), Greek language.

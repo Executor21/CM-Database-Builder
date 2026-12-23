@@ -303,7 +303,9 @@
       var sd = p.stadium || {};
       $("form").appendChild(el("h3", "", "Stadium")); tf("Stadium (pick from the list)", c.label, "stadium", { list: "dl-stad" }); tf("Capacity", sd.capacity, null, { ro: true }); tf("Seating", sd.seating, null, { ro: true });
       $("form").appendChild(el("div", "note", "Change the stadium itself (name, city, capacity) on the Stadia tab; a new one is added there too."));
-      H.saveBtn("Save Stadium", function () { finish(call("edClubSetStadium", st.dir, clubId(p), collect().stadium)); });
+      var r = p.row || {};
+      tf("Attendance", r.attendance, "attendance"); tf("Minimum attendance", r.min_attendance, "min_attendance"); tf("Maximum attendance", r.max_attendance, "max_attendance");
+      H.saveBtn("Save Stadium", function () { var o = collect(); finish(call("edClubSetStadium", st.dir, clubId(p), o.stadium).then(function () { return call("edClubSave", st.dir, clubId(p), { attendance: o.attendance, min_attendance: o.min_attendance, max_attendance: o.max_attendance }); })); });
     });
   };
   EDX.clubSub[2] = function (p) {
@@ -344,12 +346,44 @@
   function title(n) { return n.replace(/_/g, " ").replace(/^./, function (c) { return c.toUpperCase(); }); }
   function pKind(p) { return p.isPlayer ? "players" : "nonplayers"; }
   function pSave(p, fields, kind) { return call("edSave", st.dir, { edits: [{ staff_id: p.staff_id, kind: kind || pKind(p), fields: fields }] }); }
-  EDX.subs.staff = ["1. Pers", "2. Contr", "3. Traits", "4. Prefs", "5. Pos", "6. Player", "7. Hist"];
+  EDX.subs.staff = ["1. Pers", "2. Contr", "3. Traits", "4. Prefs", "5. Coach", "6. Types", "7. Pos", "8. Player", "9. Hist"];
+  var ABIL = [["ca", "Current ability"], ["pa", "Potential ability"], ["home_rep", "Home reputation"], ["current_rep", "Current reputation"], ["world_rep", "World reputation"]];
+  var ABIL_SET = {}; ABIL.forEach(function (k) { ABIL_SET[k[0]] = 1; });
+  // Handyman / +1 / -1 under a page of attributes: +1 and -1 change every attribute shown (kept inside 0-20); Handyman puts every attribute at the average of the page
+  function stepButtons(pick) {
+    var f = $("form"), b = el("div", "histbtns");
+    function inputs() { return [].filter.call(document.querySelectorAll("#form [data-key]"), function (i) { return pick(i.getAttribute("data-key")); }); }
+    function put(i, v) { i.value = String(Math.max(0, Math.min(20, v))); }
+    [["Handyman", function () { var a = inputs(), t = 0; a.forEach(function (i) { t += Number(i.value) || 0; }); var avg = a.length ? Math.round(t / a.length) : 0; a.forEach(function (i) { put(i, avg); }); }],
+     ["+1", function () { inputs().forEach(function (i) { put(i, (Number(i.value) || 0) + 1); }); }],
+     ["-1", function () { inputs().forEach(function (i) { put(i, (Number(i.value) || 0) - 1); }); }]].forEach(function (x) { var k = el("button", "", x[0]); k.onclick = x[1]; b.appendChild(k); });
+    f.appendChild(el("span")); f.appendChild(b);
+  }
+  var COACH_SKIP = { formation_preferred: 1 };
+  EDX.staffSub[4] = function (p) {
+    if (!p.isNonPlayer) { $("form").appendChild(el("div", "note", "Coaching abilities are for staff (managers, coaches, scouts, physios). This person has no non-player record.")); return; }
+    var f = $("form"), np = p.nonplayer;
+    f.appendChild(el("h3", "", "Non-playing ability"));
+    ABIL.forEach(function (k) { tf(k[1], np[k[0]], k[0]); });
+    f.appendChild(el("h3", "", "Non-playing attributes (0-20)"));
+    p.meta.nonplayer.filter(function (m) { return !ABIL_SET[m.name] && !/^pref_/.test(m.name) && !COACH_SKIP[m.name]; }).forEach(function (m) { tf(title(m.name.replace(/_np$/, "")) + " (" + m.lo + "-" + m.hi + ")", np[m.name], m.name); });
+    stepButtons(function (k) { return ABIL_SET[k] ? null : k; });
+    H.saveBtn("Save Coach", function () { finish(pSave(p, collect(), "nonplayers")); });
+  };
+  EDX.staffSub[5] = function (p) {
+    if (!p.isNonPlayer) { $("form").appendChild(el("div", "note", "Types are for staff. This person has no non-player record.")); return; }
+    var np = p.nonplayer;
+    $("form").appendChild(el("h3", "", "Preferred formation (number, -1 none)")); tf("Preferred formation", np.formation_preferred, "formation_preferred");
+    $("form").appendChild(el("h3", "", "Preferred player models (a person's id, -1 none)"));
+    [["pref_gk", "Goalkeeper"], ["pref_sw", "Sweeper"], ["pref_d", "Defender"], ["pref_wb", "Wing back"], ["pref_dm", "Def Midfielder"], ["pref_m", "Midfielder"], ["pref_am", "Att Midfielder"], ["pref_st", "Attacker"]].forEach(function (k) { tf(k[1], np[k[0]], k[0]); });
+    H.saveBtn("Save Types", function () { finish(pSave(p, collect(), "nonplayers")); });
+  };
+
   EDX.staffSub[0] = function (p) {
     ensure("dl-nation").then(function () {
       if (st.cur !== p) return; var b = p.base;
       $("form").appendChild(el("h3", "", "Personal"));
-      tf("First name", b.first_name, "first_name"); tf("Second name", b.second_name, "second_name"); tf("Common name", b.common_name, "common_name"); tf("Date of birth (yyyy-mm-dd)", b.dob, "dob");
+      tf("First name", b.first_name, "first_name"); tf("Second name", b.second_name, "second_name"); tf("Common name", b.common_name, "common_name"); tf("Date of birth (yyyy-mm-dd)", b.dob, "dob"); tf("Year of birth", b.year_of_birth, "year_of_birth");
       tf("Classification", p.isPlayer && p.isNonPlayer ? "Player / Non-player" : p.isPlayer ? "Player" : "Non-player", null, { ro: true });
       $("form").appendChild(el("h3", "", "Nationality")); tf("Nation", b.nation1, "nation1", { list: "dl-nation" }); tf("Second nation", b.nation2, "nation2", { list: "dl-nation" });
       H.saveBtn("Save Person", function () { finish(pSave(p, collect())); });
@@ -381,28 +415,33 @@
       H.saveBtn("Save Preferences", function () { var o = collect(); finish(call("edPrefsSave", st.dir, p.staff_id, { clubs: [o.c0, o.c1, o.c2, o.c3, o.c4, o.c5], staff: [o.s0, o.s1, o.s2, o.s3, o.s4, o.s5] })); });
     });
   };
-  EDX.staffSub[4] = function (p) {
+  EDX.staffSub[6] = function (p) {
     if (!p.isPlayer) { $("form").appendChild(el("div", "note", "Positions are for players. This person is not a player.")); return; }
-    $("form").appendChild(el("h3", "", "Position ratings (0-20; 15 or more = plays there)"));
+    $("form").appendChild(el("h3", "", "Playing ability"));
+    ABIL.forEach(function (k) { tf(k[1], p.player[k[0]], k[0]); });
+    $("form").appendChild(el("h3", "", "Positions (0-20; 15 or more = plays there) and sides"));
     POSKEYS.forEach(function (k) { tf(k[1], p.player[k[0]], k[0]); });
+    tf("Squad number (0-99)", p.player.squad_number, "squad_number");
+    stepButtons(function (k) { return POSSET[k] || ABIL_SET[k] || k === "squad_number" ? null : k; }, true);
     H.saveBtn("Save Positions", function () { finish(pSave(p, collect(), "players")); });
   };
-  EDX.staffSub[5] = function (p) {
+  EDX.staffSub[7] = function (p) {
     var f = $("form"), any = false;
     function section(rec, meta, kind, label) {
       f.appendChild(el("h3", "", label)); any = true;
-      meta.filter(function (m) { return !POSSET[m.name]; }).forEach(function (m) { tf(title(m.name) + " (" + m.lo + "-" + m.hi + ")", rec[m.name], kind + ":" + m.name); });
+      meta.filter(function (m) { return !POSSET[m.name] && !(kind === "players" && (ABIL_SET[m.name] || m.name === "squad_number")); }).forEach(function (m) { tf(title(m.name) + " (" + m.lo + "-" + m.hi + ")", rec[m.name], kind + ":" + m.name); });
     }
     if (p.isPlayer) section(p.player, p.meta.player, "players", "Player");
     if (p.isNonPlayer) section(p.nonplayer, p.meta.nonplayer, "nonplayers", "Non-player");
     if (!any) { f.appendChild(el("div", "note", "This person has neither a player nor a non-player record.")); return; }
+    stepButtons(function (k) { return /^players:/.test(k) ? k : null; });
     H.saveBtn("Save", function () {
       var o = collect(), pl = {}, np = {}; Object.keys(o).forEach(function (k) { var i = k.indexOf(":"); (k.slice(0, i) === "players" ? pl : np)[k.slice(i + 1)] = o[k]; });
       var edits = []; if (p.isPlayer) edits.push({ staff_id: p.staff_id, kind: "players", fields: pl }); if (p.isNonPlayer) edits.push({ staff_id: p.staff_id, kind: "nonplayers", fields: np });
       finish(call("edSave", st.dir, { edits: edits }));
     });
   };
-  EDX.staffSub[6] = function (p) {
+  EDX.staffSub[8] = function (p) {
     if (!p.hasHistory) { $("form").appendChild(el("div", "note", "This database has no career history table.")); return; }
     ensure("dl-clubteam").then(function () {
       if (st.cur !== p) return;
@@ -413,6 +452,29 @@
         finish(call("edSave", st.dir, { history: [{ staff_id: p.staff_id, rows: hist }] }));
       });
     });
+  };
+
+
+  // ======================================================================== Nation: Stats, Coefficients, Preferences
+  EDX.nationSub = function (p) {
+    var f = $("form");
+    function save(o) { var x = {}; Object.keys(o).forEach(function (k) { x[k] = collect()[k]; }); finish(call("edNationSave", st.dir, p.nation_id, x)); }
+    if (st.sub === 1) {
+      f.appendChild(el("h3", "", "Stats"));
+      tf("Number of clubs", p.clubs, null, { ro: true }); tf("Number of staff", p.staff, null, { ro: true });
+      tf("Group membership (0-2)", p.eu, "eu"); tf("Game importance (0-4)", p.importance, "importance"); tf("State of development (0-3)", p.development, "development"); tf("League standard (0-20)", p.standard, "standard"); tf("Reputation", p.reputation, "reputation");
+      H.saveBtn("Save Stats", function () { save({ eu: 1, importance: 1, development: 1, standard: 1, reputation: 1 }); });
+    } else if (st.sub === 2) {
+      f.appendChild(el("h3", "", "FIFA")); tf("FIFA points", p.fifa_points, "fifa_points");
+      f.appendChild(el("h3", "", "UEFA coefficients (6 seasons)")); for (var k = 1; k <= 6; k++) tf("Coefficient " + k, p["uefa_" + k], "uefa_" + k);
+      H.saveBtn("Save Coefficients", function () { var o = { fifa_points: 1 }; for (var i = 1; i <= 6; i++) o["uefa_" + i] = 1; save(o); });
+    } else {
+      ensure("dl-nation").then(function () {
+        if (st.cur !== p) return;
+        f.appendChild(el("h3", "", "Rival nations")); [1, 2, 3].forEach(function (i) { tf(i + (i === 1 ? "st" : i === 2 ? "nd" : "rd"), p["rival_" + i], "rival_" + i, { list: "dl-nation" }); });
+        H.saveBtn("Save Preferences", function () { save({ rival_1: 1, rival_2: 1, rival_3: 1 }); });
+      });
+    }
   };
 
   // ======================================================================== continents: nations; club competitions: clubs (have / need)

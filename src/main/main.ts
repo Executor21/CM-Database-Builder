@@ -34,12 +34,13 @@ function buildMenu(): void {
       { type: "separator" }, it("Show Database &Folder", "openFolder"), { type: "separator" },
       { label: "E&xit", click: () => { if (win && !win.isDestroyed()) win.close(); } },
     ] },
-    { label: "&Edit", submenu: [it("&Add Club…", "addClub"), it("Add &Nation…", "addNation"), { type: "separator" }, it("&Rename Nation…", "renameNation")] },
+    { label: "&Edit", submenu: [it("&New Item…", "newItem", "CmdOrCtrl+Shift+N"), { type: "separator" }, it("&Add Club…", "addClub"), it("Add &Nation…", "addNation"), { type: "separator" }, it("&Rename Nation…", "renameNation")] },
+    { label: "&Search", submenu: [it("&Find…", "find", "CmdOrCtrl+F"), it("Find &Again", "findAgain", "F3"), { type: "separator" }, it("Re-&sort List", "resort", "CmdOrCtrl+R"), it("Cancel / Reset &Filter", "resetFilter", "CmdOrCtrl+Q")] },
     { label: "&Tools", submenu: [
       it("Generate &Players…", "genPlayers"), it("Generate &Staff…", "genStaff"), { type: "separator" },
-      it("&Import From Excel / CSV…", "import"), { type: "separator" }, it("&New Game Exe…", "newExe"), it("&Check Database…", "check"),
+      it("&Import From Excel / CSV…", "import"), { type: "separator" }, it("&New Game Exe…", "newExe"), it("&Validate Database…", "check"),
     ] },
-    { label: "&View", submenu: [{ role: "zoomIn", label: "Zoom &In" }, { role: "zoomOut", label: "Zoom &Out" }, { role: "resetZoom", label: "&Actual Size" }] },
+    { label: "&View", submenu: [it("&Next Edit", "nextEdit", "Ctrl+Alt+Tab"), it("&Previous Edit", "prevEdit", "Shift+Ctrl+Alt+Tab"), { type: "separator" }, it("1. Staff", "tab:staff", "Ctrl+Alt+1"), it("2. Clubs", "tab:clubs", "Ctrl+Alt+2"), it("3. Nations", "tab:nation", "Ctrl+Alt+3"), { type: "separator" }, it("4. Stadiums", "tab:stadia", "Ctrl+Alt+4"), it("5. Cities", "tab:cities", "Ctrl+Alt+5"), it("6. Continents", "tab:cont", "Ctrl+Alt+6"), { type: "separator" }, it("7. Staff Competitions", "tab:stcmp", "Ctrl+Alt+7"), it("8. Club Competitions", "tab:clcmp", "Ctrl+Alt+8"), it("9. International Competitions", "tab:intcmp", "Ctrl+Alt+9"), { type: "separator" }, it("0. Officials", "tab:refs", "Ctrl+Alt+0"), it("A. Colours", "tab:colour", "Ctrl+Alt+A"), { type: "separator" }, it("B. First Names", "tab:first", "Ctrl+Alt+B"), it("C. Second Names", "tab:second", "Ctrl+Alt+C"), it("D. Common Names", "tab:cmn", "Ctrl+Alt+D"), { type: "separator" }, it("E. Staff Configurations", "tab:cfg", "Ctrl+Alt+E"), it("F. Weather Configurations", "tab:weath", "Ctrl+Alt+F"), { type: "separator" }, { role: "zoomIn", label: "Zoom &In" }, { role: "zoomOut", label: "Zoom &Out" }, { role: "resetZoom", label: "&Actual Size" }] },
     { label: "&Help", submenu: [it("&About CM Database Builder", "about")] },
   ]));
 }

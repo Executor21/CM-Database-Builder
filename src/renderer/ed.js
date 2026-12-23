@@ -7,7 +7,7 @@
     ["refs", "Refs"], ["colour", "Colour"], null, ["first", "1st"], ["second", "2nd"], ["cmn", "Cmn"], null,
     ["cfg", "Cfg"], ["weath", "Weath"]
   ];
-  var SUBS = { staff: ["1. Pers", "2. Contr", "3. Traits", "4. Prefs", "5. Pos", "6. Player", "7. Hist"], clubs: ["1. Details", "2. Stadium", "3. Prefs", "4. Colours", "5. Board", "6. Roster"], nation: ["1. Details"] };
+  var SUBS = { staff: ["1. Pers", "2. Contr", "3. Traits", "4. Prefs", "5. Coach", "6. Types", "7. Pos", "8. Player", "9. Hist"], clubs: ["1. Details", "2. Stadium", "3. Prefs", "4. Colours", "5. Board", "6. Staff", "7. Squad"], nation: ["1. Details", "2. Stats", "3. Coefficients", "4. Preferences"] };
   var EDX = window.EDX = { kinds: {}, detail: {}, subs: {}, clubSub: {}, staffSub: {}, h: null };
   var st = { base: 0, dir: "", tab: "staff", sub: 0, rows: [], total: 0, sid: -1, cur: null, query: "", staffKind: "players", loading: false };
   var $ = function (id) { return document.getElementById(id); };
@@ -41,15 +41,17 @@
       f.appendChild(el("h3", "", "Nationality")); field("Nation", b.nation1); field("Second nation", b.nation2);
     } else if (st.tab === "clubs" && st.sub === 0) {
       f.appendChild(el("h3", "", "Club")); field("Long name", r.long_name, 0, "long_name"); field("Short name", r.short_name, 0, "short_name"); field("Nation", r.nation, 0, "nation");
-      field("Division", r.division, 0, "division"); field("Reputation", r.reputation, 0, "reputation"); field("Cash", r.cash, 0, "cash");
-      saveBtn("Save Club", function () { var o = collect(), nm = o.long_name; delete o.long_name; if (o.short_name === String(r.short_name) && String(r.short_name) === String(r.long_name) && nm.trim().length <= 25) o.short_name = nm.trim(); withRename({ kind: "club", id: st.sid }, r.long_name, nm).then(function () { return call("edClubSave", st.dir, st.sid, o); }).then(function (r) { if (r.ok) { msg("Saved."); keepShow(); } else msg(r.errors.join(" "), true); }, function (e) { if (e) msg(e.message, true); }); });
+      field("Division", r.division, 0, "division"); field("Last division", r.last_division, 0, "last_division"); field("Last position", r.last_position, 0, "last_position"); field("Reserve division", r.reserve_division, 0, "reserve_division"); field("Cash (£ - max 149.9M)", r.cash, 0, "cash"); field("Professional status (0-3)", r.professional_status, 0, "professional_status"); field("Training (0-20)", r.training, 0, "training"); field("Reputation", r.reputation, 0, "reputation"); field("Public Limited Company (PLC) (-1 yes, 0 no)", r.plc, 0, "plc");
+      saveBtn("Save Club", function () { var o = collect(), nm = o.long_name; delete o.long_name; ["nation", "division", "last_division", "reserve_division"].forEach(function (k) { if (String(o[k]).trim() === "" && String(r[k] || "") === "") delete o[k]; }); if (o.short_name === String(r.short_name) && String(r.short_name) === String(r.long_name) && nm.trim().length <= 25) o.short_name = nm.trim(); withRename({ kind: "club", id: st.sid }, r.long_name, nm).then(function () { return call("edClubSave", st.dir, st.sid, o); }).then(function (r) { if (r.ok) { msg("Saved."); keepShow(); } else msg(r.errors.join(" "), true); }, function (e) { if (e) msg(e.message, true); }); });
     } else if (st.tab === "clubs" && EDX.clubSub[st.sub]) {
       EDX.clubSub[st.sub](p);
-    } else if (st.tab === "clubs" && st.sub === 5) {
-      (p.roster || []).forEach(function (g) { f.appendChild(el("h3", "", g.name + " (" + g.people.length + "/" + g.limit + ")")); g.people.forEach(function (x) { field(x.job || "", x.name, true); }); });
+    } else if (st.tab === "clubs" && (st.sub === 5 || st.sub === 6)) {
+      (p.roster || []).filter(function (g) { return st.sub === 6 ? g.name === "Squad" : g.name !== "Squad" && !/Chairman|Directors/.test(g.name); }).forEach(function (g) { f.appendChild(el("h3", "", g.name + " (" + g.people.length + "/" + g.limit + ")")); g.people.forEach(function (x) { field(x.job || "", x.name, true); }); });
+      f.appendChild(el("div", "note", "People are placed by their club and job: change them on the Contr page of the Staff tab. The club's slots are filled from that."));
+    } else if (st.tab === "nation" && st.sub > 0 && EDX.nationSub) { EDX.nationSub(p);
     } else if (st.tab === "nation") {
       f.appendChild(el("h3", "", "Nation")); field("Name", p.name, 0, "name"); field("Short name", p.short_name, 0, "short_name"); field("Three letter name", p.three, 0, "three"); field("Nationality", p.nationality, 0, "nationality"); var ci = field("Continent", p.continent, 0, "continent"); if (p.continents && p.continents.length) { var dl = document.getElementById("dl-cont") || el("datalist"); dl.id = "dl-cont"; dl.textContent = ""; p.continents.forEach(function (c) { var o = el("option"); o.value = c; dl.appendChild(o); }); document.body.appendChild(dl); ci.setAttribute("list", "dl-cont"); } field("Federation", p.federation, true);
-      field("Reputation", p.reputation, 0, "reputation"); field("Clubs", p.clubs, true); field("Staff", p.staff, true); field("Capital", p.capital); field("Stadium", p.stadium);
+      field("Reputation", p.reputation, 0, "reputation"); field("Clubs", p.clubs, true); field("Staff", p.staff, true); field("Region (0-14)", p.region, 0, "region"); field("Actual region (0-24)", p.sub_region, 0, "sub_region"); field("Capital city (name or #id)", p.capital, 0, "capital"); field("National stadium", p.stadium, 0, "stadium");
       saveBtn("Save Nation", function () { var o = collect(), nm = o.name; delete o.name; if (o.short_name === String(p.short_name) && String(p.short_name) === String(p.name) && nm.trim().length <= 25) o.short_name = nm.trim(); withRename({ kind: "nation", id: st.sid }, p.name, nm).then(function () { return call("edNationSave", st.dir, st.sid, o); }).then(function (r) { if (r.ok) { msg("Saved."); keepShow(); } else msg(r.errors.join(" "), true); }, function (e) { if (e) msg(e.message, true); }); });
     } else { f.appendChild(el("h3", "", "This page is not built yet")); }
   }
@@ -225,6 +227,14 @@
   function reopen(dir) { st.dir = dir; st.sid = -1; show(); }
   var XF = [{ name: "Excel / CSV", extensions: ["xlsx", "csv", "txt"] }];
   var ACTIONS = {
+    find: function () { $("q").focus(); $("q").select(); },
+    findAgain: function () { var q = $("q").value; if (!q) return ACTIONS.find(); var i = -1; st.rows.forEach(function (r, n) { if (r.id === st.sid) i = n; }); var low = q.toLowerCase(), j; for (j = i + 1; j < st.rows.length; j++) if (String(st.rows[j].name).toLowerCase().indexOf(low) >= 0) break; if (j < st.rows.length) pick(st.rows[j].id); else msg("No more matches in the list."); },
+    resort: function () { if (st.dir) show(st.sid); },
+    resetFilter: function () { $("q").value = ""; st.query = ""; if (st.dir) show(st.sid); },
+    newItem: function () { var k = kindOf(st.tab); if (st.tab === "clubs") ACTIONS.addClub(); else if (st.tab === "nation") ACTIONS.addNation(); else if (k && k.add) { st.sid = -1; st.cur = null; $("form").textContent = ""; $("form").className = "form"; k.add(); } else msg("New items cannot be added on this tab.", true); },
+    nextEdit: function () { var t = TABS.filter(Boolean), i = 0; t.forEach(function (x, n) { if (x[0] === st.tab) i = n; }); ACTIONS.goTab(t[(i + 1) % t.length][0]); },
+    prevEdit: function () { var t = TABS.filter(Boolean), i = 0; t.forEach(function (x, n) { if (x[0] === st.tab) i = n; }); ACTIONS.goTab(t[(i + t.length - 1) % t.length][0]); },
+    goTab: function (id) { st.tab = id; st.sub = 0; st.query = ""; $("q").value = ""; bar(); show(); },
     open: function () { window.cm.pickFolder("Open a database (Data folder)").then(function (d) { if (d) reopen(d); }); },
     reload: function () { if (st.dir) show(); },
     openFolder: function () { if (st.dir) window.cm.open(st.dir); },
@@ -323,7 +333,7 @@
   EDX.h = { st: st, el: el, $: $, call: call, msg: msg, field: field, collect: collect, saveBtn: saveBtn, show: show, keepShow: keepShow, withRename: withRename, dialog: dialog, pick: pick, PAGE: PAGE, status: status, detail: detail, newForm: newForm };
   window.EDX_ready && window.EDX_ready();
   window.__act = ACTIONS;
-  window.cm.onMenu(function (a) { if (ACTIONS[a]) ACTIONS[a](); });
+  window.cm.onMenu(function (a) { if (a.indexOf("tab:") === 0) ACTIONS.goTab(a.slice(4)); else if (ACTIONS[a]) ACTIONS[a](); });
   window.cm.initialDir().then(function (d) { console.log("dir", d); if (d) { st.dir = d; show(); } }).catch(function (e) { console.log("ERR", e.message); });
   bar(); detail(); status();
 })();

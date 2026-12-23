@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.9
+- Staff now has the nine pages of the official Editor: 1 Pers (+ year of birth), 2 Contr, 3 Traits, 4 Prefs, 5 Coach (staff abilities and attributes), 6 Types (preferred formation and player models), 7 Pos (ability, reputations, positions, sides, squad number), 8 Player, 9 Hist. Handyman, +1 and -1 buttons on the attribute pages.
+- Clubs: Details has last division, last position, reserve division, cash, professional status, training, PLC; Stadium has attendance, minimum and maximum; pages 6 Staff and 7 Squad.
+- Nation: four pages (Details with region and capital, Stats, Coefficients, Preferences with rival nations).
+- Menus like the official Editor: Edit > New Item, Search (Find, Find Again, Re-sort List, Reset Filter), View (Next / Previous Edit and Ctrl+Alt+key for every tab), Tools > Validate Database.
+- Not done yet: Delete Item, Advanced Search / Filter dialogs, Staff Configuration forms, nation languages, club Board editing.
+
 ## 1.8
 - New Database from an old database (70-71 ...) no longer stops with "internal check failed: derived data of the new database is inconsistent {nations:1}": the club and staff counters in nation.dat that the old database had wrong are recomputed (the result says how many).
 - File > Save Database As: choose a folder (new or empty); the whole database is copied there (and the new exe, if there is one, next to it) and you go on editing in the new folder.

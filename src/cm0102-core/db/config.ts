@@ -5,4 +5,7 @@
 export const CONFIG = {
   /** blank database: keep the latest season of every competition's history (not an empty file) and recompute wrong counters (Database Builder) */
   blankKeepsLastSeason: false,
+  /** the name the ORIGINAL cm0102.exe looks for, of a record that the app renamed together with the exe (Database Builder). The checks and the
+   *  fixed league sizes go by the original name, so a renamed league keeps its rules. Default: the name itself. */
+  originalName: (kind: string, name: string): string => { void kind; return name; },
 };

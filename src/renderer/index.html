@@ -1,23 +1,39 @@
 <!DOCTYPE html>
-<html lang="el">
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:">
-<title>CM Database Tool</title>
-<link rel="stylesheet" href="style.css">
+<title>CM Database Builder</title>
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="app.css">
 </head>
 <body>
-<div class="app">
-  <aside class="side">
-    <div class="brand"><img class="logo" src="icon.png" alt=""><div><div class="b1">CM Database Tool</div><div class="b2">Championship Manager 01/02</div></div></div>
-    <nav id="nav"></nav>
-    <div class="side-foot" id="sideDb"></div>
-  </aside>
-  <main id="main"></main>
+<div id="bar" class="bar" role="tablist"></div>
+<div class="body">
+  <div class="listpane" id="listpane">
+    <div class="listhead">
+      <select id="kindsel" class="hide"></select>
+      <div class="searchrow"><input id="q" spellcheck="false"><button id="filterbtn"></button></div>
+      <div id="filters" class="filters hide"></div>
+      <div class="listcap"><span id="listcap"></span><button id="clearfilter" class="link hide"></button></div>
+    </div>
+    <div id="list" class="list" tabindex="0"><div id="listspace"></div></div>
+    <div id="listfoot" class="listfoot"></div>
+  </div>
+  <div class="detail">
+    <div class="head"><button id="back" class="nav">◀</button><button id="fwd" class="nav">▶</button><div class="titles"><div id="title" class="title"></div><div id="subtitle" class="subtitle"></div></div><div id="headbtns" class="headbtns"></div></div>
+    <div id="subs" class="subs"></div>
+    <div id="form" class="form"></div>
+    <div id="savebar" class="savebar hide"><span id="saveinfo"></span><button id="revert"></button><button id="save" class="primary"></button></div>
+  </div>
 </div>
-<div id="busy" class="busy hidden"><div class="spinner"></div><div id="busyText">…</div><div id="barWrap" class="barwrap hidden"><div class="bar"><div id="barFill"></div></div></div><div id="busyDetail" class="busydetail"></div></div>
-<div id="toast" class="toast hidden"></div>
+<div id="status" class="status"><span id="msg"></span><span id="where"></span><button id="exebtn" class="hide"></button></div>
+<script src="lang_el.js"></script>
+<script src="checks_el.js"></script>
+<script src="ui.js"></script>
+<script src="app.js"></script>
+<script src="pages.js"></script>
+<script src="tools.js"></script>
 <script src="titlecase.js"></script>
-<script src="renderer.js"></script>
 </body>
 </html>

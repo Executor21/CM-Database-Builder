@@ -12,7 +12,7 @@ dbn.setRoomAbove(0x4000);   // 16 KB of room above the new names (Builder rule)
 const N: any = (NAMES as any).default ?? NAMES;
 const low = (s: string) => s.trim().toLowerCase();
 
-export interface ExeRename { from: string; to: string }
+export interface ExeRename { from: string; to: string; /** nation, club, comp... (one name can be two things) */ kind?: string }
 export interface ExeKeysResult { file: string; changed: number; notes: string[] }
 
 /** the names that the original exe looks up (slot = one thing the exe looks for, with its spellings) */
@@ -23,7 +23,7 @@ export function renameExeKeys(exeIn: string, exeOut: string, renames: ExeRename[
   if (!fs.existsSync(exeIn)) throw new CMError(`${exeIn} is not there`);
   const slots = N.slots as [string, string[]][], names: Record<number, string> = {}, notes: string[] = [];
   for (const r of renames) {
-    const i = slots.findIndex(([, list]) => list.some(n => low(n) === low(r.from)));
+    const i = slots.findIndex(([k, list]) => (!r.kind || k === r.kind) && list.some(n => low(n) === low(r.from)));
     if (i < 0) throw new CMError(`the exe does not look for "${r.from}"`);
     if (!r.to.trim()) throw new CMError("the new name is empty");
     if (/[^\x20-\x7e\u00a0-\u00ff]/.test(r.to)) throw new CMError(`"${r.to}": only letters of the Western alphabet fit (the exe's text is 8-bit)`);

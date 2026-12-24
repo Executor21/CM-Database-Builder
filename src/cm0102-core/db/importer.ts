@@ -327,6 +327,7 @@ export function defaultNonPlayer(idx: number): Buffer {
   np.writeInt32LE(idx, 0);
   for (const off of [S.NP_HOME, S.NP_CUR, S.NP_WORLD]) np.writeInt16LE(1, off);
   for (let i = 0; i < S.NP_ATTR_NAMES.length; i++) np[S.NP_ATTR0 + i] = 10;
+  for (let k = 0; k < 8; k++) np.writeInt32LE(-1, S.NP_PREF0 + 4 * k);   // no preferred player for any position (0 would be the first person of the database)
   return np;
 }
 function defaultPref(idx: number): Buffer {

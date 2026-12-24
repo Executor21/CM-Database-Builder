@@ -1,5 +1,5 @@
-// CM Database Builder 1.6: the pages of the official Editor that were missing (continents, names, cfg files, weather),
-// renaming of the names that cm0102.exe looks up (with a new exe made from the original), and the type-ahead search of the lists.
+// The pages of the official Editor after Staff, Clubs and Nation (continents, names, cfg files, weather), and the renaming of the names
+// that cm0102.exe looks up (the new exe is made from the original one when the user asks for it).
 import * as fs from "fs";
 import * as path from "path";
 import { createHash } from "crypto";
@@ -7,9 +7,12 @@ import { CMError, norm } from "../cm0102-core/db/binary";
 import { Database, readJournal } from "../cm0102-core/db/database";
 import { decodeText, encodeText } from "../cm0102-core/db/text";
 import * as S from "../cm0102-core/db/schema";
-import { withKeyRename, renameProblem, isKeyName, KeyKind } from "../cm0102-core/db/rules";
+import { withKeyRename, renameProblem, isKeyName } from "../cm0102-core/db/rules";
+import { KEY_SLOTS } from "../cm0102-core/db/gamekeys";
+import { KEY_SITES } from "../cm0102-core/db/keysites";
+import { RenameEntry, RenameKind, ExePatch, NAMES_FILE, EXE_FILE, readNames, writeNames, readPatches, readExeInfo, writeExeInfo, signature, useNames, namesStatus } from "./names";
 import { exeKeySlots, renameExeKeys } from "./exekeys";
-import { ORIGINAL_EXE_SHA256, gameExesNear } from "../cm0102-core/db/gameexe";
+import { ORIGINAL_EXE_SHA256, gameExesNear, exeKeyNames } from "../cm0102-core/db/gameexe";
 import { renameNation } from "./build";
 import { edClubSave, edCompSave } from "../cm0102-core/db/world";
 import { edAwardSave, edColourSave } from "../cm0102-core/db/extras";
@@ -21,21 +24,11 @@ const healthy = (db: Database) => { if (db.problems.length) throw new CMError("t
 const readOpt = (dir: string, f: string) => { const p = path.join(dir, f); return fs.existsSync(p) ? fs.readFileSync(p) : null; };
 function putText(b: Buffer, o: number, n: number, v: string, what: string) { const t = String(v ?? "").trim(); if (t.length > n - 1) throw new CMError(`${what} is longer than ${n - 1} letters`); encodeText(t, n).copy(b, o); }
 
-// ---------------------------------------------------------------- renames of the names the exe looks up
-export type RenameKind = KeyKind;
-export interface RenameEntry { kind: RenameKind; from: string; to: string }
-export interface NamesLog { exe?: string; base?: string; renames: RenameEntry[] }
-const LOGFILE = "builder_names.json";
-function readLog(dir: string): NamesLog {
-  try { const j = JSON.parse(fs.readFileSync(path.join(dir, LOGFILE), "utf8")); return { exe: j.exe, base: j.base, renames: Array.isArray(j.renames) ? j.renames : [] }; } catch { return { renames: [] }; }
-}
-function writeLog(dir: string, l: NamesLog): void { fs.writeFileSync(path.join(dir, LOGFILE), JSON.stringify(l, null, 1), "utf8"); }
-
-/** the name of the new exe, where it is made and the names changed so far */
-export function exeSettings(dir: string): { exe: string; folder: string; renames: RenameEntry[]; base: string } {
-  const l = readLog(dir);
-  let base = ""; try { base = findBase(dir, l) ?? ""; } catch { /* none */ }
-  return { exe: l.exe ?? "", folder: path.dirname(dir), renames: l.renames, base };
+// ---------------------------------------------------------------- renames of the names the exe looks up (names.ts keeps the list)
+/** the new exe: its name, where it is made, the names changed so far, the original exe it comes from and whether it has to be made (again) */
+export function exeSettings(dir: string): { exe: string; folder: string; renames: RenameEntry[]; patches: { id: string; note: string }[]; base: string; pending: boolean; exists: boolean } {
+  const s = namesStatus(dir);
+  return { exe: s.exe, folder: path.dirname(path.resolve(dir)), renames: s.renames, patches: s.patches.map(p => ({ id: p.id, note: p.note })), base: findBase(dir, readExeInfo(dir)) ?? "", pending: s.pending, exists: s.exists };
 }
 function cleanExeName(n: string): string {
   let t = String(n ?? "").trim();
@@ -45,87 +38,119 @@ function cleanExeName(n: string): string {
   if (/^(cm0102|cm0102_gdi)\.exe$/i.test(t)) throw new CMError("choose another name: cm0102.exe is the original exe and stays as it is");
   return t;
 }
-/** sets the name of the new exe (and, once, the original exe it is made from) */
-export function setExeName(dir: string, name: string, base?: string): { exe: string } {
-  const l = readLog(dir); l.exe = cleanExeName(name);
-  if (base) { checkBase(base); l.base = base; }
-  writeLog(dir, l); return { exe: l.exe };
-}
 function sha(file: string): string { return createHash("sha256").update(fs.readFileSync(file)).digest("hex"); }
 function checkBase(file: string): void {
   if (!fs.existsSync(file)) throw new CMError(`${file} is not there`);
   if (sha(file) !== ORIGINAL_EXE_SHA256) throw new CMError("that is not the original cm0102.exe 3.9.68 of the game (use the exe the game was installed with, before any patch)");
 }
-function findBase(dir: string, l: NamesLog): string | null {
+function findBase(dir: string, l: { base: string; exe: string }): string | null {
   if (l.base && fs.existsSync(l.base)) return l.base;
-  const o = gameExesNear(dir).find(e => e.original && !/^cm0102_gdi/i.test(path.basename(e.file)) && path.basename(e.file).toLowerCase() !== (l.exe ?? "").toLowerCase());
+  const o = gameExesNear(dir).find(e => e.original && !/^cm0102_gdi/i.test(path.basename(e.file)) && path.basename(e.file).toLowerCase() !== l.exe.toLowerCase());
   return o ? o.file : null;
 }
-const slotOf = (kind: string, name: string): string[] | null => { const s = exeKeySlots().find(x => x.kind === kind && x.names.some(n => low(n) === low(name))); return s ? s.names : null; };
+const slotIndex = (kind: string, name: string): number => (KEY_SLOTS as [string, string[]][]).findIndex(([k, ns]) => k === kind && ns.some(n => low(n) === low(name)));
+const exeSlot = (kind: string, name: string): boolean => exeKeySlots().some(x => x.kind === kind && x.names.some(n => low(n) === low(name)));
 
-/** makes the new exe from the original one with every name changed so far */
-export function makeExe(dir: string): { file: string; changed: number; notes: string[] } {
-  const l = readLog(dir);
-  if (!l.exe) throw new CMError("NEEDEXE: give the new exe a name first");
-  const base = findBase(dir, l);
-  if (!base) throw new CMError("NEEDBASE: choose the original cm0102.exe of the game");
-  checkBase(base);
-  const out = path.join(path.dirname(dir), l.exe);
-  if (path.resolve(out).toLowerCase() === path.resolve(base).toLowerCase()) throw new CMError("choose another name for the new exe");
-  if (!l.renames.length) { fs.copyFileSync(base, out); return { file: out, changed: 0, notes: ["No name was changed: the new exe is a copy of the original."] }; }
-  const r = renameExeKeys(base, out, l.renames.map(x => ({ from: x.from, to: x.to })));
-  return { file: out, changed: r.changed, notes: r.notes };
+/** the changes that are not names: every one must find the original bytes, or no exe is made */
+function applyPatches(file: string, patches: ExePatch[], notes: string[]): void {
+  if (!patches.length) return;
+  const b = fs.readFileSync(file);
+  for (const p of patches) {
+    for (const x of p.bytes) {
+      const was = Buffer.from(x.old, "hex"), now = Buffer.from(x.new, "hex");
+      if (was.length !== now.length || !was.length || x.at < 0 || x.at + was.length > b.length || !b.subarray(x.at, x.at + was.length).equals(was)) throw new CMError(`${p.note}: the exe does not hold the expected bytes at 0x${x.at.toString(16)}, no exe was made`);
+      now.copy(b, x.at);
+    }
+    notes.push(p.note);
+  }
+  fs.writeFileSync(file, b);
 }
 
-function euroLineRename(dir: string, from: string, to: string): string | null {
-  const p = path.join(dir, "euro.cfg"); if (!fs.existsSync(p)) return null;
-  const txt = fs.readFileSync(p, "latin1"), re = new RegExp("^" + from.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[ \\t]*(?=\\r?$)", "gmi");
-  if (!re.test(txt)) return null;
-  try { fs.chmodSync(p, 0o666); } catch { /* ok */ }
-  fs.copyFileSync(p, p + ".before-rename.bak");
-  fs.writeFileSync(p, txt.replace(re, to.trim()), "latin1");
-  return `euro.cfg: the line "${from}" is now "${to}".`;
+/** Makes the new exe from the original one with every name changed so far. It is written beside the target first, read back (each changed place looks
+ *  for the new name, every other place for its old one) and only then takes the place of an earlier one. */
+export function makeExe(dir: string, name?: string, base?: string): { file: string; changed: number; notes: string[] } {
+  const info = readExeInfo(dir), renames = readNames(dir), patches = readPatches(dir);
+  const exe = cleanExeName(name || info.exe);
+  const from = base?.trim() || findBase(dir, { base: info.base, exe });
+  if (!from) throw new CMError("choose the original cm0102.exe of the game: it was not found next to the Data folder");
+  checkBase(from);
+  const out = path.join(path.dirname(path.resolve(dir)), exe), tmp = out + ".tmp";
+  if (path.resolve(out).toLowerCase() === path.resolve(from).toLowerCase()) throw new CMError("choose another name for the new exe");
+  if (fs.existsSync(out) && exe.toLowerCase() !== info.exe.toLowerCase()) throw new CMError(`${exe} is there already and was not made for this database: choose another name`);
+  let changed = 0, notes: string[] = [];
+  try {
+    if (!renames.length) { fs.copyFileSync(from, tmp); fs.chmodSync(tmp, 0o666); if (!patches.length) notes = ["No name is changed: the new exe is a copy of the original."]; else applyPatches(tmp, patches, notes); }
+    else {
+      const r = renameExeKeys(from, tmp, renames.map(x => ({ kind: x.kind, from: x.from, to: x.to }))); changed = r.changed; notes = r.notes;
+      applyPatches(tmp, patches, notes);
+      const keys = (f: string) => exeKeyNames({ file: f, original: false, bytes: fs.readFileSync(f) }, KEY_SLOTS as [string, string[]][], KEY_SITES);
+      const a = keys(from), b = keys(tmp);
+      if (!a || !b) throw new CMError("the new exe could not be read back");
+      const want = new Map(renames.map(x => [slotIndex(x.kind, x.from), low(x.to)] as [number, string]));
+      const wrong = a.findIndex((x, i) => want.has(i) ? b[i].some(n => n !== want.get(i)) || (x.length > 0 && !b[i].length) : x.slice().sort().join("|") !== b[i].slice().sort().join("|"));
+      if (wrong >= 0) throw new CMError(`the new exe was not kept: it does not look for the right name at "${(KEY_SLOTS as [string, string[]][])[wrong][1][0]}"`);
+    }
+    try { if (fs.existsSync(out)) fs.chmodSync(out, 0o666); fs.renameSync(tmp, out); }
+    catch (e: any) { throw new CMError(`${exe} cannot be written (${e?.code ?? e?.message}): close the game if it is running and try again`); }
+  } finally { try { if (fs.existsSync(tmp)) fs.unlinkSync(tmp); } catch { /* stays */ } }
+  writeExeInfo(dir, { exe, base: from, made: signature(renames, patches) });
+  return { file: out, changed, notes };
+}
+
+const inQuotes = (s: string) => new RegExp('"' + s.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + '"', "g");
+/** a club's name also stands in euro.cfg (a line of its own) and, in quotes, in player_setup.cfg and pundit.cfg */
+function clubNameInCfg(dir: string, from: string, to: string): string[] {
+  const notes: string[] = [];
+  const change = (f: string, re: RegExp, by: string) => {
+    const p = path.join(dir, f); if (!fs.existsSync(p)) return;
+    const txt = fs.readFileSync(p, "latin1"), hits = txt.match(re)?.length ?? 0; if (!hits) return;
+    try { fs.chmodSync(p, 0o666); } catch { /* ok */ }
+    fs.writeFileSync(p, txt.replace(re, () => by), "latin1");
+    notes.push(`${f}: "${from}" is now "${to}" in ${hits} place${hits > 1 ? "s" : ""}.`);
+  };
+  change("euro.cfg", new RegExp("^" + from.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[ \\t]*(?=\\r?$)", "gmi"), to.trim());
+  for (const f of ["player_setup.cfg", "pundit.cfg"]) change(f, inQuotes(from), '"' + to.trim() + '"');
+  return notes;
 }
 
 export interface RenameArgs { kind: RenameKind; /** club / nation / competition / award / colour / continent row */ id: number; compKind?: "club" | "nation"; from: string; to: string }
-/** The new name goes into the database; when the exe looks the old name up, it is changed too (a new exe is made). Throws "NEEDEXE:" / "NEEDBASE:" before anything is changed. */
-export function renameKey(dir: string, a: RenameArgs): { exe: string | null; notes: string[] } {
+/** The new name goes into the database at once. When the exe looks the old name up, the new one is written down for the new exe, which is made once at the
+ *  end (makeExe); `pending` says that it is waiting. */
+export function renameKey(dir: string, a: RenameArgs): { notes: string[]; pending: boolean } {
   noJournal(dir);
   const to = String(a.to ?? "").trim(), from = String(a.from ?? "").trim();
   if (!to) throw new CMError("the new name is empty");
-  if (low(to) === low(from) && to === from) return { exe: null, notes: [] };
-  const l = readLog(dir);
-  const entry = l.renames.find(r => r.kind === a.kind && low(r.to) === low(from));
-  const orig = entry ? entry.from : from;
-  const needsExe = slotOf(a.kind, orig) !== null;
-  if (!needsExe && isKeyName(a.kind, orig)) throw new CMError(`"${orig}" is a name the game looks for, but this exe tool cannot change it: it stays as it is`);
-  if (needsExe) {
-    if (!l.exe) throw new CMError("NEEDEXE: give the new exe a name first");
-    const base = findBase(dir, l); if (!base) throw new CMError("NEEDBASE: choose the original cm0102.exe of the game");
-    checkBase(base);
-    // the exe must be able to take the new name (8-bit text) before the database changes
-    if (/[^\x20-\x7e\u00a0-\u00ff]/.test(to)) throw new CMError(`"${to}": only letters of the Western alphabet fit (the exe's text is 8-bit)`);
-  }
+  if (to === from) return { notes: [], pending: namesStatus(dir).pending };
+  if (/[^\x20-\x7e\u00a0-\u00ff]/.test(to)) throw new CMError(`"${to}": only letters of the Western alphabet fit (the game's text is 8-bit)`);
+  const old = readNames(dir), entry = old.find(r => r.kind === a.kind && low(r.to) === low(from)), orig = entry ? entry.from : from;
+  const inExe = exeSlot(a.kind, orig);
+  if (!inExe && isKeyName(a.kind, orig)) throw new CMError(`"${orig}" is a name the game looks for, but it cannot be changed in the exe: it stays as it is`);
+  // the names as they will be; a name that is back at the original needs no change in the exe
+  let next = old.filter(r => r !== entry);
+  if (inExe && low(to) !== low(orig)) next = [...next, { kind: a.kind, from: orig, to }];
   const notes: string[] = [];
   const fail = (r: { ok: boolean; errors: string[] }) => { if (!r.ok) throw new CMError(r.errors.join(" ")); };
-  withKeyRename(orig, () => {
-    switch (a.kind) {
-      case "nation": { const r = renameNation(dir, from, to); notes.push(...r.notes); break; }
-      case "club": fail(edClubSave(dir, a.id, { long_name: to })); { const n = euroLineRename(dir, from, to); if (n) notes.push(n); } break;
-      case "comp": fail(edCompSave(dir, a.compKind ?? "club", a.id, { name: to })); break;
-      case "award": fail(edAwardSave(dir, a.id, { name: to })); break;
-      case "colour": fail(edColourSave(dir, a.id, { name: to })); break;
-      case "continent": fail(contSave(dir, a.id, { name: to })); break;
-    }
-  });
-  if (needsExe) {
-    if (entry) { if (low(to) === low(entry.from)) l.renames = l.renames.filter(r => r !== entry); else entry.to = to; }
-    else l.renames.push({ kind: a.kind, from: orig, to });
-    writeLog(dir, l);
-    const m = makeExe(dir); notes.push(`${path.basename(m.file)} was made (${l.renames.length} name${l.renames.length === 1 ? "" : "s"} changed in it).`);
-    return { exe: m.file, notes };
-  }
-  return { exe: null, notes };
+  const had = fs.existsSync(path.join(dir, NAMES_FILE)), changed = signature(next) !== signature(old);
+  // the list first: a stop between the two leaves a name too many in the list, never a renamed record that nobody knows about
+  if (changed) { if (!fs.existsSync(path.join(dir, EXE_FILE))) { const i = readExeInfo(dir); if (i.exe) writeExeInfo(dir, i); } writeNames(dir, [...old.filter(r => r !== entry || low(r.to) !== low(to)), ...next.filter(r => !old.includes(r))]); }
+  useNames(dir, inExe ? [{ kind: a.kind, from: orig, to: from }, { kind: a.kind, from: orig, to }] : []);
+  try {
+    withKeyRename(orig, () => {
+      switch (a.kind) {
+        case "nation": notes.push(...renameNation(dir, from, to).notes); break;
+        case "club": fail(edClubSave(dir, a.id, { long_name: to })); notes.push(...clubNameInCfg(dir, from, to)); break;
+        case "comp": fail(edCompSave(dir, a.compKind ?? "club", a.id, { name: to })); break;
+        case "award": fail(edAwardSave(dir, a.id, { name: to })); break;
+        case "colour": fail(edColourSave(dir, a.id, { name: to })); break;
+        case "continent": fail(contSave(dir, a.id, { name: to })); break;
+      }
+    });
+    if (changed) writeNames(dir, next);
+  } catch (e) {
+    if (changed) { if (had) writeNames(dir, old); else try { fs.unlinkSync(path.join(dir, NAMES_FILE)); } catch { /* not there */ } }
+    throw e;
+  } finally { useNames(dir); }
+  return { notes, pending: namesStatus(dir).pending };
 }
 
 // ---------------------------------------------------------------- continents (continent.dat, 198 bytes)
@@ -226,7 +251,7 @@ function euroProblems(dir: string, text: string): string[] {
   const db = new Database(dir), nat = euroNations(db.nbuf, db.cbuf, i => db.nations[i]);
   return filterEuroCfg(text, nat).dropped.map(d => d.header);
 }
-/** writes a cfg file (latin1); a copy of the old file is kept the first time (<name>.before-edit.bak). A new euro.cfg header that the game cannot find stops the write: the game would hang at its start. */
+/** writes a cfg file (latin1); the old file goes to the backups (history.ts). A new euro.cfg header that the game cannot find stops the write: the game would hang at its start. */
 export function cfgWrite(dir: string, f: string, text: string): { ok: boolean; errors: string[] } {
   noJournal(dir);
   const p = cfgPath(dir, f);
@@ -236,26 +261,9 @@ export function cfgWrite(dir: string, f: string, text: string): { ok: boolean; e
     if (bad.length) return { ok: false, errors: [`The game finds each "*" line of euro.cfg by the English name of a European nation of this database that has clubs, and hangs at its start when it cannot: ${bad.join(", ")}. Nothing was saved.`] };
   }
   try { fs.chmodSync(p, 0o666); } catch { /* ok */ }
-  const bak = p + ".before-edit.bak"; if (!fs.existsSync(bak)) fs.copyFileSync(p, bak);
   fs.writeFileSync(p, text, "latin1");
   if (fs.readFileSync(p, "latin1") !== text) throw new CMError("verification failed: the file on disk differs");
   return { ok: true, errors: [] };
-}
-
-// ---------------------------------------------------------------- type-ahead: where in the sorted list a name that starts with the typed letters is
-export function edFindPrefix(dir: string, tab: string, kind: string, prefix: string): number {
-  const db = new Database(dir), p = norm(prefix || "").trim(); if (!p) return -1;
-  let names: [number, string][] = [];
-  if (tab === "staff") {
-    for (let sid = 0; sid < db.nStaff; sid++) { if (kind === "players" ? db.po(sid) < 0 : !db.hasNp(sid)) continue; names.push([sid, db.fullName(sid)]); }
-    names.sort((a, b) => a[1].localeCompare(b[1]) || a[0] - b[0]);
-  } else if (tab === "clubs") {
-    for (let c = 0; c < db.nDom; c++) names.push([c, db.clubNames[c]]);
-    names.sort((a, b) => a[1].localeCompare(b[1]) || a[0] - b[0]);
-  } else if (tab === "first" || tab === "second" || tab === "cmn") names = sortedNames(db, nameKind(tab === "cmn" ? "common" : tab));
-  else throw new CMError("no type-ahead for " + tab);
-  const i = names.findIndex(r => norm(r[1]).startsWith(p));
-  return i;
 }
 
 // ---------------------------------------------------------------- stadiums and team names for the pickers

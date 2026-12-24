@@ -70,7 +70,7 @@ test("delete a stadium and a city: refused while used, others move", { skip: !CL
 
 test("delete a person", { skip: !CLEAN }, () => {
   const dir = copy(), d0 = new Database(dir), n0 = d0.nStaff;
-  const r = deleteItem(dir, "staff", 12345);
+  const r = bulkDelete(dir, [12345]);
   assert.ok(r.notes[0]);
   const d1 = new Database(dir); assert.strictEqual(d1.nStaff, n0 - 1); assert.deepStrictEqual(d1.problems, []);
 });
@@ -79,6 +79,7 @@ import { edBoardSet, edBoardRemove, edBoardPeople, edNatContractGet, edNatContra
 import { edClubList } from "../src/cm0102-core/db/world";
 import { edLoadChecks, edLoadFix } from "../src/core/loadapi";
 import "../src/core/api";
+import { bulkDelete } from "../src/core/bulk";
 
 test("board, national contract, languages, player_setup.cfg lines, filters", { skip: !CLEAN }, () => {
   const dir = copy(), db = new Database(dir);

@@ -411,8 +411,12 @@ function writeNames(input, names, N) {
   const mineVa = (va) => (old && inOldArea(b, va, N, x)) || (blk && va - NICK_VA + NICK_FILE >= blk[0] && va - NICK_VA + NICK_FILE < blk[1]);
   // every place -> the text it should point at (null = the original address)
   const want = new Map();
-  N.slots.forEach(([, list], i) => {
-    for (const n of list) for (const [site, origVa] of N.sites[n] || []) {
+  // a second spelling that is the first name of another slot belongs to that slot ("Belgian Third Division A" is also what the exe
+  // tries when "Belgian Third Division" is not there): a new name for the one must not change the name of the other
+  const owner = new Map();
+  N.slots.forEach(([kind, list], i) => { if (!owner.has(kind + '|' + list[0])) owner.set(kind + '|' + list[0], i); });
+  N.slots.forEach(([kind, list], i) => {
+    for (const n of list) for (const [site, origVa] of (n !== list[0] && owner.has(kind + '|' + n) && owner.get(kind + '|' + n) !== i ? [] : N.sites[n] || [])) {
       if (site + 4 > b.length) continue;
       const cur = u32(b, site);
       const mine = mineVa(cur);

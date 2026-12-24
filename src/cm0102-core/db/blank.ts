@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { CMError } from "./binary";
-import { Database, clearJournal, readJournal } from "./database";
+import { Database, JOURNAL, clearJournal, readJournal } from "./database";
 import * as S from "./schema";
 import template from "./blank_template.json";
 import { CONFIG } from "./config";
@@ -55,6 +55,9 @@ export function compactPeople(dir: string, keep: (db: Database, sid: number) => 
   if (!kept.length) throw new CMError("nobody would be left in the database");
   const newOf = new Map<number, number>(); kept.forEach((sid, i) => newOf.set(sid, i));
   const removed = db.nStaff - kept.length, L = db.L, v2 = db.layout === "v2";
+  // people named in other people's records (favourite and disliked people, a manager's preferred player of each position) get their new numbers;
+  // a person who is gone leaves the place empty. Numbers past the last person (left over in the SI databases) are nobody and stay.
+  const remapIds = (b: Buffer, off: number, count: number) => { for (let k = 0; k < count; k++) { const old = b.readInt32LE(off + 4 * k); if (old >= 0 && old < db.nStaff) b.writeInt32LE(newOf.get(old) ?? -1, off + 4 * k); } };
   const st: Buffer[] = [], np: Buffer[] = [], pl: Buffer[] = [], pf: Buffer[] = [];
   kept.forEach((sid, newId) => {
     const rec = Buffer.from(db.sbuf.subarray(db.so(sid), db.so(sid) + L.size));
@@ -62,13 +65,16 @@ export function compactPeople(dir: string, keep: (db: Database, sid: number) => 
     const po = db.po(sid), no = db.nOff(sid);
     if (po >= 0) { const p = Buffer.from(db.sbuf.subarray(po, po + S.PL_SIZE)); p.writeInt32LE(pl.length, 0); rec.writeInt32LE(pl.length, L.pl_ptr); pl.push(p); }
     else rec.writeInt32LE(-1, L.pl_ptr);
-    if (no >= 0) { const n = Buffer.from(db.sbuf.subarray(no, no + S.NP_SIZE)); n.writeInt32LE(np.length, 0); rec.writeInt32LE(np.length, L.np_ptr); np.push(n); }
+    if (no >= 0) { const n = Buffer.from(db.sbuf.subarray(no, no + S.NP_SIZE)); n.writeInt32LE(np.length, 0); remapIds(n, S.NP_PREF0, 8); rec.writeInt32LE(np.length, L.np_ptr); np.push(n); }
     else rec.writeInt32LE(-1, L.np_ptr);
     if (v2 && L.pf_ptr !== null) {
       const pi = db.sbuf.readInt32LE(db.so(sid) + L.pf_ptr);
-      if (pi >= 0 && pi < db.nPf) { const f = Buffer.from(db.sbuf.subarray(db.pfOff + pi * S.PREF_SIZE, db.pfOff + (pi + 1) * S.PREF_SIZE)); f.writeInt32LE(pf.length, 0); rec.writeInt32LE(pf.length, L.pf_ptr); pf.push(f); }
+      if (pi >= 0 && pi < db.nPf) { const f = Buffer.from(db.sbuf.subarray(db.pfOff + pi * S.PREF_SIZE, db.pfOff + (pi + 1) * S.PREF_SIZE)); f.writeInt32LE(pf.length, 0); rec.writeInt32LE(pf.length, L.pf_ptr);
+        remapIds(f, S.PREF_STAFF, 6);
+        pf.push(f); }
       else rec.writeInt32LE(-1, L.pf_ptr);
     }
+    if (!v2) remapIds(rec, S.V1_PREF_STAFF, 6);
     st.push(rec);
   });
   db.sbuf = Buffer.concat([...st, ...np, ...pl, ...pf]);
@@ -127,7 +133,7 @@ export function createBlank(srcDir: string, outDir: string, opt: BlankOptions): 
   fs.mkdirSync(out, { recursive: true });
   for (const f of fs.readdirSync(src)) {
     const p = path.join(src, f);
-    if (fs.statSync(p).isFile() && !f.endsWith(".tmp")) fs.copyFileSync(p, path.join(out, f));
+    if (fs.statSync(p).isFile() && !f.endsWith(".tmp") && f !== JOURNAL) fs.copyFileSync(p, path.join(out, f));
   }
   let keptInfo: { kept: number; removed: number } | null = null;
   if (opt.eraseStaff && opt.keepPlayers) { keptInfo = keepPlayersOnly(out); opt = { ...opt, eraseStaff: false }; }

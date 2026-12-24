@@ -7,9 +7,10 @@ import * as path from "path";
 import { CMError, norm } from "../cm0102-core/db/binary";
 import { Database, readJournal } from "../cm0102-core/db/database";
 import { decodeText } from "../cm0102-core/db/text";
-import { edDelete, HIST_FILE, HIST_SIZE } from "../cm0102-core/db/editor";
+import { HIST_FILE, HIST_SIZE } from "../cm0102-core/db/editor";
 import { KEY_SLOTS } from "../cm0102-core/db/gamekeys";
 import * as S from "../cm0102-core/db/schema";
+import { CONFIG } from "../cm0102-core/db/config";
 
 const ST = 78, CI = 56, CO = 107, T_CLUB = 0, T_STADIUM = 5, T_CITY = 21;
 const noJournal = (dir: string) => { const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`); };
@@ -17,7 +18,7 @@ const healthy = (db: Database) => { if (db.problems.length) throw new CMError("t
 const readOpt = (dir: string, f: string): Buffer | null => { const p = path.join(dir, f); return fs.existsSync(p) ? Buffer.from(fs.readFileSync(p)) : null; };
 const list = (a: string[], n = 4) => a.slice(0, n).join(", ") + (a.length > n ? ` and ${a.length - n} more` : "");
 
-export type DeleteKind = "staff" | "clubs" | "stadia" | "cities";
+export type DeleteKind = "clubs" | "stadia" | "cities";
 export interface DeleteResult { notes: string[]; backup: string }
 
 /** Kinds that cannot be deleted, with the reason shown to the user */
@@ -32,14 +33,6 @@ export const NO_DELETE: Record<string, string> = {
   first: "Names cannot be deleted: the people point to them by number. Change the name instead.", second: "Names cannot be deleted: the people point to them by number. Change the name instead.", cmn: "Names cannot be deleted: the people point to them by number. Change the name instead.",
 };
 
-/** a person: everybody after them is renumbered, their history is removed, the others' history is kept (editor.ts edDelete) */
-function deleteStaff(dir: string, id: number): DeleteResult {
-  const db = new Database(dir); healthy(db);
-  const name = db.fullName(id);
-  const r = edDelete(dir, [id]);
-  return { notes: [`${name} was deleted. The ${r.remaining} people that are left have new numbers; ${r.historyRemoved} history lines of ${name} were removed.`], backup: r.backup };
-}
-
 /** a stadium: refused while a club or nation uses it; the stadiums after it move down by one */
 function deleteStadium(dir: string, id: number): DeleteResult {
   const db = new Database(dir); healthy(db);
@@ -50,7 +43,7 @@ function deleteStadium(dir: string, id: number): DeleteResult {
   for (let c = 0; c < db.nDom; c++) if (db.cbuf.readInt32LE(c * S.CLUB_SIZE + 105) === id) users.push(db.clubNames[c]);
   for (let c = 0; c < db.nNat; c++) if (db.ncbuf.readInt32LE(c * S.CLUB_SIZE + 105) === id) users.push(db.clubName(db.nDom + c));
   for (let i = 0; i < db.nations.length; i++) if (db.nbuf.readInt32LE(i * S.NATION_SIZE + 128) === id) users.push(`${db.nations[i]} (national stadium)`);
-  if (users.length) throw new CMError(`"${name}" is the stadium of ${users.length} club${users.length > 1 ? "s" : ""} / nation${users.length > 1 ? "s" : ""}: ${list(users)}. Give them another stadium first (Clubs tab, 2. Stadium).`);
+  if (users.length) throw new CMError(`"${name}" is the stadium of ${users.length} club${users.length > 1 ? "s" : ""} / nation${users.length > 1 ? "s" : ""}: ${list(users)}. Give them another stadium first (Clubs tab, Stadium).`);
   const m = (v: number) => v > id && v < n ? v - 1 : v;
   const out = Buffer.alloc(st.length - ST);
   for (let i = 0, k = 0; i < n; i++) {
@@ -105,19 +98,19 @@ function deleteClub(dir: string, id: number): DeleteResult {
   const db = new Database(dir); healthy(db);
   if (!(id >= 0 && id < db.nDom)) throw new CMError(`club ${id} does not exist (national teams cannot be deleted)`);
   const name = db.clubNames[id], nat = db.cbuf.readInt32LE(id * S.CLUB_SIZE + S.C_NATION);
-  if (KEY_SLOTS.some(([k, ns]) => k === "club" && ns.some(x => norm(x) === norm(name)))) throw new CMError(`"${name}" is a club that the game looks up by name when it starts (Unable to find the club index): it cannot be deleted. Rename it or move its people instead.`);
+  if (KEY_SLOTS.some(([k, ns]) => k === "club" && ns.some(x => norm(x) === norm(CONFIG.originalName("club", name))))) throw new CMError(`"${name}" is a club that the game looks up by name when it starts (Unable to find the club index): it cannot be deleted. Rename it or move its people instead.`);
   let staff = 0; const who: string[] = [];
   for (let s = 0; s < db.nStaff; s++) if (db.sbuf.readInt32LE(db.so(s) + S.S_CLUB) === id) { staff++; if (who.length < 3) who.push(db.fullName(s)); }
-  if (staff) throw new CMError(`${staff} people work for "${name}" (${list(who, 3)}…). Delete them on the Staff tab or give them another club on the Contr page first.`);
+  if (staff) throw new CMError(`${staff} people work for "${name}" (${list(who, 3)}…). Delete them on the Staff tab or give them another club first.`);
   const hist = readOpt(dir, "club_comp_history.dat"), nh = readOpt(dir, "nation_comp_history.dat"), sh = readOpt(dir, HIST_FILE);
   if (hist) for (let i = 0; i + 26 <= hist.length; i += 26) if (hist.readInt32LE(i + 10) === id) throw new CMError(`"${name}" is a winner in the competition history (${decodeText(readOpt(dir, "club_comp.dat")!, hist.readInt32LE(i + 4) * CO + 4, 51)}, ${hist.readInt16LE(i + 8)}): the history needs its winners. Change that history line first (ClCmp tab, History).`);
   let cnt = 0; for (let c = 0; c < db.nDom; c++) if (db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_NATION) === nat) cnt++;
   const eu = path.join(dir, "euro.cfg"), euText = fs.existsSync(eu) ? fs.readFileSync(eu, "latin1") : "";
-  if (cnt === 1 && nat >= 0 && euText.split(/\r?\n/).some(l => l.startsWith("*") && l.toLowerCase().includes(db.nations[nat].toLowerCase()))) throw new CMError(`"${name}" is the last club of ${db.nations[nat]}, which has a "*" line in euro.cfg: the game hangs at its start when a listed nation has no club. Keep one club, or remove the nation's lines from euro.cfg first (Cfg tab).`);
+  if (cnt === 1 && nat >= 0 && euText.split(/\r?\n/).some(l => l.startsWith("*") && l.toLowerCase().includes(db.nations[nat].toLowerCase()))) throw new CMError(`"${name}" is the last club of ${db.nations[nat]}, which has a "*" line in euro.cfg: the game hangs at its start when a listed nation has no club. Keep one club, or remove the nation's lines from euro.cfg first (Config tab).`);
   const top = db.nDom + db.nNat, m = (v: number) => v === id ? -1 : v > id && v < top ? v - 1 : v;
   // every place with a club id
   for (let s = 0; s < db.nStaff; s++) for (const p of [S.S_CLUB, S.S_NATION_CONTRACTED]) { const o = db.so(s) + p; db.sbuf.writeInt32LE(m(db.sbuf.readInt32LE(o)), o); }
-  if (db.L.pf_ptr !== null) for (let i = 0; i < db.nPf; i++) for (let k = 0; k < 6; k++) { const o = db.pfOff + i * S.PREF_SIZE + 4 + 4 * k; db.sbuf.writeInt32LE(m(db.sbuf.readInt32LE(o)), o); }
+  for (let s = 0; s < db.nStaff; s++) { const p = db.prefsOff(s); if (p >= 0) for (let k = 0; k < 6; k++) db.sbuf.writeInt32LE(m(db.sbuf.readInt32LE(p + 4 * k)), p + 4 * k); }
   db.dirty.add("staff.dat");
   const rows: Buffer[] = [];
   for (let c = 0; c < db.nDom; c++) {
@@ -140,7 +133,7 @@ function deleteClub(dir: string, id: number): DeleteResult {
   // the name stays in euro.cfg only if it was listed
   if (euText) {
     const lines = euText.split(/\r?\n/), keep = lines.filter(l => l.trim() !== name);
-    if (keep.length !== lines.length) { const nl = euText.includes("\r\n") ? "\r\n" : "\n", bak = eu + ".before-delete.bak"; if (!fs.existsSync(bak)) fs.copyFileSync(eu, bak); fs.writeFileSync(eu, keep.join(nl), "latin1"); notes.push("Its line was taken out of euro.cfg."); }
+    if (keep.length !== lines.length) { const nl = euText.includes("\r\n") ? "\r\n" : "\n"; fs.writeFileSync(eu, keep.join(nl), "latin1"); notes.push("Its line was taken out of euro.cfg."); }
   }
   const c = new Database(dir);
   if (c.problems.length || c.nDom !== db.nDom || c.nNat !== db.nNat) throw new CMError(`verification failed - restore the backup ${backup}!`);
@@ -152,7 +145,6 @@ export function deleteItem(dir: string, kind: string, id: number): DeleteResult 
   if (NO_DELETE[kind]) throw new CMError(NO_DELETE[kind]);
   if (!Number.isInteger(id) || id < 0) throw new CMError("nothing selected");
   switch (kind) {
-    case "staff": return deleteStaff(dir, id);
     case "clubs": return deleteClub(dir, id);
     case "stadia": return deleteStadium(dir, id);
     case "cities": return deleteCity(dir, id);
@@ -194,12 +186,12 @@ export function edBoardSet(dir: string, cid: number, person: string, job: number
   const t = String(person ?? "").trim(), m = /\(id (\d+)\)\s*$/.exec(t) ?? /^(\d+)$/.exec(t);
   if (!m) throw new CMError(`pick the person as "Name (id 123)" or type the staff id`);
   const sid = Number(m[1]); if (sid >= db.nStaff) throw new CMError(`person ${sid} does not exist`);
-  if (db.po(sid) >= 0) throw new CMError(`${db.fullName(sid)} is a player: only staff can sit on the board (Staff tab, Contr page changes the job)`);
+  if (db.po(sid) >= 0) throw new CMError(`${db.fullName(sid)} is a player: only staff can sit on the board (change the job on the Staff tab)`);
   if (!db.hasNp(sid)) throw new CMError(`${db.fullName(sid)} has no staff record`);
   const o = db.so(sid), prev = db.sbuf.readInt32LE(o + S.S_CLUB);
   db.sbuf.writeInt32LE(cid, o + S.S_CLUB); db.sbuf.writeInt8(job, o + S.S_JOB_CLUB); db.dirty.add("staff.dat"); db.resetMembers();
   const { slots, failed } = Database.buildRoster(db.members().get(cid) ?? []);
-  if (failed.includes(sid)) throw new CMError(`the club has no free place for ${S.JOB_NAMES[job] ?? "that job"}: take the person who has it out first (Del)`);
+  if (failed.includes(sid)) throw new CMError(`the club has no free place for ${S.JOB_NAMES[job] ?? "that job"}: take the person who has it out first (Remove)`);
   db.writeRoster(cid, slots);
   if (prev >= 0 && prev !== cid && prev < db.nDom + db.nNat) db.writeRoster(prev, Database.buildRoster(db.members().get(prev) ?? []).slots);
   const backup = db.save() ?? "";
@@ -230,16 +222,16 @@ export function edLangSave(dir: string, nid: number, langs: number[]): { backup:
 }
 
 // ---------------------------------------------------------------- player_setup.cfg: injuries, loans, retirements, misconduct as lines of fields
-export interface SetupLine { type: string; fields: string[]; raw: string }
+export interface SetupFormLine { type: string; fields: string[]; raw: string }
 const SETUP = "player_setup.cfg";
-export function setupLines(dir: string): { lines: SetupLine[]; types: Record<string, string[]> } {
+export function setupLines(dir: string): { lines: SetupFormLine[]; types: Record<string, string[]> } {
   const p = path.join(dir, SETUP), types: Record<string, string[]> = {
     INJURY: ["First name", "Common name", "Second name", "Club", "Injury"], LOAN: ["First name", "Common name", "Second name", "Club", "Loan to", "From (dd mm yyyy)", "To (dd mm yyyy)"],
     INT_RETIREMENT: ["First name", "Common name", "Second name", "Club"], MISCONDUCT: ["First name", "Common name", "Second name", "Club", "Date (dd mm yyyy)"],
     FUTURE_TRANSFER: ["First name", "Common name", "Second name", "Club", "To club", "Date (dd mm yyyy)", "Fee", "Wage", "Contract years"],
   };
   if (!fs.existsSync(p)) return { lines: [], types };
-  const out: SetupLine[] = [];
+  const out: SetupFormLine[] = [];
   for (const raw of fs.readFileSync(p, "latin1").split(/\r?\n/)) {
     if (!raw.startsWith('"')) continue;
     const q = [...raw.matchAll(/"([^"]*)"/g)], type = q[0]?.[1] ?? "";
@@ -263,7 +255,6 @@ export function setupWrite(dir: string, lines: { type: string; fields: string[] 
     return parts.join(" ").trimEnd();
   });
   const out = first < 0 ? src.concat(body) : src.slice(0, first).concat(body, src.slice(last + 1));
-  const bak = p + ".before-edit.bak"; if (!fs.existsSync(bak)) fs.copyFileSync(p, bak);
   fs.writeFileSync(p, out.join(nl), "latin1");
   return { ok: true, count: body.length };
 }

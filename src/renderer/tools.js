@@ -1,0 +1,242 @@
+// What the menus do: databases, many people at once, import and export, the game exe, the checks.
+(function () {
+  "use strict";
+  const UI = window.UI, APP = window.APP, { T, h, $, call, callAs, num, say, dialog, ask } = UI, st = APP.st, A = APP.acts, store = APP.store, { msg, fail, needDb } = APP;
+  const XF = [{ name: "Excel / CSV", extensions: ["xlsx", "csv", "txt"] }], EXE = [{ name: "Game Exe", extensions: ["exe"] }], notes = l => (l ?? []).map(say).join("\n");
+  const int = (v, lo, hi, what) => { const n = Number(v); if (String(v).trim() === "" || !Number.isInteger(n) || n < lo || n > hi) throw new Error(T("{0}: write a whole number from {1} to {2}.", T(what), lo, hi)); return n; };
+  /** before a window that writes: unsaved changes are saved or dropped first */
+  const ready = async () => needDb() && (await APP.leave());
+  const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { fail(e); return false; } };
+  const act = (o, need = true) => { for (const [k, f] of Object.entries(o)) A[k] = guard(async (...a) => (need && !(await ready()) ? false : f(...a))); };
+
+  // ---------------------------------------------------------------- databases
+  act({
+    open: async () => { const d = await window.cm.pickFolder(T("Open A Database (Data Folder)"), st.dir || undefined); if (d) await APP.openDb(d); },
+    new: async () => {
+      if (!(await APP.leave())) return;
+      dialog({ title: "New Database", text: T("Starts from a database that you have. Its nations, clubs and competitions stay, its people and career histories do not (one person stays: the game cannot read a database without people). The database that you start from does not change."), ok: "Create",
+        fields: [{ key: "src", label: "Start From (Data Folder)", type: "path", folder: true, value: st.dir }, { key: "out", label: "New Folder (Empty)", type: "path", folder: true }],
+        run: async v => { if (!v.src || !v.out) throw new Error(T("Choose both folders.")); await callAs("", "newDatabase", v.src, v.out); await APP.openDb(v.out); return T("The new database is ready and open. Next: give clubs people with Tools > Fill Clubs With People."); } });
+    },
+  }, false);
+  act({
+    saveAs: () => dialog({ title: "Save Database As", text: T("Copies the whole database to another folder and goes on there. The folder that is open now stays as it is."), ok: "Save", fields: [{ key: "out", label: "New Folder (Empty)", type: "path", folder: true }], run: async v => { if (!v.out) throw new Error(T("Choose a folder.")); const r = await callAs("", "saveDatabaseAs", st.dir, v.out); await APP.openDb(v.out); return [T("{0} files were copied.", r.files), notes(r.notes)].filter(Boolean).join("\n"); } }),
+    reload: () => APP.reload(st.id), openFolder: () => window.cm.open(st.dir),
+    undo: async () => { if (!st.state?.undo) return msg(T("There is nothing to undo."), true); const r = await callAs("", "undo", st.dir); await after(); msg(T("Undone: {0}", what(r.what))); },
+    redo: async () => { if (!st.state?.redo) return msg(T("There is nothing to redo."), true); const r = await callAs("", "redo", st.dir); await after(); msg(T("Done again: {0}", what(r.what))); },
+    restore: () => restore(),
+  });
+  A.save = () => APP.save();
+  /** the text of a change ("Edit Club: Arsenal") in the chosen language */
+  const what = t => { const m = /^([^:]+)(: .*)?$/s.exec(String(t ?? "")); return m ? T(m[1]) + (m[2] ?? "") : t; };
+  async function after() { await APP.state(); APP.head(); await APP.reload(st.id); }
+  async function restore() {
+    const size = b => (b > 1e9 ? (b / 1e9).toFixed(1) + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB"), r = await call("backupList", st.dir);
+    if (!r.list.length) return dialog({ title: "Restore Backup", text: T("There is no backup yet. One is made before every change.") });
+    let pick = null; const rows = new Set(), when = w => String(w).replace("T", " ").slice(0, 19);
+    const table = UI.table([{ label: "Before This Change", get: x => what(x.what) || T("(Another Tool)") }, { label: "Date", get: x => when(x.when) }, { label: "Size", get: x => size(x.bytes), right: true }], r.list, { click: x => { pick = x; [...table.querySelectorAll("tbody tr")].forEach(tr => tr.classList.remove("sel")); const i = [...table.querySelectorAll("tbody tr")].findIndex(tr => tr.children[1].textContent === when(x.when) && tr.children[0].textContent === (what(x.what) || T("(Another Tool)"))); table.querySelectorAll("tbody tr")[i]?.classList.add("sel"); d.say(T("Chosen: before \"{0}\", {1}", what(x.what), when(x.when))); } }); void rows;
+    const d = dialog({ title: "Restore Backup", big: true, text: T("Puts the whole database back as it was before the change that you choose. All later changes go too. A backup of the present state is made first, so Undo brings them back."), body: table, ok: "Restore", danger: true,
+      run: async () => { if (!pick) throw new Error(T("Choose a backup from the list.")); await callAs("", "restoreTo", st.dir, pick.name); await after(); msg(T("The backup was restored.")); return true; },
+      buttons: [{ label: T("Delete Old Backups… ({0})", size(r.bytes)), run: async () => { if ((await ask("Delete Old Backups", T("Keeps the newest 10 backups and deletes the others. Changes older than those cannot be undone any more."), ["Delete", "Cancel"], 0)) !== 0) return; const x = await callAs("", "deleteOldBackups", st.dir, 10); await APP.state(); return T("{0} backups were deleted ({1}). Open this window again to see the list.", x.deleted, size(x.freedBytes)); } }] });
+  }
+  A.interrupted = async i => { const a = await ask("The Last Change Did Not Finish", T("The program stopped while it was writing to this database ({0}). Restore the state before that change: until then nothing can be saved.", String(i.started).replace("T", " ").slice(0, 19)), ["Restore", "Later"]); if (a === 0) { await callAs("", "restoreInterrupted", st.dir); await APP.state(); msg(T("The backup was restored.")); } };
+  /** names that wait for the exe, before the database is left. True: go on */
+  A.exeReminder = async () => {
+    if (!st.dir) return true; const s = await APP.state(); if (!s?.pending) return true;
+    const a = await ask("The Game Exe Is Not Up To Date", T("Names were changed that the game looks for. The game does not start with this database until its exe is made with the new names."), ["Make Game Exe…", "Later", "Cancel"]);
+    if (a === 0) { A.newExe(); return false; } return a === 1;
+  };
+  window.cm.onClosing(async writing => {
+    if (writing) { window.cm.closeAnswer(false); return msg(T("A change is being written. The window can close when it is done."), true); }
+    try { if (!(await APP.leave()) || !(await A.exeReminder())) return window.cm.closeAnswer(false); window.cm.closeAnswer(true); } catch { window.cm.closeAnswer(true); }
+  });
+
+  // ---------------------------------------------------------------- finding
+  A.find = () => { $("q").focus(); $("q").select(); }; A.back = APP.back; A.forward = APP.forward;
+  A.filter = () => { if (!needDb() || !APP.kind().filters) return; store.set("filterOpen", $("filters").classList.contains("hide")); APP.head(); }; A.resetFilter = guard(async () => needDb() && APP.clearFilter());
+  A.conditions = guard(async () => {
+    if (!needDb()) return; if (!APP.kind().conditions) return msg(T("Conditions work on the Staff and Clubs tabs."), true);
+    const cols = (await call("edColumns", st.tab === "clubs" ? "clubs" : st.staffKind)).filter(c => !/_id$|club_job$/.test(c) || c === "staff_id"), have = APP.filter().conds ?? [], box = h("div", { class: "dlgform cond" }), lines = [];
+    const add = c => { const f = h("select", {}, h("option", { value: "", text: T("(Field)") }), ...cols.map(x => h("option", { value: x, text: T(APP.fieldName(x)) }))), o = h("select", {}, ...[["=", "Is"], ["!=", "Is Not"], [">=", "At Least"], ["<=", "At Most"]].map(([v, l]) => h("option", { value: v, text: T(l) }))), v = h("input", { value: c?.value ?? "" }); f.value = c?.field ?? ""; o.value = c?.op ?? "="; lines.push([f, o, v]); box.append(f, h("div", { class: "two" }, o, v)); };
+    have.forEach(add); while (lines.length < Math.max(3, have.length + 1)) add();
+    dialog({ title: "More Conditions", text: T("The list shows the records for which every line is true."), body: h("div", {}, box, h("div", { class: "btns" }, h("button", { text: "+ " + T("New Line"), onclick: () => add() }))), ok: "Show",
+      run: async () => { const conds = lines.filter(l => l[0].value).map(([f, o, v]) => ({ field: f.value, op: o.value, value: v.value.trim() })); APP.filter().conds = conds; APP.head(); await APP.refilter(); return true; } });
+  });
+
+  // ---------------------------------------------------------------- people: delete, change many, copy attributes, new
+  A.deletePeople = guard(async ids => {
+    if (!ids.length || !(await ready())) return; let who = T("{0} people", num(ids.length)); if (ids.length === 1) who = (await call("personNames", st.dir, ids))[0].replace(/ \(id \d+\)$/, "");
+    if ((await ask(ids.length === 1 ? "Delete Person" : "Delete Many People", T("Delete {0}? Their contracts, career history and places in clubs and awards go too. Undo brings them back.", who), [ids.length === 1 ? "Delete" : T("Delete {0} People", num(ids.length)), "Cancel"], 0)) !== 0) return;
+    msg(T("Working…")); const r = await APP.write(who, "bulkDelete", ids); st.sel.clear(); if (st.tab === "staff") { const i = st.index; await APP.reload(-1); if (st.total && i > 0) await APP.move(Math.min(i, st.total - 1) - st.index); } else await APP.refresh(); APP.forget(); msg(r.notes.map(say).join(" "));
+  });
+  A.deleteItem = guard(async () => {
+    if (!needDb()) return; if (st.tab === "staff") return A.deletePeople(APP.chosen()); if (st.id === null || !(await APP.leave())) return;
+    if (!APP.kind().del) return dialog({ title: "Delete", text: T("The game finds {0} records by their number or name, so they cannot be deleted. Rename the record instead.", T(APP.kind().title)) });
+    const name = APP.kind().nameOf(st.rec); if ((await ask("Delete", T("Delete \"{0}\"? If something still uses it, it is not deleted and you see what. Undo brings it back.", name), ["Delete", "Cancel"], 0)) !== 0) return;
+    const i = st.index, r = await APP.write(name, "deleteItem", st.tab, st.id); APP.forget(); await APP.reload(-1); if (i > 0) await APP.move(Math.min(i, st.total - 1) - st.index); msg(r.notes.map(say).join(" "));
+  });
+  const FIELDS = kd => [["club", "Club"], ["nation1", "Nation"], ["contract_end", "Contract Ends"], ["age", "Age"], ["ca", "Current Ability"], ["pa", "Potential Ability"], ["value", "Value (£)"], ["wage", "Wage A Year (£)"], ["home_rep"], ["current_rep"], ["world_rep"], ["caps", "International Caps"], ...["adaptability", "ambition", "determination", "loyalty", "pressure", "professionalism", "sportsmanship", "temperament"].map(x => [x]), ...(kd === "players" ? META.player : META.nonplayer).filter(x => !/^(ca|pa|squad_number|formation_preferred|pref_.*|.*_rep)$/.test(x)).map(x => [x])];
+  let META = null;
+  A.bulk = guard(async (ids, kd) => {
+    if (!(await ready())) return; if (!ids && st.tab !== "staff") return msg(T("Select people on the Staff tab first."), true);
+    ids ??= APP.chosen(); kd ??= st.staffKind; if (!ids.length) return msg(T("Select people on the Staff tab first."), true);
+    if (!META) { const l = await call("edLookups", st.dir); META = { player: l.meta.player.map(x => x.name), nonplayer: l.meta.nonplayer.map(x => x.name) }; }
+    const box = h("div", { class: "bulk" }), lines = [], list = FIELDS(kd);
+    const add = () => {
+      const f = h("select", {}, h("option", { value: "", text: T("(Field)") }), ...list.map(([v, l]) => h("option", { value: v, text: T(l ?? APP.fieldName(v)) }))), m = h("select", {}), slot = h("div"), line = { f, m, v: null };
+      const draw = () => { const t = /^(club|nation1)$/.test(f.value), txt = t || f.value === "contract_end"; m.replaceChildren(...(txt ? [["set", "Becomes"]] : [["set", "Becomes"], ["add", "Raise By"], ["sub", "Lower By"], ["pct", "Change By %"]]).map(([v, l]) => h("option", { value: v, text: T(l) }))); const el = t ? UI.pick(f.value === "club" ? "club" : "nation", "") : h("input", { placeholder: f.value === "contract_end" ? "2004-06-30" : "" }); line.v = t ? el.input : el; slot.replaceChildren(el); };
+      f.onchange = draw; draw(); lines.push(line); box.append(f, m, slot);
+    };
+    add(); add(); add();
+    dialog({ title: "Change Many People", big: false, text: T("{0} people are selected. Numbers stay inside the range of the game.", num(ids.length)), body: h("div", {}, box, h("div", { class: "btns" }, h("button", { text: "+ " + T("New Line"), onclick: add }))), ok: "Change",
+      run: async () => { const ch = lines.filter(l => l.f.value).map(l => ({ field: l.f.value, mode: l.m.value, value: UI.valueOf(l.v) })); if (!ch.length) throw new Error(T("Choose what to change.")); const r = await APP.write(T("{0} people", num(ids.length)), "bulkChange", kd, ids, ch), sel = new Set(st.sel); await APP.refresh(); st.sel = sel; msg(r.notes.map(say).join(" ")); return true; } });
+  });
+  A.copyAttr = guard(async () => { if (!needDb() || st.tab !== "staff" || !st.rec) return msg(T("Open a person on the Staff tab first."), true); st.copied = { id: st.rec.staff_id, name: st.rec.name, kind: st.staffKind, dir: st.dir }; msg(T("The attributes of {0} are copied. Select other people and use Paste Attributes.", st.rec.name)); });
+  A.pasteAttr = guard(async () => {
+    if (!(await ready())) return; if (st.tab !== "staff" || !st.rec) return msg(T("Open a person on the Staff tab first."), true); const c = st.copied; if (!c || c.dir !== st.dir) return msg(T("Copy the attributes of a person first."), true); if (c.kind !== st.staffKind) return msg(T("Attributes go from player to player or from staff to staff."), true);
+    const ids = APP.chosen().filter(i => i !== c.id); if (!ids.length) return msg(T("Select somebody else."), true);
+    dialog({ title: "Paste Attributes", text: ids.length === 1 ? T("From {0} to {1}.", c.name, st.rec.staff_id === ids[0] ? st.rec.name : T("{0} people", 1)) : T("From {0} to {1}.", c.name, T("{0} people", num(ids.length))), ok: "Paste", fields: [{ key: "attributes", label: "Attributes", type: "check", value: true }, { key: "ability", label: "Ability And Reputation", type: "check", value: true }, ...(c.kind === "players" ? [{ key: "positions", label: "Positions And Sides", type: "check", value: true }] : []), { key: "traits", label: "Personality", type: "check", value: false }],
+      run: async v => { const g = Object.keys(v).filter(k => v[k] === "1"); if (!g.length) throw new Error(T("Choose what to change.")); const r = await APP.write(c.name, "copyAttributes", c.kind, c.id, ids, g); if (!r.ok) throw new Error(r.errors.join("\n")); await APP.refresh(); msg(r.notes.map(say).join(" ")); return true; } });
+  });
+  A.newPerson = guard(async (club, kd) => {
+    if (!(await ready())) return; kd ??= st.staffKind; const pl = kd === "players";
+    dialog({ title: pl ? "New Player" : "New Person", text: T("The rest is filled in on the pages of the person."), ok: "Add", fields: [{ key: "first_name", label: "First Name" }, { key: "second_name", label: "Second Name" }, { key: "common_name", label: "Common Name" }, { key: "dob", label: "Date Of Birth", placeholder: "1980-12-31" }, { key: "nation1", label: "Nation", type: "pick", kind: "nation" }, { key: "club", label: "Club", type: "pick", kind: "club", value: club ?? "" },
+      ...(pl ? [{ key: "position", label: "Position", type: "select", options: APP.POS.map(([a, b]) => [a, T(b)]) }] : [{ key: "club_job", label: "Job", type: "select", value: "8", options: APP.JOBS.filter(j => +j[0] > 0 && +j[0] < 11).map(([a, b]) => [a, T(b)]) }]), { key: "ca", label: "Current Ability", value: "80" }, { key: "pa", label: "Potential Ability", value: "100" }],
+      run: async v => { if (!v.nation1) throw new Error(T("Choose a nation.")); int(v.ca, 1, 200, "Current Ability"); const f = Object.fromEntries(Object.entries(v).filter(([k, x]) => k !== "position" && String(x).trim())); if (pl) { f.club_job = "11"; f[v.position] = "20"; if (v.position !== "gk") f.centre = "20"; } const r = await APP.write([v.first_name, v.second_name].filter(Boolean).join(" ") || v.common_name, "edSave", { creates: [{ kind: kd, fields: f }] }); setTimeout(() => APP.go("staff", r.newIds[0], 0).catch(fail), 50); msg(T("Added.")); return true; } });
+  });
+
+  // ---------------------------------------------------------------- new records
+  const added = (id, r) => { setTimeout(() => APP.go(st.tab, id, 0).catch(fail), 50); msg([T("Added."), ...(r.notes ?? []).map(say)].join(" ")); return true; };
+  A.newItem = guard(async () => {
+    if (!(await ready())) return; const k = APP.kind(); if (!k.add) return msg(T("The game knows these records by number: new ones cannot be added on this tab."), true); if (st.tab === "staff") return A.newPerson();
+    const t = k.addLabel.replace("…", ""), name = { key: "name", label: "Name" }, short = { key: "short", label: "Short Name" }, three = { key: "three", label: "Three Letter Name" }, nation = { key: "nation", label: "Nation", type: "pick", kind: "nation", value: APP.filter().nation ?? "" };
+    const D = {
+      clubs: { fields: [name, short, nation, { key: "division", label: "Division", type: "pick", kind: "comp", value: APP.filter().division ?? "" }, { key: "reputation", label: "Reputation (0-20)", value: "4" }, { key: "cash", label: "Cash (£)", value: "500000" }], run: v => APP.write(v.name, "addClubs", [{ name: v.name, short: v.short || undefined, nation: v.nation, division: v.division || undefined, reputation: int(v.reputation, 0, 20, "Reputation"), cash: int(v.cash, -2e9, 2e9, "Cash (£)") }]) },
+      nation: { fields: [name, short, three, { key: "nationality", label: "Nationality" }, { key: "continent", label: "Continent", type: "pick", kind: "continent" }, { key: "like", label: "Copy Settings From", type: "pick", kind: "nation", placeholder: T("(A Small Nation Of The Continent)") }], run: v => APP.write(v.name, "addNations", [{ name: v.name, short: v.short || undefined, three: v.three, nationality: v.nationality || undefined, continent: v.continent || undefined, like: v.like || undefined }]) },
+      stadia: { fields: [name, { key: "city", label: "City", type: "pick", kind: "city" }, { key: "capacity", label: "Capacity", value: "10000" }, { key: "seating", label: "Seats", value: "10000" }, { key: "expansion", label: "Can Grow To", value: "0" }], run: v => APP.write(v.name, "addStadium", { ...v, roof: "0", heating: "0" }) },
+      clcmp: { text: T("The game plays only the leagues and cups that it knows. A new competition is a place for clubs and history; to play in a league of your own, rename one that the game plays."), fields: [name, short, three, nation, { key: "like", label: "Copy Settings From", type: "pick", kind: "comp" }], run: v => APP.write(v.name, "addCompetition", v) },
+    }[st.tab] ?? (k.nameTable ? { fields: [name, { ...nation, label: "Nation" }, { key: "weight", label: "Weight (0-127)", value: "1" }], run: v => APP.write(v.name, "edNameAdd", k.nameTable, v.name, v.nation, int(v.weight, 0, 127, "Weight (0-127)")) } : null);
+    if (st.tab === "cities") { const w = await APP.weather(); return dialog({ title: t, ok: "Add", fields: [{ ...name }, nation, { key: "latitude", label: "Latitude", value: "0" }, { key: "longitude", label: "Longitude", value: "0" }, { key: "attraction", label: "Attraction (0-20)", value: "10" }, { key: "weather", label: "Weather Region", type: "select", options: w }], run: async v => { const r = await APP.write(v.name, "addCity", v); return added(r.id, r); } }); }
+    dialog({ title: t, text: D.text, ok: "Add", fields: D.fields, run: async v => { if (!v.name.trim()) throw new Error(T("The name cannot be empty.")); const r = await D.run(v); return added(r.id ?? r.ids[0], r); } });
+  });
+  A.swapDivision = guard(async p => { if (!(await ready())) return; dialog({ title: "Swap Division", text: T("{0} and the club that you choose change places. Now: {1}.", p.row.long_name, p.row.division || T("(None)")), ok: "Swap", fields: [{ key: "club", label: "Other Club", type: "pick", kind: "club" }], run: async v => { if (!v.club) throw new Error(T("Choose a club.")); await APP.write(p.row.long_name + " ↔ " + v.club, "edClubSwapDivision", p.club_id, v.club); await APP.refresh(); msg(T("Saved.")); return true; } }); });
+  A.board = guard(async p => { if (!(await ready())) return; dialog({ title: "Add To The Board", text: T("The person leaves the club they are at. A job that is taken must be freed first."), ok: "Add", fields: [{ key: "who", label: "Person", type: "pick", kind: "staffperson" }, { key: "job", label: "Job", type: "select", options: APP.JOBS.slice(1, 8).map(([a, b]) => [a, T(b)]) }], run: async v => { if (!v.who) throw new Error(T("Choose a person.")); const r = await APP.write(p.row.long_name, "edBoardSet", p.club_id, v.who, Number(v.job)); await APP.refresh(); msg(r.notes.map(say).join(" ")); return true; } }); });
+  A.renameNation = guard(async () => { if (!(await ready())) return; dialog({ title: "Rename Nation", text: T("Changes the nation, its national teams and euro.cfg. All names are kept, and the game exe is made once at the end (Tools > Make Game Exe)."), ok: "Rename", fields: [{ key: "from", label: "Nation", type: "pick", kind: "nation", value: st.tab === "nation" && st.rec ? st.rec.name : "" }, { key: "to", label: "New Name" }], run: async v => { if (!v.from || !v.to.trim()) throw new Error(T("Fill in both names.")); const r = await APP.write(v.from + " → " + v.to.trim(), "renameKey", { kind: "nation", id: -1, from: v.from, to: v.to.trim() }); await APP.refresh(); return [T("Renamed."), notes(r.notes)].filter(Boolean).join("\n"); } }); });
+
+  // ---------------------------------------------------------------- filling clubs
+  const ages = [{ key: "age", label: "Age", type: "range", value: ["17", "34"] }], staffF = [{ key: "manager", label: "Manager", type: "check", value: true }, { key: "assistant", label: "Assistant Manager", type: "check", value: true }, { key: "coaches", label: "Coaches (0-5)", value: "3" }, { key: "physios", label: "Physios (0-3)", value: "2" }, { key: "scouts", label: "Scouts (0-7)", value: "2" }];
+  const staffV = v => ({ manager: v.manager === "1", assistant: v.assistant === "1", coaches: int(v.coaches, 0, 5, "Coaches (0-5)"), physios: int(v.physios, 0, 3, "Physios (0-3)"), scouts: int(v.scouts, 0, 7, "Scouts (0-7)") }), ageV = v => ({ minAge: int(v.ageFrom, 14, 50, "Age"), maxAge: int(v.ageTo, 14, 50, "Age") });
+  A.fill = guard(async (o = {}) => {
+    if (!(await ready())) return; const f = st.tab === "clubs" ? APP.filter() : {}, div = o.division ?? (o.nation ? "" : f.division ?? ""), nat = o.nation ?? (div ? "" : f.nation ?? "");
+    dialog({ title: "Fill Clubs With People", text: T("Every club gets players and staff until it has the numbers below. Clubs that have enough stay as they are. Names come from the club's nation."), ok: "Fill", fields: [{ key: "scope", label: "Which Clubs", type: "select", value: nat ? "nation" : "division", options: [["division", T("Of A Division")], ["nation", T("Of A Nation")]] }, { key: "division", label: "Division", type: "pick", kind: "comp", value: div, show: v => v.scope === "division" }, { key: "nation", label: "Nation", type: "pick", kind: "nation", value: nat, show: v => v.scope === "nation" }, { key: "allClubs", label: "Also Clubs Without A Division", type: "check", show: v => v.scope === "nation" },
+      { key: "players", label: "Players In Each Club (0-40)", value: "24" }, { key: "how", label: "Ability", type: "select", options: [["rep", T("By The Club's Reputation")], ["range", T("The Same For Every Club")]] }, { key: "ca", label: "Ability From - To", type: "range", value: ["60", "130"], show: v => v.how === "range" }, ...ages, ...staffF],
+      run: async v => { const place = v.scope === "nation" ? v.nation : v.division; if (!place) throw new Error(T(v.scope === "nation" ? "Choose a nation." : "Choose a division.")); const r = await APP.write(place, "fillClubs", { [v.scope]: place, allClubs: v.allClubs === "1", players: int(v.players, 0, 40, "Players In Each Club (0-40)"), byReputation: v.how === "rep", minCa: int(v.caFrom, 1, 200, "Ability"), maxCa: int(v.caTo, 1, 200, "Ability"), ...ageV(v), ...staffV(v) }); await APP.refresh(); o.done?.(); return notes(r.notes); } });
+  });
+  const clubNow = c => (typeof c === "string" ? c : st.tab === "clubs" && st.rec ? st.rec.row.long_name : st.tab === "staff" && st.rec ? st.rec.base.club : "");
+  A.genPlayers = guard(async c => { if (!(await ready())) return; dialog({ title: "Generate Players", text: T("A balanced squad: goalkeepers, defenders, midfielders and strikers. A club can have up to 40 players this way."), ok: "Generate", fields: [{ key: "club", label: "Club", type: "pick", kind: "club", value: clubNow(c) }, { key: "count", label: "How Many", value: "24" }, { key: "nation", label: "Their Nation", type: "pick", kind: "nation", placeholder: T("(The Club's Nation)") }, { key: "namesFrom", label: "Names From", type: "pick", kind: "nation", placeholder: T("(Their Nation)") }, ...ages, { key: "ca", label: "Ability From - To", type: "range", value: ["60", "130"] }],
+    run: async v => { if (!v.club) throw new Error(T("Choose a club.")); const r = await APP.write(v.club, "generatePlayers", { club: v.club, count: int(v.count, 1, 40, "How Many"), nation: v.nation || undefined, namesFrom: v.namesFrom || undefined, ...ageV(v), minCa: int(v.caFrom, 1, 200, "Ability"), maxCa: int(v.caTo, 1, 200, "Ability") }); await APP.refresh(); return notes(r.notes); } }); });
+  A.genStaff = guard(async c => { if (!(await ready())) return; dialog({ title: "Generate Staff", ok: "Generate", fields: [{ key: "club", label: "Club", type: "pick", kind: "club", value: clubNow(c) }, { key: "namesFrom", label: "Names From", type: "pick", kind: "nation", placeholder: T("(The Club's Nation)") }, ...staffF], run: async v => { if (!v.club) throw new Error(T("Choose a club.")); const r = await APP.write(v.club, "generateStaff", { club: v.club, namesFrom: v.namesFrom || undefined, ...staffV(v) }); await APP.refresh(); return notes(r.notes); } }); });
+  A.leagues = guard(async () => {
+    if (!(await ready())) return; const all = await call("leagueTable", st.dir), box = h("div"), only = h("input", { type: "checkbox" }), q = h("input", { placeholder: T("Search By Name Or Nation") }); let d;
+    const draw = () => { const n = APP.norm(q.value), l = all.filter(r => (!n || APP.norm(r.name + " " + r.nation).includes(n)) && (!only.checked || r.clubs < r.need || r.empty || r.short)); box.replaceChildren(UI.table([{ label: "Division", get: r => r.name }, { label: "Nation", get: r => r.nation }, { label: "Clubs", get: r => r.clubs, right: true, bad: r => r.clubs < r.need }, { label: "Needs", get: r => r.need || "", right: true }, { label: "Players", get: r => r.players, right: true }, { label: "Clubs Without Players", get: r => r.empty || "", right: true, bad: r => r.empty > 0 }, { label: "Clubs With 1-10 Players", get: r => r.short || "", right: true, bad: r => r.short > 0 }, { label: "Without Manager", get: r => r.noManager || "", right: true }], l, { click: r => { d.close(); st.filters.clubs = { division: r.name }; st.open.clubs = undefined; st.tab === "clubs" ? (APP.head(), APP.reload().catch(fail)) : APP.goTab("clubs"); }, marks }), h("p", { class: "note", text: T("{0} Divisions", l.length) })); };
+    const marks = new Set(); only.onchange = draw; q.oninput = draw; draw();
+    d = dialog({ title: "Leagues", big: true, text: T("Click a division to see its clubs. Tick one to fill its clubs with people."), body: h("div", {}, h("div", { class: "leaguebar" }, q, h("label", {}, only, T("Only Those That Need Something"))), box), buttons: [{ label: "Fill Clubs With People…", run: async () => { const r = [...marks]; if (r.length !== 1) throw new Error(T("Tick one division.")); setTimeout(() => { d.close(); A.fill({ division: r[0].name }); }, 0); } }] });
+  });
+
+  // ---------------------------------------------------------------- import, export
+  const KINDS = [["players", "Players"], ["nonplayers", "Staff"], ["newclubs", "New Clubs"], ["clubs", "Clubs That Are There (Change)"], ["newnations", "New Nations"]];
+  A.import = guard(async file => {
+    if (!(await ready())) return; const isP = v => /players/.test(v.kind); let checked = "";
+    const errors = r => { const l = (r.errors ?? []).map(say); return l.slice(0, 400).join("\n") + (l.length > 400 ? "\n" + T("… and {0} more", l.length - 400) : ""); };
+    const d = dialog({ title: "Import From Excel / CSV", big: true, text: T("The first row has the names of the columns. Everything in the file is checked first: with one wrong row nothing is written, and all wrong rows are listed. An empty cell leaves the old value. Make Import File gives a ready file to fill in."), ok: "Check And Import",
+      fields: [{ key: "file", label: "File", type: "path", filters: XF, value: typeof file === "string" ? file : "" }, { key: "kind", label: "What Is In The File", type: "select", options: KINDS.map(([a, b]) => [a, T(b)]), value: st.tab === "clubs" ? "newclubs" : st.tab === "nation" ? "newnations" : st.staffKind }, { key: "mode", label: "People Who Are There Already", type: "select", show: isP, options: [["merge", T("Change Them, Add The Rest")], ["update", T("Change Them Only (By staff_id)")], ["new", T("Add All As New People")]] }],
+      buttons: [{ label: "Make Import File…", run: async v => A.template(isP(v) ? v.kind : /nation/.test(v.kind) ? "nations" : "clubs") }],
+      run: async v => {
+        if (!v.file) throw new Error(T("Choose a file.")); const label = v.file.split(/[\\/]/).pop();
+        if (/^new/.test(v.kind)) { const r = await APP.write(label, v.kind === "newclubs" ? "importNewClubs" : "importNewNations", v.file); await APP.refresh(); return notes(r.notes); }
+        const args = isP(v) ? ["importPeople", v.kind, v.file, v.mode] : ["importFile", "clubs", v.file, { allowCreate: false, matchByName: true, deriveFromValue: false }];
+        const r = await callAs(label, args[0], st.dir, args[1], args[2], args[3], false);
+        if (!r.ok) throw new Error(T("Nothing was imported. Problems: {0}", num(r.errors.length)) + "\n" + errors(r) + (v.mode === "new" && isP(v) ? "\n" + T("If these people are in the database already, choose \"Change Them, Add The Rest\".") : ""));
+        if (!r.rowsToCreate && !r.rowsToChange) return T("Nothing to do: the file matches the database ({0} rows).", num(r.rowsRead));
+        const text = [T("{0} rows were read: {1} are new and {2} change.", num(r.rowsRead), num(r.rowsToCreate), num(r.rowsToChange)), r.dupSkipped ? T("{0} duplicate rows are left out.", num(r.dupSkipped)) : "", r.ignoredColumns?.length ? T("Columns that are not used: {0}", r.ignoredColumns.join(", ")) : ""].filter(Boolean).join("\n");
+        if ((await ask("Import", text, ["Import", "Cancel"])) !== 0) return T("Nothing was imported.");
+        const a = await APP.write(label, ...args, true); if (!a.ok) throw new Error(errors(a)); await APP.refresh(); return T("Imported.") + "\n" + text;
+      } }); void checked; void d;
+  });
+  A.template = guard(async kind => { if (!needDb()) return; const names = { players: "Players", nonplayers: "Staff", clubs: "New Clubs", nations: "New Nations" }; if (typeof kind !== "string") return dialog({ title: "Make Import File", text: T("An Excel file with the right columns, an explanation of each one and the lists of names that the database knows."), ok: "Save…", fields: [{ key: "kind", label: "For", type: "select", options: Object.entries(names).map(([a, b]) => [a, T(b)]) }], run: v => A.template(v.kind) }); const f = await window.cm.pickSave(T("Make Import File"), names[kind] + ".xlsx", [{ name: "Excel", extensions: ["xlsx"] }]); if (!f) return; const r = await callAs("", "importTemplate", st.dir, kind, f); window.cm.show(r.file); return T("Saved: {0}", r.file); });
+  A.export = guard(async () => {
+    if (!needDb()) return; const k = { staff: st.staffKind, clubs: "clubs", nation: "nations", clcmp: "competitions" }[st.tab]; if (!k) return msg(T("Staff, clubs, nations and club competitions can be exported."), true); const sel = st.sel.size;
+    const f = await window.cm.pickSave(T("Export List"), T(APP.kind().title) + " List.xlsx", [{ name: "Excel", extensions: ["xlsx"] }, { name: "CSV", extensions: ["csv"] }]); if (!f) return; msg(T("Working…")); const r = await callAs("", "exportList", st.dir, k, sel ? [...st.sel] : await APP.allIds(), f); msg(T("{0} rows were saved in {1}", num(r.rows), f)); window.cm.show(f);
+  });
+  window.cm.onDrop(p => { if (UI.dialogOpen()) return; if (/\.(xlsx|csv)$/i.test(p)) { if (needDb()) A.import(p); } else APP.openDb(p).catch(fail); });
+
+  // ---------------------------------------------------------------- Swap League / Nation
+  A.swap = guard(async () => {
+    if (!(await ready())) return; const slots = await call("swapSlots", st.dir), free = slots.filter(x => x.ok); if (!free.length) throw new Error(T("Every place that can be given is taken already."));
+    const nation = v => v.what === "nation", league = v => v.what === "league", cur = st.tab === "nation" && st.rec && !free.some(x => x.nation === st.rec.name) ? st.rec.name : "";
+    dialog({ title: "Swap League Or Nation", ok: "Show What Changes…", text: T("A nation without a league can play in the place of another one, two nations that play can change places, or two divisions of a nation can change their clubs. You see everything first. Nothing changes until you say so, and Undo brings it back."),
+      fields: [{ key: "what", label: "What To Swap", type: "select", options: [["nation", T("Nations")], ["league", T("Two Divisions Of A Nation")]] },
+        { key: "slot", label: "The Place Of", type: "select", options: free.map(x => [x.nation, `${x.nation} (${T("{0} clubs", x.clubs)})`]), show: nation }, { key: "nation", label: "Goes To", type: "pick", kind: "nation", value: cur, show: nation }, { key: "twoWay", label: "They Change Places (Both Play)", type: "check", show: nation },
+        { key: "a", label: "Division", type: "pick", kind: "comp", show: league }, { key: "b", label: "Changes Clubs With", type: "pick", kind: "comp", show: league }],
+      buttons: [{ label: "Why Not The Others?", run: async () => { setTimeout(() => dialog({ title: "Nations That Keep Their Place", text: T("The game has rules for these leagues that another nation cannot meet."), body: UI.table([{ label: "Nation", get: r => r.nation }, { label: "Why", get: r => say(r.why) }], slots.filter(x => !x.ok)), big: true })); } }],
+      run: async v => {
+        if (league(v)) { if (!v.a || !v.b) throw new Error(T("Choose two divisions.")); const p = await call("previewLeagueSwap", st.dir, UI.plain(v.a), UI.plain(v.b)); setTimeout(() => swapLeague(p)); return true; }
+        if (!v.nation) throw new Error(T("Choose a nation.")); const a = { slot: v.slot, nation: v.nation, twoWay: v.twoWay === "1" }, p = await call("previewNationSwap", st.dir, a); setTimeout(() => swapNation(a, p)); return true;
+      } });
+  });
+  const clubList = (name, clubs) => h("div", { class: "card" }, h("h3", { class: "nocap", text: `${name} (${clubs.length})` }), h("p", { class: "note", text: clubs.join(", ") }));
+  const warnText = l => (l.length ? h("div", { class: "swapwarn" }, ...l.map(w => h("p", { text: say(w) }))) : null);
+  function swapLeague(p) {
+    dialog({ title: "Swap League", big: true, text: T("These clubs change places. The game exe stays the same."), body: h("div", { class: "swapbox" }, warnText(p.warnings), h("div", { class: "swapcols" }, clubList(T("To {0}", p.b), p.toB), clubList(T("To {0}", p.a), p.toA))), ok: "Swap",
+      run: async () => { const r = await APP.write(`${p.a} ↔ ${p.b}`, "swapLeagues", p.a, p.b); await APP.refresh(); msg(r.notes.map(say).join(" ")); return true; } });
+  }
+  function swapNation(a, p) {
+    const names = [], rows = l => l.map(c => { const i = h("input", { value: c.to, maxLength: 50, disabled: !c.isNew, title: c.isNew ? "" : T("It is in the database already") }); names.push([c, i]); return [h("label", { class: "nocap", text: c.from }), i]; });
+    const side = s => h("div", { class: "swapside" }, h("h2", { text: T("{0} Plays In The Place Of {1}", s.nation, s.slot) }),
+      h("div", { class: "card" }, h("h3", { text: T("Competitions And Their New Names") }), h("div", { class: "swapnames" }, ...rows(s.competitions)), h("details", {}, h("summary", { text: T("Awards ({0})", s.awards.length) }), h("div", { class: "swapnames" }, ...rows(s.awards)))),
+      h("div", { class: "swapcols" }, ...s.divisions.map(d => clubList(d.name, d.clubs))), s.newClubs.length ? clubList(T("New Clubs That Are Made"), s.newClubs) : null);
+    dialog({ title: "Swap Nation", big: true, text: T("After this the database needs its own game exe: with the original one it does not start. Make it once, when all your changes are done (Tools > Make Game Exe)."), body: h("div", { class: "swapbox" }, warnText(p.warnings), ...p.sides.map(side)), ok: "Swap",
+      run: async () => {
+        const own = Object.fromEntries(names.filter(([c, i]) => c.isNew && i.value.trim() !== c.to).map(([c, i]) => { if (!i.value.trim()) throw new Error(T("The name cannot be empty.")); return [c.from, i.value.trim()]; }));
+        const r = await APP.write(a.twoWay ? `${a.slot} ↔ ${a.nation}` : `${a.slot} → ${a.nation}`, "swapApply", { ...a, names: own }); APP.forget(); await APP.refresh(); msg(T("The swap is done."));
+        setTimeout(async () => { if ((await ask("The Swap Is Done", r.notes.map(say).join("\n") + (p.sides.some(x => x.newClubs.length) ? "\n\n" + T("To give the new clubs players and staff of their own: Tools > Fill Clubs With People.") : ""), ["Make Game Exe…", "Later"])) === 0) A.newExe(); }); return true;
+      } });
+  }
+
+  // ---------------------------------------------------------------- the game exe
+  A.newExe = guard(async () => {
+    if (!(await ready())) return; const s = await call("exeSettings", st.dir), KN = { nation: "Nation", club: "Club", comp: "Competition", award: "Award", colour: "Colour", continent: "Continent" };
+    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T("Swap"), b: say(p.note), c: "" }))];
+    dialog({ title: "Make Game Exe", big: list.length > 0, text: T(list.length ? "The game looks for nations, clubs and competitions by name. The new exe is the original one with all the names below changed, next to the Data folder. The original cm0102.exe does not change." : "No name that the game looks for is changed: this database plays with the original cm0102.exe."),
+      body: list.length ? UI.table([{ label: "What", get: r => r.a }, { label: "Original Name", get: r => r.b }, { label: "New Name", get: r => r.c }], list) : null, fields: [{ key: "exe", label: "Name Of The New Exe", value: s.exe || "My Game.exe" }, { key: "base", label: "Original cm0102.exe (3.9.68)", type: "path", filters: EXE, value: s.base }], ok: "Make Exe",
+      run: async v => { const r = await callAs("", "makeExe", st.dir, v.exe, v.base || undefined); await APP.state(); return [T("Ready: {0}", r.file), T("Patches and another start year go on this exe afterwards, with CM Patch Manager and CM Start Year."), notes(r.notes.filter(n => !/^\w+ ".*" (?:→|->) ".*"/.test(n)))].filter(Boolean).join("\n"); } });
+  });
+
+  // ---------------------------------------------------------------- checks
+  A.check = guard(async () => {
+    if (!(await ready())) return; const box = h("div", { class: "checks" }), LV = { stop: "Stops The Game", warn: "Warning", info: "For Your Information" }, el = UI.lang === "el" ? window.CHECKS_EL : null, ticks = new Map();
+    const look = async () => {
+      ticks.clear(); const cs = (await call("edValidate", st.dir)).filter(c => c.count > 0), euro = (await call("edLoadChecks", st.dir)).euro; box.replaceChildren(); let last = "";
+      if (euro.length) cs.unshift({ id: "euro", level: "stop", title: "euro.cfg", count: euro.length, examples: euro, info: "", fix: null });
+      const bad = cs.filter(c => c.level === "stop").length; box.append(h("div", { class: "dlgtext" }, h("span", { class: "tag " + (bad ? "stop" : "ok"), text: bad ? T("{0} Problems Stop The Game", bad) : T("Nothing Here Stops The Game") })));
+      for (const l of ["stop", "warn", "info"]) for (const c of cs.filter(x => x.level === l)) {
+        const tick = h("input", { type: "checkbox", disabled: !c.fix, checked: !!c.fix && l === "stop" }); if (c.fix) ticks.set(c.id, tick); void last;
+        const more = h("div", { class: "cinfo hide" }, h("p", { text: el?.info[c.id] ?? c.info }), c.fix && h("p", { text: T("Fix: {0}", el?.fix[c.id] ?? c.fix) }), h("p", { text: (c.examples ?? []).slice(0, 25).join("\n") }));
+        box.append(h("div", { class: "check" }, tick, h("button", { class: "link checkt", text: `${UI.title(el?.title[c.id] ?? c.title)} (${num(c.count)})`, onclick: () => more.classList.toggle("hide") }), h("span", { class: "tag " + l, text: T(LV[l]) }), more));
+      }
+    };
+    const d = dialog({ title: "Validate Database", big: true, text: T("What the game asks from a database: names, league sizes, nations of each continent, squads, ages, places in clubs. Click a line for details."), body: box, ok: "Fix Selected",
+      run: async () => { const ids = [...ticks].filter(([, t]) => t.checked).map(([id]) => id); if (!ids.length) throw new Error(T("Tick what to fix.")); await APP.write("", "edValidateFix", ids); await look(); await APP.refresh(); return T("Fixed. The list shows what is left."); } });
+    d.work(look);
+  });
+
+  // ---------------------------------------------------------------- help
+  A.keys = () => { const L = [["Ctrl+S", "Save Changes"], ["Ctrl+F", "Search"], ["Ctrl+L", "Filter"], ["Ctrl+Q", "Clear Filter"], ["↑ ↓", "Next And Previous Record"], ["A - Z", "Go To The Names That Start With These Letters"], ["Ctrl+Click, Shift+Click", "Select Many People"], ["Ctrl+A", "Select Everybody In The List"], ["Ctrl+M", "Change Many People"], ["Delete", "Delete"], ["Ctrl+Z, Ctrl+Y", "Undo, Redo"], ["Alt+←, Alt+→", "Back, Forward"], ["Ctrl+Shift+N", "New Record"], ["Ctrl+Shift+C, Ctrl+Shift+V", "Copy And Paste Attributes"], ["Ctrl+I, Ctrl+E", "Import, Export"], ["F6, F7, F9", "Leagues, Validate Database, Make Game Exe"]]; dialog({ title: "Keyboard Shortcuts", body: h("div", { class: "keys" }, ...L.flatMap(([k, t]) => [h("span", {}, ...k.split(", ").flatMap((x, i) => [i ? " " : "", h("kbd", { text: x })])), h("span", { text: T(t) })])) }); };
+  A.about = async () => { const url = "https://github.com/Executor21/CM-Database-Builder"; dialog({ title: "About CM Database Builder", body: h("div", { class: "about" }, h("img", { src: "icon.png", alt: "" }), h("div", {}, h("p", {}, h("b", { text: "CM Database Builder " + String(await window.cm.version()).split(".").slice(0, 2).join(".") })), h("p", { text: T("Builds databases for Championship Manager 01/02: nations, clubs, players, staff, stadiums and competitions, with names of your own and one game exe that knows them.") }), h("p", { text: T("This program is open source:") + " " }, h("button", { class: "link", text: url, onclick: () => window.cm.url(url) })), h("p", { class: "note", text: T("Swap Nation stands on the research of Saturn, hodgy, Alan_v2 and Footballer (champman0102 forum), CM0102 Rust by Lucas Pacheco and the function map by maxevans60. The ideas of a nation and league swapper come from Flex 2 and the JL Collection by John Locke.") }), h("p", { text: "© 2026 Executor21" }))) }); };
+  APP.welcome = () => { const rec = store.get("recent", []); $("form").replaceChildren(h("div", { class: "welcome" }, h("img", { src: "icon.png", alt: "" }), h("h2", { text: "CM Database Builder" }), h("div", { class: "note", text: T("Open the Data folder of a game, or start a new database from one. You can also drop a folder here.") }), h("div", { class: "btns" }, h("button", { class: "primary", text: T("Open Database…"), onclick: () => A.open() }), h("button", { text: T("New Database…"), onclick: () => A.new() })), rec.length ? h("div", { class: "recent" }, h("b", { text: T("Recent Databases") }), ...rec.map(r => h("button", { text: r, title: r, onclick: () => APP.openDb(r).catch(fail) }))) : null)); };
+
+  const turn = n => { const i = APP.tabs.indexOf(st.tab); APP.goTab(APP.tabs[(i + n + APP.tabs.length) % APP.tabs.length]).catch(fail); };
+  A.nextTab = () => turn(1); A.prevTab = () => turn(-1);
+  window.cm.onMenu(a => { if (UI.dialogOpen()) return; const i = a.indexOf(":"), k = i > 0 ? a.slice(0, i) : a, v = a.slice(i + 1); if (k === "tab") needDb() && APP.goTab(v).catch(fail); else if (k === "lang") APP.setLang(v).catch(fail); else if (k === "recent") APP.openDb(v).catch(fail); else A[a]?.(); });
+  APP.start().catch(fail);
+})();

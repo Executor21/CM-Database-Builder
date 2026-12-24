@@ -9,6 +9,7 @@
 //
 // Not built (and why): the cup pools (guide #6: needs one table per cup from the Rust code), the host-country table (#13: it only holds nation KEYS,
 // which "game_keys" already checks), squads >= 15 after the virtual top-up (#5: u21_short, reserve_short, club_no_nation, div_no_nation already hold it).
+import { CONFIG } from "./config";
 import * as fs from "fs";
 import * as path from "path";
 import { Database } from "./database";
@@ -41,7 +42,7 @@ function fileOf(db: Database, name: string): Buffer | null {
 function compInfo(db: Database) {
   const cc = fileOf(db, "club_comp.dat") ?? Buffer.alloc(0), n = Math.floor(cc.length / COMP);
   const byName = new Map<string, number>(); const nat: number[] = [], cont: number[] = [];
-  for (let i = 0; i < n; i++) { const k = low(txt(cc, i * COMP + 4, 51)); if (!byName.has(k)) byName.set(k, i); nat.push(cc.readInt32LE(i * COMP + 93)); cont.push(cc.readInt32LE(i * COMP + 89)); }
+  for (let i = 0; i < n; i++) { const k = low(CONFIG.originalName("comp", txt(cc, i * COMP + 4, 51))); if (!byName.has(k)) byName.set(k, i); nat.push(cc.readInt32LE(i * COMP + 93)); cont.push(cc.readInt32LE(i * COMP + 89)); }
   return { cc, n, byName, nat, cont, name: (i: number) => txt(cc, i * COMP + 4, 51) };
 }
 const clubNation = (db: Database, c: number) => db.cbuf.readInt32LE(c * CLUB + S.C_NATION);
@@ -171,7 +172,7 @@ export function coachSlotProblems(db: Database): string[] {
 
 // ---- 8. Brazilian state leagues ----------------------------------------------------------------------------------------------------------------------
 export function brazilStateProblems(db: Database): string[] {
-  const ci = compInfo(db), bra = db.nations.findIndex(n => low(n) === "brazil"); if (bra < 0) return [];
+  const ci = compInfo(db), bra = db.nations.findIndex(n => low(CONFIG.originalName("nation", n)) === "brazil"); if (bra < 0) return [];
   const cnt = new Map<number, number>();
   for (let c = 0; c < db.nDom; c++) if (clubNation(db, c) === bra) { const r = db.cbuf.readInt32LE(c * CLUB + S.C_RESDIV); if (r >= 0) cnt.set(r, (cnt.get(r) ?? 0) + 1); }
   const out: string[] = [];
@@ -182,7 +183,7 @@ export function brazilStateProblems(db: Database): string[] {
 // ---- 9. the twelve MLS clubs ---------------------------------------------------------------------------------------------------------------------------
 export function mlsProblems(db: Database): string[] {
   const ci = compInfo(db), m = ci.byName.get("american major league"); if (m === undefined || ci.nat[m] < 0) return [];
-  const by = new Map<string, number>(); for (let c = 0; c < db.nDom; c++) { const k = plain(db.clubNames[c]); if (!by.has(k)) by.set(k, c); }
+  const by = new Map<string, number>(); for (let c = 0; c < db.nDom; c++) { const k = plain(CONFIG.originalName("club", db.clubNames[c])); if (!by.has(k)) by.set(k, c); }
   const out: string[] = [], twelve = new Set<number>();
   for (const nm of REF_MLS_CLUBS) { const c = by.get(plain(nm)); if (c === undefined) { out.push(`"${nm}" is not a club of the database`); continue; } twelve.add(c); if (db.cbuf.readInt32LE(c * CLUB + S.C_DIV) !== m) out.push(`${nm} is not in the American Major League`); }
   let extra = 0; for (let c = 0; c < db.nDom; c++) if (db.cbuf.readInt32LE(c * CLUB + S.C_DIV) === m && !twelve.has(c)) { extra++; if (extra <= 3) out.push(`${db.clubNames[c]} is in the American Major League but is not one of the exe's twelve`); }

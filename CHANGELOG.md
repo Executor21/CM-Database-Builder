@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.4
+The first public release.
+- **New window**: the pages of every record in tidy cards, a fast list with the id of every record, back and forward, unsaved changes are asked about, recent databases, drag and drop of a folder or a file. English and Greek.
+- **Pick lists**: every field that needed an id is chosen from a list with a search box, with a button that opens the chosen record. Players open from the squad of their club.
+- **Filters** on every list and conditions on any field.
+- **Many people at once**: delete, change values, copy and paste attributes, export to Excel or CSV.
+- **Fill Clubs With People** for a club, a division or a whole nation, by the reputation of each club. A Leagues window shows how many clubs, players and staff every division has and needs.
+- **Undo, Redo and Restore Backup** for every change, and a restore when a change was interrupted.
+- **One game exe at the end**: renames of nations, clubs, competitions, awards, colours and continents are collected, and Make Game Exe writes them all at once from the original cm0102.exe.
+- **Swap League / Nation**: a nation takes the place of another one (14 places), two playable nations change places, or two divisions of a nation change their clubs. Everything is shown before it is written; the names of the new competitions can be changed there.
+- **Import**: ready Excel files with the right columns and lists, and all wrong rows listed together.
+- Fixes: the preferences inside the person record of the original database follow every delete and new record; renaming a competition whose name is also the second spelling of another one ("Belgian Third Division A") no longer changes both.
+- cm0102-core 1.4.
+
 ## 2.3
 - **cm0102-core 1.3** (shared library). Adapt To CM0102 and Re-slot count the clubs from index.dat (the 1-3 extra rows after the clubs of October 2003, October 2004 (2004T), Summer 2004 and September 2005 are not clubs: they are left out of the result and the report says so; the 67 other databases give the same result as before). The text (Windows-1252) and the dates of the database code now use the shared code of the library. Checked on the 71 databases: load, round trip, every export, Check, Fix and Adapt give the same results as 2.2.
 

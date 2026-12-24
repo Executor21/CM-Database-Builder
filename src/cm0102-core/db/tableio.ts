@@ -33,7 +33,7 @@ function csvEscape(v: string, d: string): string {
 export function parseCsv(text: string): string[][] {
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   const nl = text.search(/\r?\n/);
-  const first = nl < 0 ? text : text.slice(0, nl);
+  const first = (nl < 0 ? text : text.slice(0, nl)).replace(/"(?:[^"]|"")*"/g, "");   // separators inside quotes do not count
   const delim = [";", ",", "\t"].map(d => [d, first.split(d).length] as [string, number]).sort((a, b) => b[1] - a[1])[0][0];
   const rows: string[][] = [];
   let row: string[] = [], cur = "", q = false, i = 0;

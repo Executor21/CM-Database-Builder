@@ -3,6 +3,7 @@
 // such nation, or a nation with no club, makes it read the next line (a club name) as a header: that line does not start with "*" and the game loops
 // forever at the start ("Player initialisation") with no message. A header is safe when exactly one European nation name is in its line and that nation
 // has clubs. ("*West Germany" holds "West Germany" and "Germany"; "*Czechoslovakia" holds "Slovakia": the nation found depends on the table order.)
+import { CONFIG } from "./config";
 export interface EuroNation { name: string; clubs: number }
 export interface EuroCfgResult { text: string; kept: number; dropped: { header: string; why: string }[] }
 const low = (s: string) => s.trim().toLowerCase();
@@ -27,7 +28,7 @@ export function euroNations(nbuf: Buffer, cbuf: Buffer, nameOf: (i: number) => s
   const NATION = 290, CLUB = 581, count = new Map<number, number>();
   for (let r = 0; r * CLUB + CLUB <= cbuf.length; r++) { const n = cbuf.readInt32LE(r * CLUB + 83); count.set(n, (count.get(n) ?? 0) + 1); }
   const n = Math.floor(nbuf.length / NATION);
-  let eng = -1; for (let i = 0; i < n; i++) if (low(nameOf(i)) === "england") { eng = i; break; }
+  let eng = -1; for (let i = 0; i < n; i++) if (low(CONFIG.originalName("nation", nameOf(i))) === "england") { eng = i; break; }
   if (eng < 0) return [];
   const euro = nbuf.readInt32LE(eng * NATION + 113), out: EuroNation[] = [];
   for (let i = 0; i < n; i++) if (nbuf.readInt32LE(i * NATION + 113) === euro) out.push({ name: low(nameOf(i)), clubs: count.get(i) ?? 0 });

@@ -160,6 +160,12 @@ export class Database {
     if (!(sid >= 0 && sid < this.nStaff) || !Number.isInteger(sid)) throw new CMError(`staff id ${sid} does not exist`);
     return sid * this.L.size;
   }
+  /** offset of the 12 preference numbers of a person (favourite clubs 3, disliked clubs 3, favourite people 3, disliked people 3), or -1. The original
+   *  database (157-byte people) keeps them inside the person's record; the databases of the Updater have a table of their own. */
+  prefsOff(sid: number): number {
+    const o = this.so(sid); if (this.L.pf_ptr === null) return o + S.V1_PREF_CLUBS;
+    const p = this.sbuf.readInt32LE(o + this.L.pf_ptr); return p >= 0 && p < this.nPf ? this.pfOff + p * S.PREF_SIZE + S.PREF_CLUBS : -1;
+  }
   /** offset of the player record of a staff member, or -1 */
   po(sid: number): number {
     const ptr = this.sbuf.readInt32LE(this.so(sid) + this.L.pl_ptr);

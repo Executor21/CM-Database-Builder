@@ -8,6 +8,7 @@ import { Database } from "./database";
 import * as S from "./schema";
 import { KEY_NAMES, KEY_SLOTS, DIVISION_MIN_CLUBS } from "./gamekeys";
 import { CODE_SLOTS } from "./codekeys";
+import { CONFIG } from "./config";
 
 export type KeyKind = "nation" | "comp" | "award" | "club" | "colour" | "continent";
 const WHAT: Record<KeyKind, string> = { nation: "nation", comp: "competition", award: "award", club: "club", colour: "colour", continent: "continent" };
@@ -36,7 +37,7 @@ export function renameProblem(kind: KeyKind, oldName: string, newName: string): 
 export function assertRename(kind: KeyKind, oldName: string, newName: string) { const p = renameProblem(kind, oldName, newName); if (p) throw new CMError(p); }
 
 /** fewest clubs a division must have (0: any number) */
-export function minClubs(divisionName: string): number { return DIVISION_MIN_CLUBS[String(divisionName ?? "").trim()] ?? 0; }
+export function minClubs(divisionName: string): number { return DIVISION_MIN_CLUBS[CONFIG.originalName("comp", String(divisionName ?? "").trim())] ?? 0; }
 
 export function divisionCounts(db: Database): Map<number, number> {
   const m = new Map<number, number>();
@@ -50,13 +51,13 @@ export function divisionMoveProblem(db: Database, club: number, from: number, to
     const name = db.comps[from] ?? "", min = minClubs(name), now = counts.get(from) ?? 0;
     if (min && now <= min) return `${name} must keep at least ${min} clubs (the game cannot start a new game with fewer) - it has ${now}, so ${db.clubNames[club]} cannot leave it on its own. Use "Swap division" with a club of the other division`;
   }
-  if (to >= 0 && db.comps[to] === "American Major League") return `the game knows only its own 12 clubs in the American Major League - ${db.clubNames[club]} cannot be put there`;
+  if (to >= 0 && CONFIG.originalName("comp", db.comps[to] ?? "") === "American Major League") return `the game knows only its own 12 clubs in the American Major League - ${db.clubNames[club]} cannot be put there`;
   return null;
 }
 
 /** the names of the "code" keys of Bosman Edition (found by name by the game's code, no box at the load) that no record holds */
 export function codeNameProblems(have: NameSources): string[] {
-  const sets = Object.fromEntries(Object.entries(have).map(([k, v]) => [k, new Set((v as string[]).map(low))])) as Record<KeyKind, Set<string>>;
+  const sets = Object.fromEntries(Object.entries(have).map(([k, v]) => [k, new Set((v as string[]).map(n => low(CONFIG.originalName(k, String(n ?? "").trim()))))])) as Record<KeyKind, Set<string>>;
   const out: string[] = [];
   for (const [kind, names] of CODE_SLOTS) {
     if (!have[kind]?.length) continue;
@@ -70,7 +71,7 @@ export interface NameSources { nation: string[]; comp: string[]; club: string[];
 /** exeNames: for each key slot (by its index in KEY_SLOTS), the names that the database's own exe looks for there
  *  (lower case; empty = it does not look for that key), when the database comes with a changed exe */
 export function gameRuleProblems(db: Database, have: NameSources, exeNames?: string[][] | null): { missing: string[]; short: string[]; notInExe: string[]; renamed: number } {
-  const sets = Object.fromEntries(Object.entries(have).map(([k, v]) => [k, new Set((v as string[]).map(low))])) as Record<KeyKind, Set<string>>;
+  const sets = Object.fromEntries(Object.entries(have).map(([k, v]) => [k, new Set((v as string[]).map(n => low(CONFIG.originalName(k, String(n ?? "").trim()))))])) as Record<KeyKind, Set<string>>;
   const missing: string[] = [], notInExe: string[] = [];
   let renamed = 0;
   (KEY_SLOTS as [KeyKind, string[]][]).forEach(([kind, names], i) => {

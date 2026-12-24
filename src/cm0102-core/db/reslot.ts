@@ -189,6 +189,7 @@ export function reslot(c: ReslotCtx): ReslotResult {
   // Division clubs that play in Leinster (the stadium's city: Dublin..., Bray, Longford, Dundalk, Drogheda, Athlone, Kilkenny); the clean database has
   // 12 of them for the 16 places (4 + 12): with more the game writes past its table, with fewer the places stay empty. Clubs change place with
   // clubs of the Leinster Senior League until it is 12.
+  cb = F["club.dat"];   // step 4 may have made a new, longer table: the changes below must go into that one
   if (c.dir && fs.existsSync(path.join(c.dir, "stadium.dat")) && fs.existsSync(path.join(c.dir, "city.dat"))) {
     const st = fs.readFileSync(path.join(c.dir, "stadium.dat")), ct = fs.readFileSync(path.join(c.dir, "city.dat"));
     const prem = outComp.get(keyOf("Irish Premier Division")), first = outComp.get(keyOf("Irish First Division")), lg = outComp.get(keyOf("Irish Leinster Senior League"));

@@ -584,12 +584,17 @@ export async function edBulk(dir: string, kind: EdKind, ids: number[], field: st
   const edits: { staff_id: number; kind: EdKind; fields: Record<string, string> }[] = [];
   const n = Number(value);
   if (f && (value.trim() === "" || !Number.isFinite(n))) throw new CMError(`"${value}" is not a number`);
+  // CA, PA, attributes: 0 and below are not small numbers but "random" (PA -1 and -2, a missing attribute). Raising or lowering leaves
+  // such a value alone and never makes one out of a real number.
+  const coded = !!f && (["ca", "pa", "home_rep", "current_rep", "world_rep"].includes(field) || S.ATTR_NAMES.includes(field) || S.HIDDEN.includes(field) || S.NP_ATTR_NAMES.includes(field));
+  const least = field.endsWith("_rep") ? 0 : 1;
   for (const sid of ids) {
     const row = staffRow(db, sid, kind);
     let v = value.trim();
     if (f) {
-      const cur = Number(row[field] ?? 0), next = mode === "add" ? cur + n : mode === "sub" ? cur - n : n;
-      v = String(Math.max(f.lo, Math.min(f.hi, Math.round(next))));
+      const cur = Number(row[field] ?? 0), next = mode === "add" ? cur + n : mode === "sub" ? cur - n : n, guard = coded && mode !== "set";
+      if (guard && cur < least) continue;
+      v = String(Math.max(guard ? least : f.lo, Math.min(f.hi, Math.round(next))));
       if (String(cur) === v) continue;
     } else {
       if (v === "") v = "none";

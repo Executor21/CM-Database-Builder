@@ -66,7 +66,7 @@ export function restoreBackup(dir: string, name: string): { restored: string[]; 
   if (!SAFE.test(name) || name.endsWith(".")) throw new CMError("invalid backup name");
   const src = path.join(dir, BACKUP_DIR, name);
   if (!fs.existsSync(src) || !fs.statSync(src).isDirectory()) throw new CMError("backup not found");
-  const files = fs.readdirSync(src).filter(f => fs.statSync(path.join(src, f)).isFile() && SAFE.test(f));
+  const files = fs.readdirSync(src).filter(f => fs.statSync(path.join(src, f)).isFile() && SAFE.test(f) && f !== "index.dat.before_history");   // that one is a second copy of index.dat, not a database file
   if (!files.length) throw new CMError("the backup folder is empty");
   const d = new Date(), z = (n: number) => String(n).padStart(2, "0");
   let stamp = `${d.getFullYear()}${z(d.getMonth() + 1)}${z(d.getDate())}_${z(d.getHours())}${z(d.getMinutes())}${z(d.getSeconds())}`;

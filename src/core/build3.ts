@@ -5,6 +5,7 @@ import { CMError, norm } from "../cm0102-core/db/binary";
 import { Database, readJournal } from "../cm0102-core/db/database";
 import { decodeText, encodeText } from "../cm0102-core/db/text";
 import * as S from "../cm0102-core/db/schema";
+import { readExeInfo } from "./names";
 
 const noJournal = (dir: string) => { const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`); };
 const healthy = (db: Database) => { if (db.problems.length) throw new CMError("the database is damaged: " + db.problems.join("; ")); };
@@ -71,7 +72,7 @@ export function addCompetition(dir: string, f: Record<string, string>): { id: nu
   row.writeInt32LE(nat, 93); if (nat >= 0) row.writeInt32LE(db.nbuf.readInt32LE(nat * S.NATION_SIZE + 113), 89);
   const sh = (v: number) => v >= M0 && v < M0 + NC ? v + 1 : v;
   const ncNew = Buffer.from(nc); for (let i = 0; i < NC; i++) ncNew.writeInt32LE(sh(ncNew.readInt32LE(i * CO)), i * CO);
-  for (const [b] of [[db.cbuf], [db.ncbuf]] as [Buffer][][]) for (let i = 0; i + S.CLUB_SIZE <= b.length; i += S.CLUB_SIZE) for (const o of [S.C_DIV, S.C_LASTDIV, S.C_RESDIV]) b.writeInt32LE(sh(b.readInt32LE(i + o)), i + o);
+  for (const b of [db.cbuf, db.ncbuf]) for (let i = 0; i + S.CLUB_SIZE <= b.length; i += S.CLUB_SIZE) for (const o of [S.C_DIV, S.C_LASTDIV, S.C_RESDIV]) b.writeInt32LE(sh(b.readInt32LE(i + o)), i + o);
   db.dirty.add("club.dat"); db.dirty.add("nat_club.dat");
   for (const hf of ["club_comp_history.dat", "nation_comp_history.dat"]) { const h = readOpt(dir, hf); if (!h) continue; const x = Buffer.from(h); for (let i = 0; i + 26 <= x.length; i += 26) x.writeInt32LE(sh(x.readInt32LE(i + 4)), i + 4); db.extra.set(hf, x); }
   db.extra.set("club_comp.dat", Buffer.concat([cc, row])); db.extra.set("nation_comp.dat", ncNew); db.setIndex(T_CLUBCOMP, M0 + 1);
@@ -91,22 +92,17 @@ export function edClubStadium(dir: string, cid: number): { label: string; id: nu
   return { label: `${decodeText(st, id * ST + 4, 51)} — ${city} (#${id})`, id };
 }
 
-// ---------------------------------------------------------------- Staff preferences (favourite / disliked clubs and people; table 22, 52 bytes: clubs[6] at +4, staff[6] at +28)
+// ---------------------------------------------------------------- Staff preferences (favourite / disliked clubs and people)
 const personLabel = (db: Database, s: number) => s >= 0 && s < db.nStaff ? `${db.fullName(s)} (id ${s})` : "";
-function prefOff(db: Database, sid: number): number {
-  const L = db.L; if (L.pf_ptr === null) return -1;
-  const p = db.sbuf.readInt32LE(db.so(sid) + L.pf_ptr);
-  return p >= 0 && p < db.nPf ? db.pfOff + p * S.PREF_SIZE : -1;
-}
 export function edPrefsGet(dir: string, sid: number) {
-  const db = new Database(dir), o = prefOff(db, sid);
+  const db = new Database(dir), o = db.prefsOff(sid);
   if (o < 0) return { has: false, clubs: [] as string[], staff: [] as string[] };
   const b = db.sbuf;
-  return { has: true, clubs: [0, 1, 2, 3, 4, 5].map(i => db.clubName(b.readInt32LE(o + 4 + 4 * i))), staff: [0, 1, 2, 3, 4, 5].map(i => personLabel(db, b.readInt32LE(o + 28 + 4 * i))) };
+  return { has: true, clubs: [0, 1, 2, 3, 4, 5].map(i => db.clubName(b.readInt32LE(o + 4 * i))), staff: [0, 1, 2, 3, 4, 5].map(i => personLabel(db, b.readInt32LE(o + 24 + 4 * i))) };
 }
 export function edPrefsSave(dir: string, sid: number, f: { clubs: string[]; staff: string[] }) {
   noJournal(dir); const db = new Database(dir); healthy(db);
-  const o = prefOff(db, sid); if (o < 0) throw new CMError("this person has no preferences record");
+  const o = db.prefsOff(sid); if (o < 0) throw new CMError("this person has no preferences record");
   const ids: number[] = [], sids: number[] = [];
   for (const t of f.clubs.slice(0, 6)) { const v = String(t ?? "").trim(); if (!v) { ids.push(-1); continue; } const id = db.clubId.get(norm(v)); if (id === undefined) throw new CMError(`club "${v}" is not in the database`); ids.push(id); }
   for (const t of f.staff.slice(0, 6)) {
@@ -114,11 +110,11 @@ export function edPrefsSave(dir: string, sid: number, f: { clubs: string[]; staf
     const m = /\(id (\d+)\)\s*$/.exec(v) ?? /^(\d+)$/.exec(v); if (!m) throw new CMError(`pick the person "${v}" as Name (id 123) or the id number`);
     if (Number(m[1]) >= db.nStaff) throw new CMError(`person ${m[1]} does not exist`); sids.push(Number(m[1]));
   }
-  ids.forEach((v, i) => db.sbuf.writeInt32LE(v, o + 4 + 4 * i)); sids.forEach((v, i) => db.sbuf.writeInt32LE(v, o + 28 + 4 * i));
+  ids.forEach((v, i) => db.sbuf.writeInt32LE(v, o + 4 * i)); sids.forEach((v, i) => db.sbuf.writeInt32LE(v, o + 24 + 4 * i));
   db.dirty.add("staff.dat");
   const backup = db.save() ?? "";
-  const c = new Database(dir), o2 = prefOff(c, sid);
-  if (c.problems.length || c.sbuf.readInt32LE(o2 + 4) !== ids[0]) throw new CMError(`verification failed - restore the backup ${backup}!`);
+  const c = new Database(dir), o2 = c.prefsOff(sid);
+  if (c.problems.length || c.sbuf.readInt32LE(o2) !== ids[0]) throw new CMError(`verification failed - restore the backup ${backup}!`);
   return { ok: true, errors: [] as string[], backup };
 }
 
@@ -133,9 +129,10 @@ export function saveDatabaseAs(dir: string, out: string): { files: number; notes
   if (fs.readdirSync(b).length) throw new CMError(`${b} is not empty: choose a new or empty folder`);
   let n = 0; const notes: string[] = [];
   for (const f of fs.readdirSync(a)) { const s = path.join(a, f); if (fs.statSync(s).isFile()) { fs.copyFileSync(s, path.join(b, f)); n++; } }
-  try {
-    const l = JSON.parse(fs.readFileSync(path.join(a, "builder_names.json"), "utf8")), x = path.join(path.dirname(a), l.exe ?? ""), y = path.join(path.dirname(b), l.exe ?? "");
-    if (l.exe && fs.existsSync(x) && !fs.existsSync(y)) { fs.copyFileSync(x, y); notes.push(`The new exe ${l.exe} was copied next to the new Data folder.`); }
-  } catch { /* no renames: no exe */ }
+  const l = readExeInfo(a);
+  if (l.exe) {
+    const x = path.join(path.dirname(a), l.exe), y = path.join(path.dirname(b), l.exe);
+    if (fs.existsSync(x) && !fs.existsSync(y)) { fs.copyFileSync(x, y); notes.push(`The new exe ${l.exe} was copied next to the new Data folder.`); }
+  }
   return { files: n, notes };
 }

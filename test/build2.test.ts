@@ -4,8 +4,10 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { Database } from "../src/cm0102-core/db/database";
-import { renameKey, setExeName, makeExe, exeSettings, edContList, edContGet, edNameList, edNameGet, edNameSave, edNameAdd, cfgRead, cfgWrite, edFindPrefix } from "../src/core/build2";
-import { exeKeySlots } from "../src/core/exekeys";
+import { renameKey, makeExe, exeSettings, edContList, edContGet, edNameList, edNameGet, edNameSave, edNameAdd, cfgRead, cfgWrite } from "../src/core/build2";
+import { useNames, namesStatus, setExePatch } from "../src/core/names";
+import { edValidate } from "../src/cm0102-core/db/validate";
+import { edCompGet } from "../src/cm0102-core/db/world";
 import { gameExesNear, exeKeyNames } from "../src/cm0102-core/db/gameexe";
 import { KEY_SITES } from "../src/cm0102-core/db/keysites";
 import { KEY_SLOTS } from "../src/cm0102-core/db/gamekeys";
@@ -21,49 +23,40 @@ function game(): { dir: string; root: string } {
 const namesOf = (file: string) => { const e = gameExesNear(path.dirname(file)).find(x => x.file === file)!; return exeKeyNames(e, KEY_SLOTS as [string, string[]][], KEY_SITES)!; };
 const slotIdx = (kind: string, name: string) => (KEY_SLOTS as [string, string[]][]).findIndex(([k, n]) => k === kind && n.some(x => x.toLowerCase() === name.toLowerCase()));
 
-test("rename a nation, club, competition, award, colour and continent with a new exe", { skip: !CLEAN || !EXE }, () => {
-  const { dir, root } = game();
-  assert.throws(() => renameKey(dir, { kind: "nation", id: 0, from: "Finland", to: "Testland" }), /NEEDEXE/);
-  setExeName(dir, "My Game");
-  assert.strictEqual(exeSettings(dir).exe, "My Game.exe");
-  const db = new Database(dir);
-  const fin = db.nationId.get("finland")!;
+test("renames are collected and one exe is made at the end", { skip: !CLEAN || !EXE }, () => {
+  const { dir, root } = game(), exe = path.join(root, "My Game.exe"), stops = () => edValidate(dir).filter(c => c.level === "stop" && c.count > 0).map(c => c.id + ":" + c.count).join();
+  const clean = stops(), db = new Database(dir), fin = db.nationId.get("finland")!, club = db.clubNames.indexOf("Arsenal");
+  assert.strictEqual(namesStatus(dir).pending, false);
   const r1 = renameKey(dir, { kind: "nation", id: fin, from: "Finland", to: "Testland" });
-  assert.ok(r1.exe && fs.existsSync(r1.exe));
-  const club = db.clubNames.indexOf("Arsenal"); assert.ok(club >= 0);
+  assert.ok(r1.pending); assert.ok(!fs.existsSync(exe));
   renameKey(dir, { kind: "club", id: club, from: "Arsenal", to: "Gunners FC" });
-  const comps = edCompList(dir, "club", ""), pl = comps.find(c => slotIdx("comp", c.name) >= 0)!;
-  renameKey(dir, { kind: "comp", compKind: "club", id: pl.comp_id, from: pl.name, to: "Renamed Cup" });
-  const aw = edAwardList(dir).find(a => slotIdx("award", a.name) >= 0)!;
-  renameKey(dir, { kind: "award", id: aw.award_id, from: aw.name, to: "Renamed Award" });
-  const col = edColours(dir).find(c => slotIdx("colour", c.name) >= 0)!;
-  renameKey(dir, { kind: "colour", id: col.colour_id, from: col.name, to: "Renamed Colour" });
-  const ct = edContList(dir)[1];
-  const r = renameKey(dir, { kind: "continent", id: ct.cont_id, from: ct.name, to: "Renamed Continent" });
-  const exe = path.join(root, "My Game.exe"); assert.strictEqual(r.exe, exe);
+  const pl = edCompList(dir, "club", "").find(c => c.name === "English Premier Division")!, need = edCompGet(dir, "club", pl.comp_id).need;
+  renameKey(dir, { kind: "comp", compKind: "club", id: pl.comp_id, from: pl.name, to: "Renamed League" });
+  useNames(dir); assert.strictEqual(edCompGet(dir, "club", pl.comp_id).need, need); assert.ok(need > 0);
+  const aw = edAwardList(dir).find(a => slotIdx("award", a.name) >= 0)!; renameKey(dir, { kind: "award", id: aw.award_id, from: aw.name, to: "Renamed Award" });
+  const col = edColours(dir).find(c => slotIdx("colour", c.name) >= 0)!; renameKey(dir, { kind: "colour", id: col.colour_id, from: col.name, to: "Renamed Colour" });
+  const ct = edContList(dir)[1]; renameKey(dir, { kind: "continent", id: ct.cont_id, from: ct.name, to: "Renamed Continent" });
+  assert.strictEqual(stops(), clean, "the checks know the records by their original names");
+  assert.throws(() => makeExe(dir), /name/); assert.throws(() => makeExe(dir, "cm0102.exe"), /another name/);
+  const m = makeExe(dir, "My Game"); assert.strictEqual(m.file, exe); assert.strictEqual(namesStatus(dir).pending, false);
   const n = namesOf(exe);
-  assert.deepStrictEqual(n[slotIdx("nation", "Finland")], ["testland"]);
-  assert.deepStrictEqual(n[slotIdx("club", "Arsenal")], ["gunners fc"]);
-  assert.deepStrictEqual(n[slotIdx("comp", pl.name)], ["renamed cup"]);
-  assert.deepStrictEqual(n[slotIdx("award", aw.name)], ["renamed award"]);
-  assert.deepStrictEqual(n[slotIdx("colour", col.name)], ["renamed colour"]);
-  assert.deepStrictEqual(n[slotIdx("continent", ct.name)], ["renamed continent"]);
-  const d2 = new Database(dir); assert.deepStrictEqual(d2.problems, []);
-  assert.strictEqual(d2.nations[fin], "Testland"); assert.strictEqual(d2.clubNames[club], "Gunners FC");
-  assert.ok(!/^\*Finland$/m.test(cfgRead(dir, "euro.cfg")) && /^\*Testland\r?$/m.test(cfgRead(dir, "euro.cfg")));
-  assert.ok(/^Gunners FC\r?$/m.test(cfgRead(dir, "euro.cfg")) || !/^Arsenal\r?$/m.test(cfgRead(dir, "euro.cfg")));
-  // a second rename of the same nation changes the same exe place; back to the first name puts the original back
-  renameKey(dir, { kind: "nation", id: fin, from: "Testland", to: "Otherland" });
-  assert.deepStrictEqual(namesOf(exe)[slotIdx("nation", "Finland")], ["otherland"]);
-  renameKey(dir, { kind: "nation", id: fin, from: "Otherland", to: "Finland" });
-  assert.deepStrictEqual(namesOf(exe)[slotIdx("nation", "Finland")], ["finland"]);
-  assert.strictEqual(exeSettings(dir).renames.filter(x => x.kind === "nation").length, 0);
-  assert.strictEqual(makeExe(dir).file, exe);
-  // a new (not looked-up) name needs no exe change
-  const nn = renameKey(dir, { kind: "club", id: club, from: "Gunners FC", to: "Gunners 2" }); assert.ok(nn.exe);   // its original name is still looked up
-  // the exe cannot be called cm0102.exe
-  assert.throws(() => setExeName(dir, "cm0102.exe"), /another name/);
-  void exeKeySlots;
+  for (const [k, a, b] of [["nation", "Finland", "testland"], ["club", "Arsenal", "gunners fc"], ["comp", pl.name, "renamed league"], ["award", aw.name, "renamed award"], ["colour", col.name, "renamed colour"], ["continent", ct.name, "renamed continent"]]) assert.deepStrictEqual(n[slotIdx(k, a)], [b]);
+  assert.strictEqual(stops(), clean);
+  const d2 = new Database(dir); assert.deepStrictEqual(d2.problems, []); assert.strictEqual(d2.nations[fin], "Testland"); assert.strictEqual(d2.clubNames[club], "Gunners FC");
+  assert.ok(/^\*Testland\r?$/m.test(cfgRead(dir, "euro.cfg")) && !/^\*Finland\r?$/m.test(cfgRead(dir, "euro.cfg")));
+  assert.ok(!/"Arsenal"/.test(cfgRead(dir, "player_setup.cfg")));
+  // back to the first name: the exe is out of date until it is made again
+  renameKey(dir, { kind: "nation", id: fin, from: "Testland", to: "Otherland" }); renameKey(dir, { kind: "nation", id: fin, from: "Otherland", to: "Finland" });
+  assert.strictEqual(namesStatus(dir).renames.filter(x => x.kind === "nation").length, 0); assert.ok(namesStatus(dir).pending);
+  makeExe(dir); assert.deepStrictEqual(namesOf(exe)[slotIdx("nation", "Finland")], ["finland"]);
+  // a name that holds another nation's name would hang the game at euro.cfg: refused, nothing is left behind
+  const before = JSON.stringify(namesStatus(dir).renames);
+  assert.throws(() => renameKey(dir, { kind: "nation", id: 0, from: "Scotland", to: "North England" }), /euro\.cfg/);
+  assert.strictEqual(JSON.stringify(namesStatus(dir).renames), before);
+  // other changes of the exe (swaps): checked against the original bytes
+  const b = fs.readFileSync(EXE!), at = 0x1000, old = b.subarray(at, at + 2).toString("hex");
+  setExePatch(dir, "t", { id: "t", note: "test", bytes: [{ at, old, new: "9090" }] }); assert.ok(namesStatus(dir).pending); makeExe(dir); assert.strictEqual(fs.readFileSync(exe).subarray(at, at + 2).toString("hex"), "9090"); assert.ok(!namesStatus(dir).pending);
+  setExePatch(dir, "t", { id: "t", note: "test", bytes: [{ at, old: "0102030405", new: "9090909090" }] }); assert.throws(() => makeExe(dir), /expected bytes/); assert.strictEqual(fs.readFileSync(exe).subarray(at, at + 2).toString("hex"), "9090");
 });
 
 test("continents, names, cfg, type-ahead", { skip: !CLEAN }, () => {
@@ -76,8 +69,6 @@ test("continents, names, cfg, type-ahead", { skip: !CLEAN }, () => {
   assert.strictEqual(edNameGet(d, "first", nl.rows[2].id).text, "Zzzname"); assert.strictEqual(edNameGet(d, "first", nl.rows[2].id).weight, 7);
   const a = edNameAdd(d, "common", "Qwertyx", "Finland", 3); assert.strictEqual(edNameGet(d, "common", a.id).nation, "Finland");
   assert.deepStrictEqual(new Database(d).problems, []);
-  const i = edFindPrefix(d, "clubs", "", "arse"); assert.ok(i >= 0);
-  const j = edFindPrefix(d, "staff", "players", "etr"); assert.ok(j > 0);
   const t = cfgRead(d, "euro.cfg"); assert.ok(cfgWrite(d, "euro.cfg", t).ok);
   assert.ok(!cfgWrite(d, "euro.cfg", t + "\n*Nowhere\nSome Club\n").ok);
   assert.ok(cfgWrite(d, "weather.cfg", cfgRead(d, "weather.cfg")).ok);
@@ -85,7 +76,6 @@ test("continents, names, cfg, type-ahead", { skip: !CLEAN }, () => {
 
 import { addStadium, addCity, addCompetition, edClubStadium } from "../src/core/build3";
 import { edStadiumLookups } from "../src/cm0102-core/db/extras";
-import { edCompList } from "../src/cm0102-core/db/world";
 test("new stadium, city and competition", { skip: !CLEAN }, () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "cmb3-")); for (const f of fs.readdirSync(CLEAN!)) if (fs.statSync(path.join(CLEAN!, f)).isFile()) fs.copyFileSync(path.join(CLEAN!, f), path.join(d, f));
   const before = new Database(d), n0 = before.nations.length;

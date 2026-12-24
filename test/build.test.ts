@@ -14,7 +14,7 @@ for (const v of CLEAN ? ["clean"] : []) {
   test(`add nation and clubs (${v})`, () => {
     const d = copy(CLEAN!);
     const before = new Database(d), n0 = before.nations.length, c0 = before.nDom, t0 = before.nNat;
-    const r1 = addNations(d, [{ name: "Testland", three: "TST", nationality: "Testlander" }]);
+    const r1 = addNations(d, [{ name: "Testland", three: "TST", nationality: "Testlander", continent: "Europe" }]);
     assert.strictEqual(r1.added, 1);
     const a = new Database(d);
     assert.strictEqual(a.nations.length, n0 + 1); assert.strictEqual(a.nNat, t0 + 2); assert.strictEqual(a.nations[n0], "Testland");
@@ -35,7 +35,7 @@ for (const v of CLEAN ? ["clean"] : []) {
   test("rename a nation with the exe", () => {
     const d = copy(CLEAN!);
     const EXE = process.env.CM_ORIGINAL_EXE;
-    const out = path.join(os.tmpdir(), "cmb-exe-" + process.pid + ".exe");
+    const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "cmb-exe-")), "x.exe");
     fs.chmodSync(path.join(d, "euro.cfg"), 0o444);   // read-only, as a file copied from a CD or zip often is
     const r = renameNation(d, "Finland", "Testland", EXE ? { input: EXE, output: out } : undefined);
     const b = new Database(d);

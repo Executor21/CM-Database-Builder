@@ -288,18 +288,24 @@ export function edCompSave(dir: string, kind: CompKind, comp: number, fields: Re
   let histBuf: Buffer | null = null, other: Buffer | null = null, otherKind: CompKind = kind === "club" ? "nation" : "club";
   const base = kind === "nation" ? db.comps.length : 0, cid = base + comp;
   if (history) {
-    const teamId = (name: string, line: number, what: string): number => {
-      const v = name.trim(); if (!v) return -1;
+    // names are not unique (the senior and the under-21 team of a nation have the same one, and so do some clubs): a year that keeps
+    // its name keeps its team, and new lines of an under-21 competition get under-21 teams
+    const mine = readCompHist(dir, kind).filter(r => r.comp === cid), before = new Map(mine.map(r => [r.year, r]));
+    const half = db.nDom + db.nNat / 2, won = mine.map(r => r.w).filter(w => w >= db.nDom), u21 = kind === "nation" && won.filter(w => w >= half).length * 2 > won.length;
+    const teamId = (name: string, line: number, what: string, was: number): number => {
+      const v = name.trim(); if (v === db.clubName(was)) return was;
+      if (!v) return -1;
       let id = -1;
       if (kind === "club") id = db.clubId.get(norm(v)) ?? -1;
-      else for (let i = 0; i < db.nNat; i++) if (norm(db.clubName(db.nDom + i)) === norm(v)) { id = db.nDom + i; break; }
+      else for (let k = 0; k < db.nNat; k++) { const i = u21 ? (k + Math.floor(db.nNat / 2)) % db.nNat : k; if (norm(db.clubName(db.nDom + i)) === norm(v)) { id = db.nDom + i; break; } }
       if (id < 0) errors.push(`history line ${line}: ${what} "${v}" is not in the database`);
       return id;
     };
     const rows = history.map((r, i) => {
       const y = Number(String(r.year).trim());
       if (!Number.isInteger(y) || y < 1850 || y > 2100) errors.push(`history line ${i + 1}: year must be a whole number 1850-2100`);
-      return { comp: cid, year: y, w: teamId(r.winner, i + 1, "winner"), r: teamId(r.runner_up, i + 1, "runner-up"), t: teamId(r.third, i + 1, "third"), x: -1 };
+      const b4 = before.get(y);
+      return { comp: cid, year: y, w: teamId(r.winner, i + 1, "winner", b4?.w ?? -1), r: teamId(r.runner_up, i + 1, "runner-up", b4?.r ?? -1), t: teamId(r.third, i + 1, "third", b4?.t ?? -1), x: b4?.x ?? -1 };
     });
     const years = rows.map(r => r.year); const dup = years.find((y, i) => years.indexOf(y) !== i);
     if (dup !== undefined) errors.push(`history: the year ${dup} appears twice`);

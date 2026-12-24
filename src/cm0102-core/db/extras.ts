@@ -345,7 +345,9 @@ export function edClubExtrasSave(dir: string, cid: number, f: { kit?: Record<str
   if (f.kit) KIT.forEach((k, i) => { if (k in f.kit!) tryIt(() => { const v = Number(f.kit![k]); if (!Number.isInteger(v) || v < -2 || v >= nCol) throw new CMError(`${k}: unknown colour`); b.writeInt32LE(v, o + 131 + 4 * i); }); });
   for (const [list, off] of [[f.favourite, 155], [f.disliked, 167]] as [string[] | undefined, number][]) if (list) list.slice(0, 3).forEach((v, i) => tryIt(() => b.writeInt32LE(staffIdOf(db, v), o + off + 4 * i)));
   if (f.rivals) f.rivals.slice(0, 3).forEach((v, i) => tryIt(() => {
-    const t = String(v ?? "").trim(), id = t ? db.clubId.get(norm(t)) : -1;
+    const t = String(v ?? "").trim(), was = b.readInt32LE(o + 179 + 4 * i);
+    if (t === db.clubName(was)) return;   // not changed: two clubs can have the same name, the one that is there stays
+    const id = t ? db.clubId.get(norm(t)) : -1;
     if (id === undefined || (id >= 0 && id >= db.nDom)) throw new CMError(`club "${t}" is not in the database`);
     if (id === cid) throw new CMError("a club cannot be its own rival");
     b.writeInt32LE(id, o + 179 + 4 * i);
@@ -413,13 +415,16 @@ export function edMergeMany(dir: string, groups: number[][], which: number, move
   noJournal(dir);
   const db = new Database(dir); healthy(db);
   const keepOf = new Map<number, number>(), remove: number[] = [];
+  // a person can be in two groups: whoever was merged into somebody already stands for that somebody, so one person of the chain stays
+  const root = (x: number) => { while (keepOf.has(x)) x = keepOf.get(x)!; return x; };
   let skipped = 0;
   for (const g0 of groups) {
     const g = [...new Set(g0)].filter(s => Number.isInteger(s) && s >= 0 && s < db.nStaff).sort((a, b) => a - b);
     if (g.length < 2 || which >= g.length) { skipped++; continue; }
-    const keep = g[which];
-    for (const s of g) if (s !== keep && !keepOf.has(s) && ![...keepOf.values()].includes(s)) { keepOf.set(s, keep); remove.push(s); }
+    const keep = root(g[which]);
+    for (const s of g) { const r = root(s); if (r !== keep) { keepOf.set(r, keep); remove.push(r); } }
   }
+  for (const s of remove) keepOf.set(s, root(s));
   if (!remove.length) throw new CMError("nothing to merge");
   let moved = 0, histIn: HistRec[] | undefined;
   if (moveHistory && hasHistory(db)) {

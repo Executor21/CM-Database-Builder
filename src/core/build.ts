@@ -8,14 +8,20 @@ import { encodeText, decodeText } from "../cm0102-core/db/text";
 import { Database } from "../cm0102-core/db/database";
 import * as S from "../cm0102-core/db/schema";
 import { HIST_FILE, HIST_SIZE } from "../cm0102-core/db/editor";
+import { euroNations } from "../cm0102-core/db/eurocfg";
+import { renameProblem } from "../cm0102-core/db/rules";
+import { setEuroPending } from "./preflight";
 
 const CLUB = S.CLUB_SIZE, NATION = S.NATION_SIZE;
 const T_CLUB = 0, T_NATCLUB = 1, T_NATION = 4;
 /** the club record's slots for people and other lists that must be empty ("nobody works at the club") */
 const CLUB_EMPTY_SLOTS: [number, number][] = [[155, 6], [191, 1], [195, 3], [207, 1], [211, 1], [215, 50], [415, 5], [435, 7], [463, 3], [480, 20]];
 
-export interface NewClub { name: string; short?: string; nation: string; division?: string; reputation?: number; cash?: number }
-export interface NewNation { name: string; short?: string; three: string; nationality?: string; like?: string; reputation?: number }
+export interface NewClub { name: string; short?: string; nation: string; division?: string; reputation?: number; cash?: number; /** row of the file it came from (for messages) */ row?: number }
+export interface NewNation { name: string; short?: string; three: string; nationality?: string; like?: string; /** continent of the nation (default: the continent of the nation it is copied from) */ continent?: string; reputation?: number; row?: number }
+/** all the mistakes of a list at once (at most 25 lines), so a file is corrected in one go */
+function stopOn(errors: string[]): void { if (errors.length) throw new CMError((errors.length > 1 ? `${errors.length} problems, nothing was added:\n` : "") + errors.slice(0, 25).join("\n") + (errors.length > 25 ? `\n… and ${errors.length - 25} more` : "")); }
+const C_STADIUM = 105, C_RIVALS = 179;
 export interface BuildResult { added: number; ids: number[]; backup: string; notes: string[] }
 
 function healthy(db: Database): void {
@@ -30,7 +36,6 @@ function put(b: Buffer, o: number, text: string, n: number, what: string): void 
 
 /** the national teams follow the clubs in one id range (nDom .. nDom+nNat-1): when clubs are added their ids move up */
 function shiftNationalTeamIds(db: Database, from: number, by: number): void {
-  const nb = db.nbuf;
   // staff whose club is a national team
   for (let sid = 0; sid < db.nStaff; sid++) {
     for (const ptr of [S.S_CLUB, S.S_NATION_CONTRACTED]) {   // a person's club and the national team that has them under contract
@@ -38,6 +43,9 @@ function shiftNationalTeamIds(db: Database, from: number, by: number): void {
       if (v >= from) db.sbuf.writeInt32LE(v + by, o);
     }
   }
+  // favourite / disliked clubs of people, and rivals of the national teams
+  for (let s = 0; s < db.nStaff; s++) { const p = db.prefsOff(s); if (p >= 0) for (let k = 0; k < 6; k++) { const v = db.sbuf.readInt32LE(p + 4 * k); if (v >= from) db.sbuf.writeInt32LE(v + by, p + 4 * k); } }
+  for (const b of [db.cbuf, db.ncbuf]) for (let c = 0; c + CLUB <= b.length; c += CLUB) for (let k = 0; k < 3; k++) { const o = c + C_RIVALS + 4 * k, v = b.readInt32LE(o); if (v >= from) b.writeInt32LE(v + by, o); }
   // national competition history: winners / runners-up that are national teams
   const h = path.join(db.dir, "nation_comp_history.dat");
   if (fs.existsSync(h)) {
@@ -52,7 +60,6 @@ function shiftNationalTeamIds(db: Database, from: number, by: number): void {
     for (let i = 0; i + HIST_SIZE <= b.length; i += HIST_SIZE) { const v = b.readInt32LE(i + 10); if (v >= from) b.writeInt32LE(v + by, i + 10); }
     db.extra.set(HIST_FILE, b);
   }
-  void nb;
 }
 
 function verify(dir: string, expectClubs: number, expectNations: number, expectNat: number): void {
@@ -68,26 +75,37 @@ export function addClubs(dir: string, list: NewClub[]): BuildResult {
   if (!list.length) throw new CMError("no club to add");
   const nDom0 = db.nDom, nNat0 = db.nNat, nN = db.nations.length, notes: string[] = [], rows: Buffer[] = [], seen = new Set(db.clubNames.map(norm));
   const divOf = (name: string): number => { const i = db.comps.findIndex(c => norm(c) === norm(name)); if (i < 0) throw new CMError(`competition "${name}" is not in the database`); return i; };
-  for (const it of list) {
-    const nat = db.nationId.get(norm(it.nation));
-    if (nat === undefined) throw new CMError(`nation "${it.nation}" is not in the database`);
-    if (seen.has(norm(it.name))) throw new CMError(`a club called "${it.name}" exists already: club names must stay unique`);
-    seen.add(norm(it.name));
-    let tpl = -1;
-    for (let r = 0; r < nDom0 && tpl < 0; r++) if (db.cbuf.readInt32LE(r * CLUB + S.C_NATION) === nat) tpl = r;
-    if (tpl < 0) tpl = 0;
-    const t = Buffer.from(db.cbuf.subarray(tpl * CLUB, (tpl + 1) * CLUB));
-    t.writeInt32LE(nDom0 + rows.length, 0);
-    put(t, S.C_NAME, it.name, 51, "the club name"); put(t, S.C_SHORT, it.short?.trim() || it.name.slice(0, 25), 26, "the short name");
-    for (const [off, n] of CLUB_EMPTY_SLOTS) for (let k = 0; k < n; k++) t.writeInt32LE(-1, off + 4 * k);
-    const div = it.division ? divOf(it.division) : -2;
-    t.writeInt32LE(div, S.C_DIV); t.writeInt32LE(div, S.C_LASTDIV); t.writeInt32LE(-2, S.C_RESDIV);
-    t.writeInt32LE(nat, S.C_NATION);
-    if (it.reputation !== undefined) t.writeInt16LE(it.reputation, S.C_REP);
-    if (it.cash !== undefined) t.writeInt32LE(it.cash, S.C_CASH);
-    const p = nat * NATION + S.N_CLUBS; db.nbuf.writeUInt16LE(db.nbuf.readUInt16LE(p) + 1, p);
-    rows.push(t);
-  }
+  const errors: string[] = [];
+  list.forEach((it, i) => {
+    const at = it.row ? `row ${it.row}: ` : list.length > 1 ? `club ${i + 1}: ` : "";
+    try {
+      if (!String(it.name ?? "").trim()) throw new CMError("the club needs a name");
+      const nat = db.nationId.get(norm(it.nation ?? ""));
+      if (nat === undefined) throw new CMError(String(it.nation ?? "").trim() ? `nation "${it.nation}" is not in the database` : `"${it.name}" needs a nation`);
+      if (seen.has(norm(it.name))) throw new CMError(`a club called "${it.name}" exists already: club names must stay unique`);
+      seen.add(norm(it.name));
+      if (it.reputation !== undefined && !(Number.isInteger(it.reputation) && it.reputation >= 0 && it.reputation <= 10000)) throw new CMError(`the reputation of "${it.name}" must be a whole number 0 to 20 (or 21 to 10000 on the game's own scale)`);
+      if (it.cash !== undefined && !(Number.isInteger(it.cash) && it.cash >= -99999999 && it.cash <= 149999999)) throw new CMError(`the cash of "${it.name}" must be a whole number, at most 149999999`);
+      const keyed = renameProblem("club", "", it.name); if (keyed) throw new CMError(keyed);
+      // the row is copied from a club of the nation, best one that plays in no division (as Adapt does)
+      let tpl = -1, any = -1;
+      for (let r = 0; r < nDom0 && tpl < 0; r++) { if (db.cbuf.readInt32LE(r * CLUB + S.C_NATION) !== nat) continue; if (any < 0) any = r; if (db.cbuf.readInt32LE(r * CLUB + S.C_DIV) < 0) tpl = r; }
+      if (tpl < 0) tpl = any < 0 ? 0 : any;
+      const t = Buffer.from(db.cbuf.subarray(tpl * CLUB, (tpl + 1) * CLUB));
+      t.writeInt32LE(nDom0 + rows.length, 0);
+      put(t, S.C_NAME, it.name, 51, "the club name"); put(t, S.C_SHORT, it.short?.trim() || it.name.trim().slice(0, 25), 26, "the short name");
+      for (const [off, n] of CLUB_EMPTY_SLOTS) for (let k = 0; k < n; k++) t.writeInt32LE(-1, off + 4 * k);
+      t.writeInt32LE(-2, C_STADIUM); for (let k = 0; k < 3; k++) t.writeInt32LE(-2, C_RIVALS + 4 * k);   // its own stadium and rivals are chosen later (4,532 clubs of the SI database have no stadium either)
+      const div = it.division?.trim() ? divOf(it.division) : -2;
+      t.writeInt32LE(div, S.C_DIV); t.writeInt32LE(div, S.C_LASTDIV); t.writeInt32LE(-2, S.C_RESDIV);
+      t.writeInt32LE(nat, S.C_NATION);
+      if (it.reputation !== undefined) t.writeInt16LE(it.reputation <= 20 ? it.reputation * 500 : it.reputation, S.C_REP)   // 0-20 as the rest of the app shows it;
+      if (it.cash !== undefined) t.writeInt32LE(it.cash, S.C_CASH);
+      const p = nat * NATION + S.N_CLUBS; db.nbuf.writeUInt16LE(db.nbuf.readUInt16LE(p) + 1, p);
+      rows.push(t);
+    } catch (e: any) { errors.push(at + e.message); }
+  });
+  stopOn(errors);
   const c = rows.length;
   // national teams (nat_club.dat) get ids behind the new clubs
   for (let i = 0; i < nNat0; i++) db.ncbuf.writeInt32LE(nDom0 + c + i, i * CLUB);
@@ -109,22 +127,42 @@ export function addNations(dir: string, list: NewNation[]): BuildResult {
   if (nNat0 !== 2 * N0) throw new CMError("nat_club.dat does not hold two teams per nation: nations cannot be added to this database");
   const nb = db.nbuf, nc = db.ncbuf, rows: Buffer[] = [], seniors: Buffer[] = [], u21s: Buffer[] = [], seen = new Set(db.nations.map(norm));
   const clear = (r: Buffer) => { for (let k = 0; k < 71; k++) r.writeInt32LE(-1, 191 + 4 * k); for (let k = 0; k < 3; k++) { r.writeInt32LE(-1, 155 + 4 * k); r.writeInt32LE(-1, 167 + 4 * k); } };
-  for (const it of list) {
-    if (seen.has(norm(it.name))) throw new CMError(`a nation called "${it.name}" exists already`);
-    seen.add(norm(it.name));
-    let best = it.like ? db.nationId.get(norm(it.like)) ?? -1 : -1;
-    if (it.like && best < 0) throw new CMError(`nation "${it.like}" (the one to copy) is not in the database`);
-    if (best < 0) { let bs = 1e9; for (let n = 0; n < N0; n++) { const sc = nb.readInt16LE(n * NATION + 142); if (sc < bs) { bs = sc; best = n; } } }
-    const r = Buffer.from(nb.subarray(best * NATION, (best + 1) * NATION));
-    r.writeInt32LE(N0 + rows.length, 0);
-    put(r, 4, it.name, 51, "the nation name"); put(r, 56, it.short?.trim() || it.name.slice(0, 25), 26, "the short name");
-    put(r, 83, it.three, 4, "the three letter name"); put(r, 87, it.nationality?.trim() || it.name, 26, "the nationality");
-    r.writeUInt16LE(0, 134); r.writeInt32LE(0, 136);
-    for (const o of [272, 276, 280]) r.writeInt32LE(-2, o);
-    const sN = Buffer.from(nc.subarray(best * CLUB, (best + 1) * CLUB)), uN = Buffer.from(nc.subarray((N0 + best) * CLUB, (N0 + best + 1) * CLUB));
-    for (const t of [sN, uN]) { put(t, 4, it.name, 51, "the team name"); put(t, 56, it.short?.trim() || it.name.slice(0, 25), 26, "the team short name"); t.writeInt32LE(N0 + rows.length, 83); clear(t); }
-    rows.push(r); seniors.push(sN); u21s.push(uN);
-  }
+  const cont = fs.existsSync(path.join(dir, "continent.dat")) ? fs.readFileSync(path.join(dir, "continent.dat")) : Buffer.alloc(0);
+  const conts = Array.from({ length: Math.floor(cont.length / 198) }, (_, i) => decodeText(cont, i * 198 + 4, 27));
+  const errors: string[] = [], codes = new Set(db.nations.map((_, i) => decodeText(nb, i * NATION + 83, 4).toUpperCase()));
+  list.forEach((it, i) => {
+    const at = it.row ? `row ${it.row}: ` : list.length > 1 ? `nation ${i + 1}: ` : "";
+    try {
+      if (!String(it.name ?? "").trim()) throw new CMError("the nation needs a name");
+      if (seen.has(norm(it.name))) throw new CMError(`a nation called "${it.name}" exists already`);
+      seen.add(norm(it.name));
+      const keyed = renameProblem("nation", "", it.name); if (keyed) throw new CMError(keyed);
+      const three = String(it.three ?? "").trim().toUpperCase(); if (three.length !== 3) throw new CMError(`"${it.name}" needs a three letter name with exactly three letters`);
+      if (codes.has(three)) throw new CMError(`the three letter name ${three} belongs to another nation`);
+      codes.add(three);
+      let best = it.like?.trim() ? db.nationId.get(norm(it.like)) ?? -1 : -1, ci = -1;
+      if (it.like?.trim() && best < 0) throw new CMError(`nation "${it.like}" (the one to copy) is not in the database`);
+      if (it.continent?.trim()) { ci = conts.findIndex(c => norm(c) === norm(it.continent!)); if (ci < 0) throw new CMError(`continent "${it.continent}" is not in the database: ${conts.join(", ")}`); }
+      if (best < 0 && ci < 0) throw new CMError(`choose the continent of "${it.name}" (or a nation to copy): a nation without a continent never plays`);
+      // without a nation to copy: the nation of the continent with the least reputation
+      if (best < 0) { let bs = 1e9; for (let n = 0; n < N0; n++) { if (nb.readInt32LE(n * NATION + 113) !== ci) continue; const sc = nb.readInt16LE(n * NATION + 142); if (sc < bs) { bs = sc; best = n; } } }
+      if (best < 0) throw new CMError(`${it.continent} has no nation to copy: choose one`);
+      const r = Buffer.from(nb.subarray(best * NATION, (best + 1) * NATION));
+      if (ci >= 0) r.writeInt32LE(ci, 113);
+      else if (!(r.readInt32LE(113) >= 0)) throw new CMError(`"${it.like}" has no continent: choose the continent of "${it.name}"`);
+      r.writeInt32LE(N0 + rows.length, 0);
+      put(r, 4, it.name, 51, "the nation name"); put(r, 56, it.short?.trim() || it.name.trim().slice(0, 25), 26, "the short name");
+      put(r, 83, three, 4, "the three letter name"); put(r, 87, it.nationality?.trim() || it.name.trim().slice(0, 25), 26, "the nationality");
+      r.writeUInt16LE(0, 134); r.writeInt32LE(0, 136);
+      for (const o of [272, 276, 280]) r.writeInt32LE(-2, o);
+      r.writeInt32LE(-2, 122); r.writeInt32LE(-2, 128);   // no capital and no national stadium of the copied nation
+      const sN = Buffer.from(nc.subarray(best * CLUB, (best + 1) * CLUB)), uN = Buffer.from(nc.subarray((N0 + best) * CLUB, (N0 + best + 1) * CLUB));
+      for (const t of [sN, uN]) { put(t, 4, it.name, 51, "the team name"); put(t, 56, it.short?.trim() || it.name.trim().slice(0, 25), 26, "the team short name"); t.writeInt32LE(N0 + rows.length, 83); clear(t); }
+      rows.push(r); seniors.push(sN); u21s.push(uN);
+      notes.push(`"${it.name.trim()}" is in ${conts[r.readInt32LE(113)] ?? "?"}, with the settings of ${db.nations[best]}.`);
+    } catch (e: any) { errors.push(at + e.message); }
+  });
+  stopOn(errors);
   const k = rows.length;
   const oldS = nc.subarray(0, N0 * CLUB), oldU = Buffer.from(nc.subarray(N0 * CLUB));
   for (let i = 0; i < N0; i++) oldU.writeInt32LE(nDom + N0 + k + i, i * CLUB);   // the under-21 teams move up by the new senior teams
@@ -143,155 +181,26 @@ export function addNations(dir: string, list: NewNation[]): BuildResult {
   return { added: k, ids: rows.map((_, i) => N0 + i), backup, notes };
 }
 
-// ---------------------------------------------------------------- people: random generation and typed-in rows
-import { applyPlan, planPeople } from "../cm0102-core/db/importer";
-import { iso } from "../cm0102-core/db/dates";
-
-const pick = <T>(a: T[], r: number): T => a[Math.floor(r * a.length) % a.length];
-/** a small deterministic generator: the same seed gives the same people */
-function rng(seed: number) { let x = seed >>> 0 || 1; return () => { x ^= x << 13; x >>>= 0; x ^= x >>> 17; x ^= x << 5; x >>>= 0; return x / 4294967296; }; }
-const FALL = { first: ["Alex", "Daniel", "Marco", "Luis", "Jan", "Karim", "Ivan", "Paul", "Tomas", "Nikos", "Omar", "Peter"], second: ["Silva", "Novak", "Costa", "Ali", "Petrov", "Jones", "Diallo", "Santos", "Kovacs", "Moreau", "Larsen", "Rossi"] };
-
-/** first and second names that the people of a nation already use */
-function namesOfNation(db: Database, nation: number): { first: string[]; second: string[] } {
-  const f = new Set<number>(), s = new Set<number>();
-  for (let sid = 0; sid < db.nStaff && f.size < 400; sid++) {
-    const o = db.so(sid);
-    if (db.sbuf.readInt32LE(o + S.S_NATION1) !== nation) continue;
-    const a = db.sbuf.readInt32LE(o + S.S_FIRST), b = db.sbuf.readInt32LE(o + S.S_SECOND);
-    if (a >= 0 && b >= 0) { f.add(a); s.add(b); }
-  }
-  return { first: [...f].map(i => db.nameText("first", i)).filter(Boolean), second: [...s].map(i => db.nameText("second", i)).filter(Boolean) };
-}
-
-export interface GenPlayers {
-  club: string; count: number;
-  /** nation of the players (default: the club's nation) */
-  nation?: string;
-  /** take first / second names from the people of this nation (default: the players' nation; a nation without people gets generic names) */
-  namesFrom?: string;
-  minAge?: number; maxAge?: number; minCa?: number; maxCa?: number;
-  /** the game's start year (default 2001): ages and contracts count from 1 July of it */
-  year?: number; seed?: number;
-}
-const SQUAD_PLAN = ["gk", "d", "d", "d", "d", "dm", "m", "m", "m", "am", "st", "st", "d", "m", "gk", "st", "d", "m", "d", "m", "gk", "st", "dm", "am"];
-/** squads hold at most 50 people but the game works best with at most 40 in a list (see CM Limits): refuse more */
-export const MAX_SQUAD = 40;
-
-export function generatePlayers(dir: string, g: GenPlayers): BuildResult {
-  const db = new Database(dir); healthy(db);
-  const cid = db.clubNames.findIndex(n => norm(n) === norm(g.club));
-  if (cid < 0) throw new CMError(`club "${g.club}" is not in the database`);
-  const clubNation = db.cbuf.readInt32LE(cid * CLUB + S.C_NATION);
-  const natName = g.nation ?? db.nations[clubNation];
-  const nat = db.nationId.get(norm(natName ?? ""));
-  if (nat === undefined) throw new CMError(`nation "${natName}" is not in the database`);
-  const have = db.rosterSlots(cid).slice(S.R_SQUAD, S.R_SQUAD + S.SQUAD_SIZE).filter(x => x >= 0).length;
-  if (!(g.count >= 1)) throw new CMError("the number of players must be 1 or more");
-  if (have + g.count > MAX_SQUAD) throw new CMError(`${g.club} has ${have} players: ${MAX_SQUAD - have} more fit (at most ${MAX_SQUAD} in a squad list)`);
-  const from = g.namesFrom ? db.nationId.get(norm(g.namesFrom)) : nat;
-  if (from === undefined) throw new CMError(`nation "${g.namesFrom}" (names) is not in the database`);
-  const nm = namesOfNation(db, from), year = g.year ?? 2001, r = rng((g.seed ?? 1) * 7919 + cid * 31 + have);
-  const minAge = g.minAge ?? 17, maxAge = g.maxAge ?? 34, minCa = g.minCa ?? 60, maxCa = g.maxCa ?? 130;
-  if (minAge < 14 || maxAge > 50 || minAge > maxAge) throw new CMError("ages must be between 14 and 50 (the game gives other ages a new random birth date)");
-  const rows: Record<string, string>[] = [];
-  for (let i = 0; i < g.count; i++) {
-    const pos = SQUAD_PLAN[(have + i) % SQUAD_PLAN.length];
-    const age = minAge + Math.floor(r() * (maxAge - minAge + 1)), by = year - age;
-    const ca = minCa + Math.floor(r() * (maxCa - minCa + 1)), pa = Math.min(200, ca + Math.floor(r() * 40));
-    const row: Record<string, string> = {
-      first_name: pick(nm.first.length ? nm.first : FALL.first, r()), second_name: pick(nm.second.length ? nm.second : FALL.second, r()),
-      dob: iso(by, 1 + Math.floor(r() * 12), 1 + Math.floor(r() * 28)), nation1: db.nations[nat], nation1_id: String(nat), club: db.clubNames[cid], club_id: String(cid),
-      club_job: "11", contract_start: iso(year, 7, 1), contract_end: iso(year + 1 + Math.floor(r() * 4), 6, 30), ca: String(ca), pa: String(pa),
-      home_rep: String(Math.round(ca / 2) + Math.floor(r() * 10)), current_rep: String(Math.round(ca / 2.5)), world_rep: String(Math.round(ca / 4)),
-      wage: String(300 + ca * 20 + Math.floor(r() * 300)), value: String(ca * ca * 3 + Math.floor(r() * 20000)),
-    };
-    for (const [p] of S.POSITIONS) row[p] = "1";
-    row[pos] = "20"; if (pos === "d" || pos === "m" || pos === "st") row.centre = "20";
-    const base = 6 + Math.round(ca / 14);
-    for (const [a] of S.ATTRS) row[a] = String(Math.max(1, Math.min(20, base - 2 + Math.floor(r() * 5))));
-    if (pos === "gk") for (const a of ["handling", "reflexes", "oneonones"]) row[a] = String(Math.min(20, base + 2 + Math.floor(r() * 3)));
-    rows.push(row);
-  }
-  const plan = planPeople(db, "players", rows, { allowCreate: true, matchByName: false, deriveFromValue: false, autoFix: true, ignoreStaffId: true, skipInvalid: false });
-  if (plan.errors.length) throw new CMError("could not make the players: " + plan.errors.slice(0, 3).join("; "));
-  const ids = applyPlan(db, plan);
-  const backup = db.save() ?? "";
-  const c = new Database(dir);
-  if (c.problems.length) throw new CMError("verification failed: " + c.problems.join("; ") + " - restore the backup " + backup);
-  return { added: ids.length, ids, backup, notes: [`${ids.length} players added to ${g.club}.`] };
-}
-
-export interface GenStaff { club: string; manager?: boolean; assistant?: boolean; coaches?: number; physios?: number; scouts?: number; nation?: string; namesFrom?: string; year?: number; seed?: number }
-const STAFF_PLACES: [keyof GenStaff, number, number, number][] = [["manager", 5, 1, 1], ["assistant", 6, 1, 1], ["coaches", 8, 5, 5], ["physios", 10, 3, 3], ["scouts", 9, 7, 7]];
-
-/** Adds non-playing staff to a club: manager, assistant, coaches (max 5), physios (max 3), scouts (max 7) - the places a club record has. */
-export function generateStaff(dir: string, g: GenStaff): BuildResult {
-  const db = new Database(dir); healthy(db);
-  const cid = db.clubNames.findIndex(n => norm(n) === norm(g.club));
-  if (cid < 0) throw new CMError(`club "${g.club}" is not in the database`);
-  const natName = g.nation ?? db.nations[db.cbuf.readInt32LE(cid * CLUB + S.C_NATION)];
-  const nat = db.nationId.get(norm(natName ?? ""));
-  if (nat === undefined) throw new CMError(`nation "${natName}" is not in the database`);
-  const from = g.namesFrom ? db.nationId.get(norm(g.namesFrom)) : nat;
-  if (from === undefined) throw new CMError(`nation "${g.namesFrom}" (names) is not in the database`);
-  const nm = namesOfNation(db, from), year = g.year ?? 2001, r = rng((g.seed ?? 1) * 104729 + cid * 17);
-  const slots = db.rosterSlots(cid), mem = new Map(db.members().get(cid) ?? []);
-  const rows: Record<string, string>[] = [];
-  for (const [key, job, max] of STAFF_PLACES) {
-    const want = key === "manager" || key === "assistant" ? (g[key] ? 1 : 0) : Number(g[key] ?? 0);
-    if (!want) continue;
-    const used = [...mem.values()].filter(j => j === job).length;
-    if (used + want > max) throw new CMError(`${g.club} has ${used} of ${max} places for ${S.JOB_NAMES[job] ?? "job " + job}: ${max - used} more fit`);
-    for (let i = 0; i < want; i++) {
-      const age = 32 + Math.floor(r() * 30), ca = 70 + Math.floor(r() * 80);
-      const row: Record<string, string> = {
-        first_name: pick(nm.first.length ? nm.first : FALL.first, r()), second_name: pick(nm.second.length ? nm.second : FALL.second, r()),
-        dob: iso(year - age, 1 + Math.floor(r() * 12), 1 + Math.floor(r() * 28)), nation1: db.nations[nat], nation1_id: String(nat), club: db.clubNames[cid], club_id: String(cid),
-        club_job: String(job), contract_start: iso(year, 7, 1), contract_end: iso(year + 2 + Math.floor(r() * 3), 6, 30),
-        ca: String(ca), pa: String(Math.min(200, ca + 10)), home_rep: String(Math.round(ca / 1.5)), current_rep: String(Math.round(ca / 1.7)), world_rep: String(Math.round(ca / 2.5)),
-        wage: String(500 + ca * 30), value: "0",
-      };
-      for (const f of S.NONPLAYER_FIELDS) if (f.lo === 0 && f.hi === 20) row[f.name] = String(8 + Math.floor(r() * 9));
-      rows.push(row);
-    }
-  }
-  void slots;
-  if (!rows.length) throw new CMError("no staff asked for");
-  const plan = planPeople(db, "nonplayers", rows, { allowCreate: true, matchByName: false, deriveFromValue: false, autoFix: true, ignoreStaffId: true, skipInvalid: false });
-  if (plan.errors.length) throw new CMError("could not make the staff: " + plan.errors.slice(0, 3).join("; "));
-  const ids = applyPlan(db, plan);
-  const backup = db.save() ?? "";
-  const c = new Database(dir);
-  if (c.problems.length) throw new CMError("verification failed: " + c.problems.join("; ") + " - restore the backup " + backup);
-  return { added: ids.length, ids, backup, notes: [`${ids.length} staff added to ${g.club}.`] };
-}
-
 // ---------------------------------------------------------------- new clubs / nations from a table, renaming a nation
 import { readTable } from "../cm0102-core/db/tableio";
 
-const col = (r: Record<string, string>, ...names: string[]): string => { for (const n of names) { const k = Object.keys(r).find(x => x.trim().toLowerCase().replace(/[ _]/g, "") === n); if (k && (r[k] ?? "").trim() !== "") return r[k].trim(); } return ""; };
+const plainKey = (k: string) => k.trim().toLowerCase().replace(/[^a-z0-9]/g, "");
+const col = (r: Record<string, string>, ...names: string[]): string => { for (const k of Object.keys(r)) if (names.includes(plainKey(k)) && String(r[k] ?? "").trim() !== "") return String(r[k]).trim(); return ""; };
+const numOf = (v: string): number | undefined => v === "" ? undefined : Number(v.replace(/\s/g, ""));
 
-/** New clubs from an xlsx/csv: columns name (or long name), short name, nation, division, reputation, cash. Nothing is written when a row is wrong. */
+/** New clubs from an xlsx/csv: columns name (or long name), short name, nation, division, reputation, cash. Nothing is written when a row is wrong; every wrong row is listed. */
 export async function importNewClubs(dir: string, file: string): Promise<BuildResult> {
   const { rows } = await readTable(file);
-  const list: NewClub[] = rows.map((r, i) => {
-    const name = col(r, "name", "longname", "club"), nation = col(r, "nation");
-    if (!name || !nation) throw new CMError(`row ${i + 2}: a club needs a name and a nation`);
-    const rep = col(r, "reputation"), cash = col(r, "cash");
-    return { name, short: col(r, "shortname", "short") || undefined, nation, division: col(r, "division") || undefined, reputation: rep ? Number(rep) : undefined, cash: cash ? Number(cash) : undefined };
-  });
-  return addClubs(dir, list);
+  if (!rows.length) throw new CMError("there are no data rows in the file");
+  if (!rows.some(r => col(r, "name", "longname", "club"))) throw new CMError(`the file has no column "Name" (its columns: ${Object.keys(rows[0]).join(", ")})`);
+  return addClubs(dir, rows.map((r, i) => ({ row: i + 2, name: col(r, "name", "longname", "club"), short: col(r, "shortname", "short") || undefined, nation: col(r, "nation"), division: col(r, "division") || undefined, reputation: numOf(col(r, "reputation")), cash: numOf(col(r, "cash")) })));
 }
-/** New nations from an xlsx/csv: columns name, short name, three letter name, nationality, copy from (a nation whose settings are copied). */
+/** New nations from an xlsx/csv: columns name, short name, three letter name, nationality, continent, copy from (a nation whose settings are copied). */
 export async function importNewNations(dir: string, file: string): Promise<BuildResult> {
   const { rows } = await readTable(file);
-  const list: NewNation[] = rows.map((r, i) => {
-    const name = col(r, "name", "nation"), three = col(r, "threeletter", "threeletternane", "threeletternamer", "three", "code", "threeletter name");
-    if (!name || !three) throw new CMError(`row ${i + 2}: a nation needs a name and a three letter name`);
-    return { name, short: col(r, "shortname", "short") || undefined, three, nationality: col(r, "nationality") || undefined, like: col(r, "copyfrom", "like") || undefined };
-  });
-  return addNations(dir, list);
+  if (!rows.length) throw new CMError("there are no data rows in the file");
+  if (!rows.some(r => col(r, "name", "nation"))) throw new CMError(`the file has no column "Name" (its columns: ${Object.keys(rows[0]).join(", ")})`);
+  return addNations(dir, rows.map((r, i) => ({ row: i + 2, name: col(r, "name", "nation"), short: col(r, "shortname", "short") || undefined, three: col(r, "threelettername", "threeletter", "three", "code"), nationality: col(r, "nationality") || undefined, continent: col(r, "continent") || undefined, like: col(r, "copyfrom", "like") || undefined })));
 }
 
 /** Writes euro.cfg (latin1). Clears a read-only mark and tries again a few times (another program may hold the file for a moment). With null it only checks that the file can be opened for writing. */
@@ -326,11 +235,16 @@ export function renameNation(dir: string, from: string, to: string, exe?: { inpu
   let cfgNew: string | null = null;
   if (fs.existsSync(cfgPath)) {
     const txt = fs.readFileSync(cfgPath, "latin1");
-    const re = new RegExp("^\\*" + from.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?=\\r?$)", "m");
-    if (re.test(txt)) {
-      cfgNew = txt.replace(re, "*" + to.trim());
-      writeCfg(cfgPath, null);   // only tests that the file can be written
-    }
+    // the header of this nation: "*<name>", or a line where this is the only European nation the game finds
+    const euro = euroNations(db.nbuf, db.cbuf, i => db.nations[i] ?? ""), me = from.trim().toLowerCase();
+    let hit = false;
+    const out = txt.split("\n").map(l => {
+      if (!l.startsWith("*")) return l;
+      const t = l.trim().toLowerCase(), found = euro.filter(n => n.name && t.includes(n.name));
+      if (t !== "*" + me && !(found.length === 1 && found[0].name === me)) return l;
+      hit = true; return "*" + to.trim() + (l.endsWith("\r") ? "\r" : "");
+    }).join("\n");
+    if (hit) { cfgNew = out; writeCfg(cfgPath, null); }   // null: only tests that the file can be written
   }
   if (exe) {
     // eslint-disable-next-line @typescript-eslint/no-var-requires
@@ -349,14 +263,15 @@ export function renameNation(dir: string, from: string, to: string, exe?: { inpu
     if (norm(shortOf(db.ncbuf, t * CLUB + S.C_SHORT)) === norm(from) && to.trim().length <= 25) put(db.ncbuf, t * CLUB + S.C_SHORT, to, 26, "the short team name");
   }
   db.dirty.add("nation.dat"); db.dirty.add("nat_club.dat");
-  const backup = db.save() ?? "";
+  let backup = "";
+  setEuroPending(cfgNew);   // the check before the save looks at euro.cfg as it will be: a name that makes the game hang is refused here
+  try { backup = db.save() ?? ""; } finally { setEuroPending(null); }
   const c = new Database(dir);
   if (c.problems.length || c.nations[nid] !== to.trim()) throw new CMError("verification failed - restore the backup " + backup);
   notes.push(`nation "${from}" is now "${to}" in the database (nation row and both national teams).`);
   if (cfgNew !== null) {
-    try { fs.copyFileSync(cfgPath, cfgPath + ".before-rename.bak"); } catch { /* the copy is only a convenience */ }
     writeCfg(cfgPath, cfgNew);
-    notes.push(`euro.cfg: the header "*${from}" is now "*${to}" (a copy of the old file: euro.cfg.before-rename.bak).`);
+    notes.push(`euro.cfg: the header "*${from}" is now "*${to}".`);
   }
   return { backup, exeChanged, notes };
 }

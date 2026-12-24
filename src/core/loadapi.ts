@@ -3,12 +3,12 @@ import { Database, readJournal } from "../cm0102-core/db/database";
 import { CMError } from "../cm0102-core/db/binary";
 import { loadChecks, fixHistoryWinners, fixEnglishRep, LoadCheck } from "../cm0102-core/db/loadchecks";
 import { preflightIssues } from "./preflight";
-import { exeSettings } from "./build2";
+import { namesStatus } from "./names";
 
 export function edLoadChecks(dir: string): { checks: LoadCheck[]; euro: string[] } {
   const db = new Database(dir);
   let own = false, names = "";
-  try { const s = exeSettings(dir); own = s.renames.length > 0; names = s.exe; } catch { /* no exe settings */ }
+  try { const s = namesStatus(dir); own = s.renames.length > 0; names = s.exe; } catch { /* no exe settings */ }
   return { checks: loadChecks(db, dir, { ownExe: own, exeNames: names, renamedKeys: 0 }), euro: preflightIssues(db).euro };
 }
 /** fixes the problems that can be fixed safely: ids hist_key, hist_more, eng_rep, coach_slots */

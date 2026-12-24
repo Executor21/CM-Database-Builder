@@ -158,6 +158,11 @@ export const NP_WORLD = 12;
 export const NP_ATTR0 = 14;
 export const NP_PREF0 = 35;
 export const NP_FORMATION = 67;
+/** favourite / disliked clubs and people: in the preferences record (v2) or inside the staff record (v1), six ids each */
+export const PREF_CLUBS = 4;
+export const PREF_STAFF = 28;
+export const V1_PREF_CLUBS = 97;
+export const V1_PREF_STAFF = 121;
 export const NP_ATTR_NAMES = [
   "attacking",
   "business",

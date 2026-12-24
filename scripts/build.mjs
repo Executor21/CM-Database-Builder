@@ -18,6 +18,6 @@ if (what === "all" || what === "app") {
   await build({ entryPoints: ["src/main/preload.ts"], outfile: "dist/main/preload.js", bundle: true, platform: "node", format: "cjs",
     target: W7 ? "node16" : "node20", external: ["electron"], logLevel: "warning" });
   fs.mkdirSync("dist/renderer", { recursive: true });
-  for (const f of ["ed.html", "ed.css", "ed.js", "ed2.js"]) fs.copyFileSync("src/renderer/" + f, "dist/renderer/" + f);
+  for (const f of ["ed.html", "ed.css", "ed.js", "ed2.js", "ed3.js"]) fs.copyFileSync("src/renderer/" + f, "dist/renderer/" + f);
   fs.copyFileSync("src/renderer/icon.png", "dist/renderer/icon.png");
 }

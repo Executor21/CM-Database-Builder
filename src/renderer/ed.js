@@ -57,8 +57,8 @@
   }
   var PAGE = 300;
   var KINDS = {
-    staff: { title: "Staff", paged: true, find: function (p) { return call("edFindPrefix", st.dir, "staff", st.staffKind, p); }, load: function (off, q, n) { return call("edList", st.dir, st.staffKind, q, {}, "name", false, off, n || PAGE).then(function (r) { return { total: r.total, rows: r.rows.map(function (x) { return { id: x.staff_id, name: x.name }; }) }; }); }, get: function (id) { return call("edGet", st.dir, id); } },
-    clubs: { title: "Club", paged: true, find: function (p) { return call("edFindPrefix", st.dir, "clubs", "", p); }, load: function (off, q, n) { return call("edClubList", st.dir, q, {}, "name", false, off, n || PAGE).then(function (r) { return { total: r.total, rows: r.rows.map(function (x) { return { id: x.club_id, name: x.name }; }) }; }); }, get: function (id) { return call("edClubGet", st.dir, id); } },
+    staff: { title: "Staff", paged: true, find: function (p) { return call("edFindPrefix", st.dir, "staff", st.staffKind, p); }, load: function (off, q, n) { return call("edList", st.dir, st.staffKind, q, st.filter || {}, "name", false, off, n || PAGE).then(function (r) { return { total: r.total, rows: r.rows.map(function (x) { return { id: x.staff_id, name: x.name }; }) }; }); }, get: function (id) { return call("edGet", st.dir, id); } },
+    clubs: { title: "Club", paged: true, find: function (p) { return call("edFindPrefix", st.dir, "clubs", "", p); }, load: function (off, q, n) { return call("edClubList", st.dir, q, st.filter || {}, "name", false, off, n || PAGE).then(function (r) { return { total: r.total, rows: r.rows.map(function (x) { return { id: x.club_id, name: x.name }; }) }; }); }, get: function (id) { return call("edClubGet", st.dir, id); } },
     nation: { title: "Nation", paged: false, load: function (off, q) { return call("edNationList", st.dir, q).then(function (r) { return { total: r.length, rows: r.map(function (x) { return { id: x.nation_id, name: x.name }; }) }; }); }, get: function (id) { return call("edNationGet", st.dir, id); } }
   };
   function newForm() {
@@ -230,11 +230,11 @@
     find: function () { $("q").focus(); $("q").select(); },
     findAgain: function () { var q = $("q").value; if (!q) return ACTIONS.find(); var i = -1; st.rows.forEach(function (r, n) { if (r.id === st.sid) i = n; }); var low = q.toLowerCase(), j; for (j = i + 1; j < st.rows.length; j++) if (String(st.rows[j].name).toLowerCase().indexOf(low) >= 0) break; if (j < st.rows.length) pick(st.rows[j].id); else msg("No more matches in the list."); },
     resort: function () { if (st.dir) show(st.sid); },
-    resetFilter: function () { $("q").value = ""; st.query = ""; if (st.dir) show(st.sid); },
+    resetFilter: function () { $("q").value = ""; st.query = ""; st.filter = null; if (st.dir) show(st.sid); },
     newItem: function () { var k = kindOf(st.tab); if (st.tab === "clubs") ACTIONS.addClub(); else if (st.tab === "nation") ACTIONS.addNation(); else if (k && k.add) { st.sid = -1; st.cur = null; $("form").textContent = ""; $("form").className = "form"; k.add(); } else msg("New items cannot be added on this tab.", true); },
     nextEdit: function () { var t = TABS.filter(Boolean), i = 0; t.forEach(function (x, n) { if (x[0] === st.tab) i = n; }); ACTIONS.goTab(t[(i + 1) % t.length][0]); },
     prevEdit: function () { var t = TABS.filter(Boolean), i = 0; t.forEach(function (x, n) { if (x[0] === st.tab) i = n; }); ACTIONS.goTab(t[(i + t.length - 1) % t.length][0]); },
-    goTab: function (id) { st.tab = id; st.sub = 0; st.query = ""; $("q").value = ""; bar(); show(); },
+    goTab: function (id) { st.tab = id; st.sub = 0; st.query = ""; st.filter = null; $("q").value = ""; bar(); show(); },
     open: function () { window.cm.pickFolder("Open a database (Data folder)").then(function (d) { if (d) reopen(d); }); },
     reload: function () { if (st.dir) show(); },
     openFolder: function () { if (st.dir) window.cm.open(st.dir); },

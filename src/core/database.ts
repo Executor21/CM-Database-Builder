@@ -438,8 +438,12 @@ export class Database {
   }
 
   /** Writes only changed files (atomically). Returns the backup folder or null when nothing changed. */
+  /** Builder: checked before every write (throws when the change would make the game stop at its start); `after` runs when the write is done */
+  static guard: ((db: Database) => void) | null = null;
+  static after: ((db: Database) => void) | null = null;
   save(backup = true, keepJournal = false): string | null {
     this.syncIndex();
+    if (Database.guard) Database.guard(this);
     const files = new Map<string, Buffer>([["staff.dat", Buffer.concat([this.sbuf, this.tail])], ["index.dat", this.index]]);
     for (const [fn, buf] of [["club.dat", this.cbuf], ["nat_club.dat", this.ncbuf], ["nation.dat", this.nbuf],
       ["first_names.dat", this.names.first], ["second_names.dat", this.names.second], ["common_names.dat", this.names.common]] as [string, Buffer][])
@@ -477,6 +481,7 @@ export class Database {
     progress("save", changed.size, changed.size, true);
     if (backup && !keepJournal) clearJournal(this.dir);
     trace("save: done");
+    if (Database.after) Database.after(this);
     return backup ? bdir : "";
   }
 }

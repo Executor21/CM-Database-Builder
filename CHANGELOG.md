@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.0
+- Edit > Delete Item (Ctrl+Delete) for a person, a club, a stadium and a city. Every number after the deleted item moves down by one, in every place that uses it (people, national teams, history, rivals, favourites, euro.cfg line of a club). A delete that would leave something pointing at nothing is refused with the reason (club with people, club that won a competition, key club of the game, last club of a nation listed in euro.cfg, stadium or city still in use). Nations, competitions, continents, colours and names cannot be deleted: the message says why. A backup is made first.
+- Search > Advanced Search and Filter: up to three lines (field, ==, !=, >=, <=, value) on the Staff tab (players or non-players) and the Clubs tab. Search > Cancel / Reset Filter shows everything again.
+- Club page 5 Board: Add (job + person) and Del for chairman, directors, manager, assistant and reserve manager.
+- Staff page 2 Contr: National Contract (national team and its job).
+- Nation page 2 Stats: the three languages of the nation.
+- Cfg tab: player_setup.cfg is a form (injuries, loans, retirements from the national team, misconduct), a line per row with Add Line and Del.
+- Load checks: all 16 of the DB Tool 6.1 (loadchecks.ts, shared) in Validate, and Tools > Fix Load Problems for the safe fixes. Five of them run before every save and stop a change that would add a problem the game stops on: key cups without a winner, national teams out of order, coaches without one of the five coach places.
+- Not done: the "season update day" of a nation (no such field found in the nation record), Cont regional strength, competition colours, the arrow and magnifier buttons.
+
 ## 1.9
 - Staff now has the nine pages of the official Editor: 1 Pers (+ year of birth), 2 Contr, 3 Traits, 4 Prefs, 5 Coach (staff abilities and attributes), 6 Types (preferred formation and player models), 7 Pos (ability, reputations, positions, sides, squad number), 8 Player, 9 Hist. Handyman, +1 and -1 buttons on the attribute pages.
 - Clubs: Details has last division, last position, reserve division, cash, professional status, training, PLC; Stadium has attendance, minimum and maximum; pages 6 Staff and 7 Squad.

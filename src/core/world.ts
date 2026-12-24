@@ -52,7 +52,7 @@ function readOpt(dir: string, f: string): Buffer | null { const p = path.join(di
 
 // ---------------------------------------------------------------- clubs
 export interface ClubListRow { club_id: number; name: string; nation: string; division: string; reputation: number; cash: number; players: number; staff: number }
-export function edClubList(dir: string, query: string, filter: { nation?: string; division?: string } = {}, sort = "name", desc = false, offset = 0, limit = 200) {
+export function edClubList(dir: string, query: string, filter: { nation?: string; division?: string; conds?: { field: string; op: string; value: string }[] } = {}, sort = "name", desc = false, offset = 0, limit = 200) {
   const db = new Database(dir), mem = db.members();
   const q = norm(query || "").trim(), qid = /^\d+$/.test(q) ? Number(q) : -1;
   const out: ClubListRow[] = [];
@@ -61,6 +61,7 @@ export function edClubList(dir: string, query: string, filter: { nation?: string
     if (q && c !== qid && !norm(String(r.long_name)).includes(q) && !norm(String(r.short_name)).includes(q) && !norm(String(r.nation)).includes(q)) continue;
     if (filter.nation && norm(String(r.nation)) !== norm(filter.nation)) continue;
     if (filter.division && norm(String(r.division)) !== norm(filter.division)) continue;
+    if (filter.conds?.length && !filter.conds.every(c => { const v = r[c.field]; if (v === undefined) return false; const n = Number(v), w = Number(c.value), numeric = typeof v === "number" || (String(v).trim() !== "" && Number.isFinite(n)); if (numeric && Number.isFinite(w)) return c.op === ">=" ? n >= w : c.op === "<=" ? n <= w : c.op === "=" ? n === w : n !== w; const a = norm(String(v)), b = norm(c.value); return c.op === "=" ? a === b : c.op === "!=" ? a !== b : c.op === ">=" ? a >= b : a <= b; })) continue;
     const m = mem.get(c) ?? [];
     out.push({ club_id: c, name: String(r.long_name), nation: String(r.nation), division: String(r.division), reputation: Number(r.reputation), cash: Number(r.cash),
       players: m.filter(([, j]) => j >= 11 && j <= 15).length, staff: m.filter(([, j]) => !(j >= 11 && j <= 15) || j >= 12).length });

@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.3
+- **cm0102-core 1.3** (shared library). Adapt To CM0102 and Re-slot count the clubs from index.dat (the 1-3 extra rows after the clubs of October 2003, October 2004 (2004T), Summer 2004 and September 2005 are not clubs: they are left out of the result and the report says so; the 67 other databases give the same result as before). The text (Windows-1252) and the dates of the database code now use the shared code of the library. Checked on the 71 databases: load, round trip, every export, Check, Fix and Adapt give the same results as 2.2.
+
 ## 2.2
 - **cm0102-core 1.2** (shared library). Fix: the number of clubs is taken from index.dat, not from the length of club.dat. October 2003, October 2004 (2004T), Summer 2004 and September 2005 have 1-3 extra rows after the clubs, which moved the national teams of those four databases by 1-3 places; nothing changes for the other 66 databases (checked on all 70). Database fields have the names and signs of this tool in the library now (no change for you). All tests pass unchanged.
 

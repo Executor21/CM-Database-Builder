@@ -1,8 +1,7 @@
 import { CMError } from "./binary";
+import { isLeapYear, cmDateToYmd, ymdToCmDate, isValidYmd } from "../calc/dates";
 
-export function isLeap(y: number): boolean {
-  return y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0);
-}
+export const isLeap = isLeapYear;
 
 export function iso(y: number, m: number, d: number): string {
   return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -23,12 +22,12 @@ export function dateGet(buf: Buffer, off: number): string {
     if (day > 58) day += 1;
   }
   day = Math.max(0, Math.min(day, leap ? 365 : 364));
-  const d = new Date(Date.UTC(year, 0, 1 + day));
-  return iso(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  const r = cmDateToYmd({ day, year, leap })!;  // the day is inside the year and the flag agrees with it: always a date
+  return iso(r.year, r.month, r.day);
 }
 
 export function dayOfYear(y: number, m: number, d: number): number {
-  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000);
+  return ymdToCmDate(y, m, d).day;
 }
 
 export function dateSet(buf: Buffer, off: number, isoDate: string): void {
@@ -39,9 +38,7 @@ export function dateSet(buf: Buffer, off: number, isoDate: string): void {
 }
 
 export function validParts(y: number, m: number, d: number): boolean {
-  if (!(m >= 1 && m <= 12 && d >= 1 && y >= 1 && y <= 9999)) return false;
-  const t = new Date(Date.UTC(y, m - 1, d));
-  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+  return y >= 100 && y <= 9999 && isValidYmd(y, m, d);   // (years below 100 never were dates here)
 }
 
 /** Accepts YYYY-MM-DD, DD.MM.YYYY, DD/MM/YYYY, DD-MM-YYYY, DD.MM.YY. Returns ISO. */

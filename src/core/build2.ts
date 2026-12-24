@@ -87,7 +87,10 @@ export function makeExe(dir: string, name?: string, base?: string): { file: stri
       const a = keys(from), b = keys(tmp);
       if (!a || !b) throw new CMError("the new exe could not be read back");
       const want = new Map(renames.map(x => [slotIndex(x.kind, x.from), low(x.to)] as [number, string]));
-      const wrong = a.findIndex((x, i) => want.has(i) ? b[i].some(n => n !== want.get(i)) || (x.length > 0 && !b[i].length) : x.slice().sort().join("|") !== b[i].slice().sort().join("|"));
+      // a second spelling that is the first name of another slot is changed with that other slot ("Belgian Third Division A" is also a spelling of "Belgian Third Division")
+      const slots = KEY_SLOTS as [string, string[]][], first = new Map(slots.map(([k, ns], i) => [k + "|" + ns[0], i] as [string, number]).reverse());
+      const now = (i: number, n: string) => { const own = (x: string) => first.get(slots[i][0] + "|" + x), j = own(n) ?? own(slots[i][1][0])!, to = want.get(j); return to === undefined || slots[j][1].some(x => low(x) === to) ? low(n) : to; };
+      const wrong = a.findIndex((x, i) => { const ok = new Set(slots[i][1].filter(n => x.includes(low(n))).map(n => now(i, n))); return ok.size !== b[i].length || b[i].some(n => !ok.has(n)); });
       if (wrong >= 0) throw new CMError(`the new exe was not kept: it does not look for the right name at "${(KEY_SLOTS as [string, string[]][])[wrong][1][0]}"`);
     }
     try { if (fs.existsSync(out)) fs.chmodSync(out, 0o666); fs.renameSync(tmp, out); }

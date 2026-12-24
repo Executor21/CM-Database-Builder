@@ -13,7 +13,12 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 
 ## Swap Nation
 
-14 places can be given: Australia, Belgium, Croatia, Denmark, Finland, Greece, Holland, Northern Ireland, Norway, Poland, Russia, South Korea, Sweden and Turkey. The program says why the others cannot. The calendar, the number of clubs and the rules stay those of the old league, and both nations must be on the same continent.
+21 nations can give their place: Australia, Belgium, Croatia, Denmark, Finland, France, Germany, Greece, Holland, Italy, Japan, Northern Ireland, Norway, Poland, Portugal, Russia, Scotland, South Korea, Spain, Sweden and Turkey. The program says why the others cannot.
+
+- Choose two nations. When both have a league they change places; when one has none, it takes the place of the other. The lists have only what can really be swapped.
+- A nation that gave its place can take another one with the next swap, as many times as you like. One game exe at the end has everything.
+- The calendar, the number of clubs and the rules stay those of the old league.
+- European cups take only clubs of European nations, also when a nation of another continent plays in a European league system. The cups of Asia and Oceania take the winners from the place that Japan, South Korea or Australia has now.
 
 ## Build
 

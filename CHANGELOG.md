@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.5
+- **Swap Nation: seven more places**: France, Germany, Italy, Japan, Portugal, Scotland and Spain. Each club gets the place, the last division and the last position that the cups of the league ask for, as in the original database.
+- **Two nations change places by themselves**: choose Holland and Greece and each one plays in the league system of the other. No tick is needed any more.
+- **Swap after swap**: a nation that gave its place can take the place of another one, and a nation can come back to its own. One game exe at the end has everything.
+- **The lists show only what can be swapped**: the second list follows the first choice, for nations and for divisions, and says where each nation plays now.
+- **Nations of other continents** can be swapped too. European cups take only clubs of European nations, and the cups of Asia and Oceania take the winners from the place that Japan, South Korea or Australia has now.
+- Fixes: Make Game Exe works after a swap with Belgium. An award name of France (French Second Division Team of the Week) no longer changes four bytes of game code that look like its address. The special transfer rules of the Turkish and the Spanish league move with the place. Competitions that nobody plays after a swap are no longer reported as leagues with too few clubs.
+- Shared library cm0102-core 1.6.
+
 ## 2.4
 The first public release.
 - **New window**: the pages of every record in tidy cards, a fast list with the id of every record, back and forward, unsaved changes are asked about, recent databases, drag and drop of a folder or a file. English and Greek.

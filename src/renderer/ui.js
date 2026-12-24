@@ -37,7 +37,7 @@
     const load = async () => {
       const n = ++seq;
       try {
-        const res = await UI.call("pickList", UI.dir(), kind, q.value, 80); if (n !== seq || pop !== me) return;
+        const res = typeof kind === "function" ? kind(q.value) : await UI.call("pickList", UI.dir(), kind, q.value, 80); if (n !== seq || pop !== me) return;
         rows = [{ value: "", label: T("(None)"), info: "", id: -1 }, ...res.rows]; list.replaceChildren(...rows.map((x, i) => h("div", { onmousemove: () => { if (on !== i) mark(i); }, onmousedown: e => { e.preventDefault(); take(x); } }, x.id >= 0 && h("em", { text: x.id }), x.label, x.info && h("i", { text: x.info }))));
         foot.textContent = res.total > res.rows.length ? T("{0} of {1}: type more letters to find the rest", UI.num(res.rows.length), UI.num(res.total)) : T("{0} found", UI.num(res.total)); mark(q.value.trim() && res.rows.length ? 1 : 0);
       } catch (e) { foot.textContent = UI.say(e.message); }
@@ -50,7 +50,7 @@
     q.addEventListener("blur", () => setTimeout(() => { if (pop === me && !box.contains(document.activeElement)) UI.closePop(); }, 120));
     q.focus(); q.setSelectionRange(q.value.length, q.value.length); load();
   }
-  /** A field that is chosen from a list with a search box. o.go: a button that opens the chosen record. The value (e.g. "Name (id 12)") is in input.dataset.value. */
+  /** A field that is chosen from a list with a search box: kind = a list of the database, or a function that gives { rows, total } for the typed text. o.go: a button that opens the chosen record. The value (e.g. "Name (id 12)") is in input.dataset.value. */
   UI.pick = (kind, value, o = {}) => {
     const input = h("input", { value: UI.plain(value), readOnly: true, class: "pickin", placeholder: o.placeholder ?? "", title: value ?? "" }); input.dataset.value = value ?? "";
     const set = x => { input.dataset.value = x.value; input.value = UI.plain(x.value); input.title = x.value; input.dispatchEvent(new Event("change", { bubbles: true })); input.focus(); goBtn && (goBtn.disabled = !x.value); };
@@ -64,7 +64,7 @@
   // ---------------------------------------------------------------- dialogs
   const stack = [];
   UI.dialogOpen = () => stack.length > 0;
-  /** o: title, text, fields, ok (label), run(values, d), danger, big, body (element), buttons [{label, run, left}], close (label), onclose */
+  /** o: title, text, fields, onchange(values, inputs), ok (label), run(values, d), danger, big, body (element), buttons [{label, run, left}], close (label), onclose */
   UI.dialog = o => {
     const inputs = {}, form = h("div", { class: "dlgform" }), was = document.activeElement;
     for (const f of o.fields ?? []) {
@@ -78,7 +78,7 @@
       const row = [h("label", { text: T(f.label) }), el]; if (f.show) row.forEach(x => (x.showIf = f.show)); form.append(...row);
     }
     const values = () => Object.fromEntries(Object.entries(inputs).map(([k, i]) => [k, UI.valueOf(i)]));
-    const refresh = () => { const v = values(); for (const x of form.children) if (x.showIf) x.classList.toggle("hide", !x.showIf(v)); };
+    const refresh = () => { const v = values(); for (const x of form.children) if (x.showIf) x.classList.toggle("hide", !x.showIf(v)); o.onchange?.(v, inputs); };
     form.addEventListener("change", refresh);
     const msg = h("div", { class: "dlgmsg" }), bar = h("progress", { class: "hide" }), okBtn = o.run ? h("button", { class: o.danger ? "danger" : "primary", text: T(o.ok ?? "OK") }) : null, closeBtn = h("button", { text: T(o.close ?? (o.run ? "Cancel" : "Close")) });
     const d = { values, inputs, busy: false, msg, box: null,

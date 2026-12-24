@@ -172,16 +172,32 @@
 
   // ---------------------------------------------------------------- Swap League / Nation
   A.swap = guard(async () => {
-    if (!(await ready())) return; const slots = await call("swapSlots", st.dir), free = slots.filter(x => x.ok); if (!free.length) throw new Error(T("Every place that can be given is taken already."));
-    const nation = v => v.what === "nation", league = v => v.what === "league", cur = st.tab === "nation" && st.rec && !free.some(x => x.nation === st.rec.name) ? st.rec.name : "";
-    dialog({ title: "Swap League Or Nation", ok: "Show What Changes…", text: T("A nation without a league can play in the place of another one, two nations that play can change places, or two divisions of a nation can change their clubs. You see everything first. Nothing changes until you say so, and Undo brings it back."),
+    if (!(await ready())) return; const c = await call("swapChoices", st.dir), by = new Map(c.nations.map(x => [x.nation, x])), div = new Map(c.divisions.map(x => [x.name, x]));
+    const nation = v => v.what === "nation", league = v => v.what === "league", cur = st.tab === "nation" && by.has(st.rec?.name) ? st.rec.name : "", note = h("p", { class: "note" }); let now = {};
+    const find = (l, q) => { const k = q.trim().toLowerCase(), rows = l.filter(x => x.label.toLowerCase().includes(k)); return { rows, total: rows.length }; };
+    const plays = x => (!x.place ? T("Has No League Now") : x.place === x.nation ? T("Plays In Its Own League") : T("Plays In The Place Of {0}", x.place));
+    const nations = l => l.map(x => ({ value: x.nation, label: x.nation, info: `${plays(x)} · ${T("{0} clubs", num(x.clubs))}`, id: -1 })), divisions = l => l.map(x => ({ value: x.name, label: x.name, info: `${x.nation} · ${T("{0} clubs", num(x.clubs))}`, id: -1 }));
+    // the second list has only what really goes with the first choice
+    const partners = () => (by.has(now.n1) ? by.get(now.n1).partners.map(n => by.get(n)) : c.nations), others = () => (div.has(now.a) ? c.divisions.filter(x => x.name !== now.a && x.nation === div.get(now.a).nation) : c.divisions);
+    const explain = v => {
+      const a = by.get(v.n1), b = by.get(v.n2);
+      if (league(v)) return v.a && v.b ? T("The clubs of the two divisions change places. The divisions keep their sizes.") : "";
+      if (!a || !b) return ""; if (a.place && b.place) return T("{0} and {1} both play afterwards, each one in the league system that the other has now.", a.nation, b.nation);
+      const [from, to] = a.place ? [a, b] : [b, a]; return T("{0} gets the league system that {1} has now. {1} has no league after that, until you give it the place of another nation with a new swap.", to.nation, from.nation);
+    };
+    dialog({ title: "Swap League Or Nation", ok: "Show What Changes…", text: T("Choose two nations and they change places, or two divisions of a nation and they change their clubs. The lists have only what can really be swapped. You see everything first. Nothing changes until you say so, and Undo brings it back."),
       fields: [{ key: "what", label: "What To Swap", type: "select", options: [["nation", T("Nations")], ["league", T("Two Divisions Of A Nation")]] },
-        { key: "slot", label: "The Place Of", type: "select", options: free.map(x => [x.nation, `${x.nation} (${T("{0} clubs", x.clubs)})`]), show: nation }, { key: "nation", label: "Goes To", type: "pick", kind: "nation", value: cur, show: nation }, { key: "twoWay", label: "They Change Places (Both Play)", type: "check", show: nation },
-        { key: "a", label: "Division", type: "pick", kind: "comp", show: league }, { key: "b", label: "Changes Clubs With", type: "pick", kind: "comp", show: league }],
-      buttons: [{ label: "Why Not The Others?", run: async () => { setTimeout(() => dialog({ title: "Nations That Keep Their Place", text: T("The game has rules for these leagues that another nation cannot meet."), body: UI.table([{ label: "Nation", get: r => r.nation }, { label: "Why", get: r => say(r.why) }], slots.filter(x => !x.ok)), big: true })); } }],
+        { key: "n1", label: "Nation", type: "pick", kind: q => find(nations(c.nations), q), value: cur, show: nation }, { key: "n2", label: "Changes Place With", type: "pick", kind: q => find(nations(partners()), q), show: nation },
+        { key: "a", label: "Division", type: "pick", kind: q => find(divisions(c.divisions), q), show: league }, { key: "b", label: "Changes Clubs With", type: "pick", kind: q => find(divisions(others()), q), show: league }],
+      onchange: (v, inputs) => {
+        now = v; const clear = k => { inputs[k].dataset.value = v[k] = ""; inputs[k].value = inputs[k].title = ""; };
+        if (v.n1 && v.n2 && !by.get(v.n1).partners.includes(v.n2)) clear("n2"); if (v.a && v.b && (v.a === v.b || div.get(v.a).nation !== div.get(v.b).nation)) clear("b");
+        note.textContent = explain(v);
+      }, body: note,
+      buttons: [{ label: "Why Not The Others?", run: async () => { setTimeout(() => dialog({ title: "Nations That Keep Their Place", text: T("The game has rules for these leagues that another nation cannot meet."), body: UI.table([{ label: "Nation", get: r => r.nation }, { label: "Why", get: r => say(r.why) }], c.others), big: true })); } }],
       run: async v => {
-        if (league(v)) { if (!v.a || !v.b) throw new Error(T("Choose two divisions.")); const p = await call("previewLeagueSwap", st.dir, UI.plain(v.a), UI.plain(v.b)); setTimeout(() => swapLeague(p)); return true; }
-        if (!v.nation) throw new Error(T("Choose a nation.")); const a = { slot: v.slot, nation: v.nation, twoWay: v.twoWay === "1" }, p = await call("previewNationSwap", st.dir, a); setTimeout(() => swapNation(a, p)); return true;
+        if (league(v)) { if (!v.a || !v.b) throw new Error(T("Choose two divisions.")); const p = await call("previewLeagueSwap", st.dir, v.a, v.b); setTimeout(() => swapLeague(p)); return true; }
+        if (!v.n1 || !v.n2) throw new Error(T("Choose two nations.")); const [slot, to] = by.get(v.n1).place ? [v.n1, v.n2] : [v.n2, v.n1], a = { slot, nation: to }, p = await call("previewNationSwap", st.dir, a); setTimeout(() => swapNation(a, p)); return true;
       } });
   });
   const clubList = (name, clubs) => h("div", { class: "card" }, h("h3", { class: "nocap", text: `${name} (${clubs.length})` }), h("p", { class: "note", text: clubs.join(", ") }));
@@ -192,13 +208,13 @@
   }
   function swapNation(a, p) {
     const names = [], rows = l => l.map(c => { const i = h("input", { value: c.to, maxLength: 50, disabled: !c.isNew, title: c.isNew ? "" : T("It is in the database already") }); names.push([c, i]); return [h("label", { class: "nocap", text: c.from }), i]; });
-    const side = s => h("div", { class: "swapside" }, h("h2", { text: T("{0} Plays In The Place Of {1}", s.nation, s.slot) }),
+    const side = s => h("div", { class: "swapside" }, h("h2", { text: T("{0} Plays In The Place Of {1}", s.nation, s.slot) + (s.place !== s.slot && s.place !== s.nation ? ` (${T("League System Of {0}", s.place)})` : "") }),
       h("div", { class: "card" }, h("h3", { text: T("Competitions And Their New Names") }), h("div", { class: "swapnames" }, ...rows(s.competitions)), h("details", {}, h("summary", { text: T("Awards ({0})", s.awards.length) }), h("div", { class: "swapnames" }, ...rows(s.awards)))),
       h("div", { class: "swapcols" }, ...s.divisions.map(d => clubList(d.name, d.clubs))), s.newClubs.length ? clubList(T("New Clubs That Are Made"), s.newClubs) : null);
     dialog({ title: "Swap Nation", big: true, text: T("After this the database needs its own game exe: with the original one it does not start. Make it once, when all your changes are done (Tools > Make Game Exe)."), body: h("div", { class: "swapbox" }, warnText(p.warnings), ...p.sides.map(side)), ok: "Swap",
       run: async () => {
         const own = Object.fromEntries(names.filter(([c, i]) => c.isNew && i.value.trim() !== c.to).map(([c, i]) => { if (!i.value.trim()) throw new Error(T("The name cannot be empty.")); return [c.from, i.value.trim()]; }));
-        const r = await APP.write(a.twoWay ? `${a.slot} ↔ ${a.nation}` : `${a.slot} → ${a.nation}`, "swapApply", { ...a, names: own }); APP.forget(); await APP.refresh(); msg(T("The swap is done."));
+        const r = await APP.write(p.sides.length > 1 ? `${a.slot} ↔ ${a.nation}` : `${a.slot} → ${a.nation}`, "swapApply", { ...a, names: own }); APP.forget(); await APP.refresh(); msg(T("The swap is done."));
         setTimeout(async () => { if ((await ask("The Swap Is Done", r.notes.map(say).join("\n") + (p.sides.some(x => x.newClubs.length) ? "\n\n" + T("To give the new clubs players and staff of their own: Tools > Fill Clubs With People.") : ""), ["Make Game Exe…", "Later"])) === 0) A.newExe(); }); return true;
       } });
   }

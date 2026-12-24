@@ -11,7 +11,7 @@ test("a nation swap keeps its names and patch, goes into one exe with other rena
   await api.logged(dir, "swapApply", "Denmark > Israel", [dir, a], () => api.swapApply(dir, a));
   assert.equal(readPatches(dir).length, 1); assert.ok(readNames(dir).length >= p.renames.filter(r => r.from !== r.to).length);
   api.useNames(dir); assert.deepEqual(stops(dir), []);
-  assert.equal(api.swapSlots(dir).find(s => s.nation === "Denmark")?.ok, false);
+  assert.equal(api.swapChoices(dir).nations.find(x => x.nation === "Israel")?.place, "Denmark");
   // a competition of the swap gets another name: the exe looks for the last one
   const top = p.sides[0].divisions[0].name, comp = api.edCompList(dir, "club", top).find((c: any) => c.name === top)!;
   await api.logged(dir, "renameKey", "", [], () => api.renameKey(dir, { kind: "comp", compKind: "club", id: comp.comp_id, from: top, to: "Tasos League" }));

@@ -1,6 +1,6 @@
 {
   "name": "cm-database-builder",
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "CM Database Builder: build Championship Manager 01/02 databases with new nations, clubs, players and staff, with the game limits checked",
   "main": "dist/main/main.js",
   "scripts": {

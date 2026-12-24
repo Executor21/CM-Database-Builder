@@ -1,5 +1,6 @@
 // Database check with optional fixes (like the official editor's "Validate Database", but grouped, with examples,
 // and you choose what gets fixed). Fixes are written together: one backup, then everything is checked again.
+import { filterEuroCfg, euroNations } from "./eurocfg";
 import * as fs from "fs";
 import * as path from "path";
 import { CMError } from "./binary";
@@ -16,13 +17,14 @@ import * as S from "./schema";
 import { u21Problems, reserveShortProblems, divNoNationProblems, squadTwice, dedupeSquads, fixU21, fixReserveShort, fixDivNoNation, U21_FIRST_YEAR, FILL_TO, NO_VIRTUAL_ABOVE } from "./fixers";
 import { zoneProblems, fixZones, irishProblems, fixShortDivisions } from "./fixers3";
 import { fixClubNation, fixNoPlace, fixDobRange, fixSetupSkipped, skippedSetupLines } from "./fixers2";
+import { loadChecks, fixHistoryWinners, fixEnglishRep } from "./loadchecks";
 import { readHistory, encodeHistory, hasHistory, HIST_FILE, HIST_TID, addRecord, orphanRecords, ALL_JOBS, nameIndexProblems } from "./editor";
 
 /** stop: the game can stop with an error (or a new game cannot start); warn: the game plays but not as you expect; info: tidy-up */
 export type Level = "stop" | "warn" | "info";
 export interface Check { id: string; title: string; count: number; examples: string[]; fix: string | null; info: string; level: Level }
 const LEVEL: Record<string, Level> = { no_place: "stop", job_records: "warn", no_place_nat: "info", game_keys: "stop", game_keys_new: "warn", game_keys_exe: "info", division_size: "stop", division_size_exe: "warn", setup_stop: "stop", squad_twice: "stop", u21_short: "warn", reserve_short: "warn", div_no_nation: "warn", zone_nations: "stop", zone_nations_exe: "warn", irish_size: "stop",
-  setup_warn: "warn", utf8_text: "warn", club_no_nation: "warn", name_index: "warn", dob_range: "warn", derived: "warn", club_same_name: "info", euro_cfg: "warn",
+  setup_warn: "warn", utf8_text: "warn", club_no_nation: "warn", name_index: "warn", dob_range: "warn", derived: "warn", club_same_name: "info", euro_cfg: "warn", euro_cfg_names: "stop",
   hist_orphan: "info", hist_year: "info", hist_noclub: "info", duplicates: "info", orphans: "info" };
 const MAX_EX = 25;
 // The new-game set-up (cm0102.exe 0x535a80, 0x53684b / 0x537c71; CM 01/02 Bosman Edition research
@@ -235,6 +237,12 @@ function collect(dir: string, target: Target = "auto") {
   // (1984/85 stops at "Initialising game data" without the right one). Bosman Edition keeps one in its game Data folder.
   add("euro_cfg", "No euro.cfg in the database folder", game === "bosman" || fs.existsSync(path.join(dir, "euro.cfg")) ? [] : ["euro.cfg is missing next to index.dat"], null,
     "Each database comes with its own euro.cfg (the set-up of the European competitions), which goes into the game's Data folder with the database. Without it, or with the euro.cfg of another database, a new game can stop at \"Initialising game data\" (seen on the 1984/85 database). Copy the euro.cfg of THIS database next to its .dat files. Some older databases are meant to be played without one, so this is only a warning.");
+  // euro.cfg headers the game cannot find: it loops forever at the start with no message (eurocfg.ts)
+  { const cfg = db.extra.get("euro.cfg") ?? readOpt(dir, "euro.cfg"), bad: string[] = [];
+    if (cfg) { const r = filterEuroCfg(cfg.toString("latin1"), euroNations(db.nbuf, db.cbuf, i => db.nations[i] ?? "")); for (const d of r.dropped) bad.push(`${d.header}: ${d.why}`); }
+    add("euro_cfg_names", "euro.cfg headers the game cannot find", bad, "Remove those headers", "At the start the game reads euro.cfg: for each *Nation header it takes the first European nation whose name is in the line. A header with no such nation, or with a nation that has no clubs, makes it read the next line (a club) as a header and loop forever at the start, with no message (\"stuck at Player initialisation\"; uefa_seeding.rs of the Rust port). The fix removes those headers and the club lists under them (only the order of the clubs in the European cups changes). Read from code and seen in the game on a database with renamed nations."); }
+  // 6.1: the load checks of the guide (loadchecks.ts, shared with the Database Builder)
+  for (const c of loadChecks(db, dir, { ownExe, exeNames, renamedKeys: g.renamed })) add(c.id, c.title, c.items, c.fix, c.info, c.level);
   step(5, "names the game looks for, clubs");
   const sf = readSetup(dir, db.extra.get(SETUP_FILE) ?? undefined);
   if (sf) {
@@ -291,6 +299,11 @@ export function edValidateFix(dir: string, ids: string[], target: Target = "auto
   if (want.has("derived") || want.has("squad_twice") || want.has("div_no_nation") || want.has("club_no_nation") || want.has("no_place")) { const r = db.repairDerived(); done.recounted = r.rosters + r.names + r.nations; }
   if (want.has("division_size") || want.has("division_size_exe")) { const r = fixShortDivisions(db, dir); done.divisions_filled = r.filled; if (r.left) done.clubs_still_missing = r.left; }
   if (want.has("zone_nations") || want.has("zone_nations_exe")) { const r = fixZones(db, dir); done.nations_activated = r.activated; }
+  if (want.has("euro_cfg_names")) { const cfg = db.extra.get("euro.cfg") ?? readOpt(dir, "euro.cfg"); if (cfg) { const r = filterEuroCfg(cfg.toString("latin1"), euroNations(db.nbuf, db.cbuf, i => db.nations[i] ?? "")); if (r.dropped.length) { db.extra.set("euro.cfg", Buffer.from(r.text, "latin1")); done.euro_cfg_headers = r.dropped.length; } } }
+  if (want.has("hist_key")) { done.history_rows = fixHistoryWinners(db, "hist_key").added; }
+  if (want.has("hist_more")) { done.history_rows = (done.history_rows ?? 0) + fixHistoryWinners(db, "hist_more").added; }
+  if (want.has("eng_rep")) { done.english_reputation = fixEnglishRep(db); }
+  if (want.has("coach_slots") && !want.has("derived")) { const r = db.repairDerived(); done.recounted = r.rosters + r.names + r.nations; }
   if (want.has("u21_short")) { const r = fixU21(db); done.youths_u21 = r.added; }
   if (want.has("reserve_short")) { const r = fixReserveShort(db); done.youths_reserve = r.added; }
   if (want.has("setup_stop")) {
@@ -311,6 +324,6 @@ export function edValidateFix(dir: string, ids: string[], target: Target = "auto
   trace("fix: saved, checking again");
   const after = collect(dir, target).checks;
   trace("fix: done");
-  for (const id of want) { const c = after.find(x => x.id === id); if (c && ["u21_short", "reserve_short", "division_size", "division_size_exe", "zone_nations", "zone_nations_exe", "div_no_nation", "club_no_nation", "no_place", "setup_warn", "dob_range"].includes(id)) { if (c.count) done[id + "_left"] = c.count; continue; } if (c && c.fix && c.count) throw new CMError(`verification failed: "${c.title}" still has ${c.count} - restore the backup ${backup}!`); }
+  for (const id of want) { const c = after.find(x => x.id === id); if (c && ["u21_short", "reserve_short", "division_size", "division_size_exe", "zone_nations", "zone_nations_exe", "euro_cfg_names", "div_no_nation", "club_no_nation", "no_place", "setup_warn", "dob_range", "hist_key", "hist_more", "eng_rep", "coach_slots"].includes(id)) { if (c.count) done[id + "_left"] = c.count; continue; } if (c && c.fix && c.count) throw new CMError(`verification failed: "${c.title}" still has ${c.count} - restore the backup ${backup}!`); }
   return { backup, done, checks: after };
 }

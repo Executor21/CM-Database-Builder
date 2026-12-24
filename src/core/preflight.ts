@@ -5,12 +5,12 @@
 // step by step). 4 is only a warning because a new competition needs its clubs afterwards.
 import * as fs from "fs";
 import * as path from "path";
-import { CMError } from "./binary";
-import { Database } from "./database";
-import { decodeText } from "./text";
-import { euroNations, filterEuroCfg } from "./eurocfg";
-import * as S from "./schema";
-import { historyKeyProblems, nationalTeamProblems, nationNoClubsProblems, coachSlotProblems } from "./loadchecks";
+import { CMError } from "../cm0102-core/db/binary";
+import { Database } from "../cm0102-core/db/database";
+import { decodeText } from "../cm0102-core/db/text";
+import { euroNations, filterEuroCfg } from "../cm0102-core/db/eurocfg";
+import * as S from "../cm0102-core/db/schema";
+import { historyKeyProblems, nationalTeamProblems, nationNoClubsProblems, coachSlotProblems } from "../cm0102-core/db/loadchecks";
 
 const NATION = S.NATION_SIZE;
 

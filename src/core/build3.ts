@@ -1,10 +1,10 @@
 // CM Database Builder 1.7: new stadiums, cities and club competitions (rows added at the end of the table, the ids that follow are moved).
 import * as fs from "fs";
 import * as path from "path";
-import { CMError, norm } from "./binary";
-import { Database, readJournal } from "./database";
-import { decodeText, encodeText } from "./text";
-import * as S from "./schema";
+import { CMError, norm } from "../cm0102-core/db/binary";
+import { Database, readJournal } from "../cm0102-core/db/database";
+import { decodeText, encodeText } from "../cm0102-core/db/text";
+import * as S from "../cm0102-core/db/schema";
 
 const noJournal = (dir: string) => { const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`); };
 const healthy = (db: Database) => { if (db.problems.length) throw new CMError("the database is damaged: " + db.problems.join("; ")); };

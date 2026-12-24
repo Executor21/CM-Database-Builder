@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.1
+- **The database code is now the shared library cm0102-core 1.0** (`src/cm0102-core/db`, a copy made by the library's `scripts/vendor.mjs`; no longer edited here). The Builder keeps only its own files (`src/core/build*.ts`, `exekeys`, `preflight`, `loadapi`) and sets its two rules in the library switches (a blank database keeps the latest season of every history; 16 KB of room above the new names in the exe).
+- Because the Builder now takes the newer shared files, Check has the 13 load checks of the Database Tool 6.1 and Adapt To CM0102 is the Database Tool's (Re-slot, the database's own exe names). Nothing else changed; the 141 tests of 2.0 pass unchanged.
+
 ## 2.0
 - Edit > Delete Item (Ctrl+Delete) for a person, a club, a stadium and a city. Every number after the deleted item moves down by one, in every place that uses it (people, national teams, history, rivals, favourites, euro.cfg line of a club). A delete that would leave something pointing at nothing is refused with the reason (club with people, club that won a competition, key club of the game, last club of a nation listed in euro.cfg, stadium or city still in use). Nations, competitions, continents, colours and names cannot be deleted: the message says why. A backup is made first.
 - Search > Advanced Search and Filter: up to three lines (field, ==, !=, >=, <=, value) on the Staff tab (players or non-players) and the Clubs tab. Search > Cancel / Reset Filter shows everything again.

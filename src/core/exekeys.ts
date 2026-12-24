@@ -2,12 +2,13 @@
 // The exe finds a nation, competition, club... by its English name at every load, so a database that calls Finland "Testland"
 // needs an exe that looks for "Testland": the 4-byte addresses that point at the name change, nothing is added to the exe.
 import * as fs from "fs";
-import { CMError } from "./binary";
+import { CMError } from "../cm0102-core/db/binary";
 // @ts-ignore (plain JavaScript module)
-import * as dbn from "../exe/core/dbnames";
+import * as dbn from "../cm0102-core/exe/core/dbnames";
 // @ts-ignore
-import * as NAMES from "../exe/data/names.json";
+import * as NAMES from "../cm0102-core/exe/data/names.json";
 
+dbn.setRoomAbove(0x4000);   // 16 KB of room above the new names (Builder rule)
 const N: any = (NAMES as any).default ?? NAMES;
 const low = (s: string) => s.trim().toLowerCase();
 

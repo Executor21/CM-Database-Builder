@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { Database } from "../src/core/database";
-import { checkIndexes } from "../src/core/tools";
-import { exeKeyNames, gameExesNear } from "../src/core/gameexe";
-import { KEY_SLOTS } from "../src/core/gamekeys";
-import { KEY_SITES } from "../src/core/keysites";
+import { Database } from "../src/cm0102-core/db/database";
+import { checkIndexes } from "../src/cm0102-core/db/tools";
+import { exeKeyNames, gameExesNear } from "../src/cm0102-core/db/gameexe";
+import { KEY_SLOTS } from "../src/cm0102-core/db/gamekeys";
+import { KEY_SITES } from "../src/cm0102-core/db/keysites";
 
 const SYN = path.join(path.resolve(__dirname, ".."), "testdata");
 function tmpCopy(v: string): string {

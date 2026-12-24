@@ -4,6 +4,7 @@ import { CMError } from "./binary";
 import { Database, clearJournal, readJournal } from "./database";
 import * as S from "./schema";
 import template from "./blank_template.json";
+import { CONFIG } from "./config";
 
 export interface BlankOptions {
   eraseStaff: boolean;       // remove all players and non-players (the database keeps one placeholder person, like the Updater)
@@ -182,7 +183,10 @@ export function createBlank(srcDir: string, outDir: string, opt: BlankOptions): 
     placeholder("staff_history.dat", 17); placeholder("staff_comp_history.dat", 18);   // career history of the removed people
     summary.push(`kept ${keptInfo.kept} players (with their staff data, if they had any); removed ${keptInfo.removed} people who were only staff`);
   }
-  if (opt.eraseHistory) {
+  if (opt.eraseHistory && !CONFIG.blankKeepsLastSeason) {
+    placeholder("club_comp_history.dat", 19); placeholder("nation_comp_history.dat", 20);
+    summary.push("emptied competition history (one placeholder record each)");
+  } else if (opt.eraseHistory) {
     // Keep the latest season of every competition (not an empty file): the game reads the last winner of
     // some competitions (the European Champions League for the Intercontinental Cup, the Asian and African cups...)
     // and stops with world_club_cup..cpp 209 / comp_stats 1664 when there is none.
@@ -217,7 +221,7 @@ export function createBlank(srcDir: string, outDir: string, opt: BlankOptions): 
   let check = new Database(out);
   if (check.problems.length) throw new CMError("internal check failed: " + check.problems.join("; "));
   // old databases (70-71 ...) keep wrong club / staff counters in nation.dat: they are recomputed from the clubs and people
-  const d0 = check.derivedProblems();
+  const d0 = CONFIG.blankKeepsLastSeason ? check.derivedProblems() : { nations: 0, rosters: 0 };
   if (d0.nations || d0.rosters) {
     const fx = check.repairDerived();
     for (const [f, buf] of [["nation.dat", check.nbuf], ["club.dat", check.cbuf], ["nat_club.dat", check.ncbuf]] as [string, Buffer][]) if (check.dirty.has(f)) fs.writeFileSync(path.join(out, f), buf);

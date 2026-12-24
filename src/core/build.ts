@@ -3,11 +3,11 @@
 // Database.save() writes a backup and a journal, every file is replaced atomically, and the result is re-read and checked.
 import * as fs from "fs";
 import * as path from "path";
-import { CMError, norm } from "./binary";
-import { encodeText, decodeText } from "./text";
-import { Database } from "./database";
-import * as S from "./schema";
-import { HIST_FILE, HIST_SIZE } from "./editor";
+import { CMError, norm } from "../cm0102-core/db/binary";
+import { encodeText, decodeText } from "../cm0102-core/db/text";
+import { Database } from "../cm0102-core/db/database";
+import * as S from "../cm0102-core/db/schema";
+import { HIST_FILE, HIST_SIZE } from "../cm0102-core/db/editor";
 
 const CLUB = S.CLUB_SIZE, NATION = S.NATION_SIZE;
 const T_CLUB = 0, T_NATCLUB = 1, T_NATION = 4;
@@ -144,8 +144,8 @@ export function addNations(dir: string, list: NewNation[]): BuildResult {
 }
 
 // ---------------------------------------------------------------- people: random generation and typed-in rows
-import { applyPlan, planPeople } from "./importer";
-import { iso } from "./dates";
+import { applyPlan, planPeople } from "../cm0102-core/db/importer";
+import { iso } from "../cm0102-core/db/dates";
 
 const pick = <T>(a: T[], r: number): T => a[Math.floor(r * a.length) % a.length];
 /** a small deterministic generator: the same seed gives the same people */
@@ -268,7 +268,7 @@ export function generateStaff(dir: string, g: GenStaff): BuildResult {
 }
 
 // ---------------------------------------------------------------- new clubs / nations from a table, renaming a nation
-import { readTable } from "./tableio";
+import { readTable } from "../cm0102-core/db/tableio";
 
 const col = (r: Record<string, string>, ...names: string[]): string => { for (const n of names) { const k = Object.keys(r).find(x => x.trim().toLowerCase().replace(/[ _]/g, "") === n); if (k && (r[k] ?? "").trim() !== "") return r[k].trim(); } return ""; };
 

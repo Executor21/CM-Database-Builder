@@ -15,7 +15,7 @@ interface CM {
   answer(id: number, r: number): void;
 }
 declare const cm: CM;
-import { KEY_NAMES } from "../core/gamekeys";
+import { KEY_NAMES } from "../cm0102-core/db/gamekeys";
 // names the game looks up at every start (cm0102.exe set_key_ids): these must keep their long name
 const KEY_SET: Record<string, Set<string>> = Object.fromEntries(Object.entries(KEY_NAMES).map(([k, v]) => [k, new Set(v.map(x => x.toLowerCase()))]));
 const isKey = (kind: string, name: string) => !!KEY_SET[kind]?.has(String(name ?? "").trim().toLowerCase());

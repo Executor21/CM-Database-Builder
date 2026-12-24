@@ -1,7 +1,7 @@
 // CM Database Builder 2.0: the 16 load checks (loadchecks.ts, shared with the DB Tool) for the Validate window, and their safe fixes.
-import { Database, readJournal } from "./database";
-import { CMError } from "./binary";
-import { loadChecks, fixHistoryWinners, fixEnglishRep, LoadCheck } from "./loadchecks";
+import { Database, readJournal } from "../cm0102-core/db/database";
+import { CMError } from "../cm0102-core/db/binary";
+import { loadChecks, fixHistoryWinners, fixEnglishRep, LoadCheck } from "../cm0102-core/db/loadchecks";
 import { preflightIssues } from "./preflight";
 import { exeSettings } from "./build2";
 

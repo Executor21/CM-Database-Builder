@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { Database } from "../src/core/database";
-import * as S from "../src/core/schema";
-import { zoneProblems, fixZones, irishProblems, fixShortDivisions } from "../src/core/fixers3";
-import { edValidate } from "../src/core/validate";
+import { Database } from "../src/cm0102-core/db/database";
+import * as S from "../src/cm0102-core/db/schema";
+import { zoneProblems, fixZones, irishProblems, fixShortDivisions } from "../src/cm0102-core/db/fixers3";
+import { edValidate } from "../src/cm0102-core/db/validate";
 
 const CLEAN = process.env.CM_CLEAN_DATA || "";
 const have = !!CLEAN && fs.existsSync(path.join(CLEAN, "index.dat"));

@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { Database } from "../src/core/database";
-import * as S from "../src/core/schema";
-import { u21Problems, fixU21, reserveShortProblems, fixReserveShort, divNoNationProblems, fixDivNoNation, squadTwice, dedupeSquads, U21_FIRST_YEAR, FILL_TO } from "../src/core/fixers";
-import { edValidate, edValidateFix, bosmanFolder } from "../src/core/validate";
-import { codeNameProblems, renameProblem, isCodeName } from "../src/core/rules";
+import { Database } from "../src/cm0102-core/db/database";
+import * as S from "../src/cm0102-core/db/schema";
+import { u21Problems, fixU21, reserveShortProblems, fixReserveShort, divNoNationProblems, fixDivNoNation, squadTwice, dedupeSquads, U21_FIRST_YEAR, FILL_TO } from "../src/cm0102-core/db/fixers";
+import { edValidate, edValidateFix, bosmanFolder } from "../src/cm0102-core/db/validate";
+import { codeNameProblems, renameProblem, isCodeName } from "../src/cm0102-core/db/rules";
 
 const SYN = path.join(path.resolve(__dirname, ".."), "testdata");
 function tmpCopy(v: string): string {
@@ -98,7 +98,7 @@ test("3.0.19: a Bosman Edition game folder is recognised by its schema.json", ()
   assert.equal(bosmanFolder(db), path.join(root, "game"));
 });
 
-import { compareTable, mergeTable } from "../src/core/tablemerge";
+import { compareTable, mergeTable } from "../src/cm0102-core/db/tablemerge";
 test("3.0.19: compare and merge of the tables that are not people", () => {
   const a = tmpCopy("v2"), b = tmpCopy("v2");
   const same = compareTable(a, b, "clubs");

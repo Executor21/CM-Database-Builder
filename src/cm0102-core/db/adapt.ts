@@ -19,6 +19,14 @@ import { KEY_SLOTS } from "./gamekeys";
 import { CODE_SLOTS } from "./codekeys";
 import type { KeyKind } from "./rules";
 import { ONOFF } from "./onoff";
+import { findDbExe, readExeNames, slotId } from "./exenames";
+import { filterEuroCfg, euroNations } from "./eurocfg";
+import { reslot } from "./reslot";
+// @ts-ignore (plain JavaScript module: CM Start Year's "Database names" code)
+import * as dbn from "../exe/core/dbnames";
+// @ts-ignore
+import * as NAMES_J from "../exe/data/names.json";
+const NAMES: any = (NAMES_J as any).default ?? NAMES_J;
 /** exe competition (label of the on/off table) <- the names the exe looks for */
 const GLOBAL_KEYS: [string, RegExp][] = [["Confederation Cup", /confederations cup/], ["Inter American Cup", /inter-american/], ["OFC Nations Cup", /oceania nations cup/], ["Olympics", /olympic/], ["Intercontinental Cup", /intercontinental/], ["World Club Championship", /world club|club world/], ["Asian Cup", /^asian cup$/], ["African Nations Cup", /african (cup of )?nations/], ["European Champioship", /european (football )?championship$/]];
 
@@ -39,12 +47,16 @@ export interface AdaptItem {
 /** a nation whose leagues the exe can switch off: how many clubs the database has in leagues of that nation (playable when there are enough) */
 /** a competition without a nation that the exe runs but that this database does not have (its row would stay empty): the exe can skip it */
 export interface AdaptGlobal { label: string; name: string; }
-export interface AdaptLeague { nation: string; clubs: number; playable: boolean; switches: number; }
+export interface AdaptLeague { nation: string; clubs: number; withPeople: number; playable: boolean; switches: number; /** why: ok, none (no club in any league of the nation), few (fewer than 8 clubs), nosquads (clubs but fewer than 12 with a squad) */ reason: "ok" | "none" | "few" | "nosquads"; }
 export interface AdaptTextFile { file: string; bytes: number; status: "copy" | "same" | "new"; }
 export interface AdaptPlan {
   leagues: AdaptLeague[]; globals: AdaptGlobal[];
   dir: string; items: AdaptItem[]; keys: number; missing: number; unresolved: string[]; text: AdaptTextFile[]; blockers: string[];
   counts: { add: number; rename: number; filler: number; cannot: number };
+  /** an old database (1965 to 1980): the CM0102 row order but few of its names */
+  retro: boolean;
+  /** the database's own exe, when one was found next to it and its names are read: file, how many names it changed, how many rows were matched with it */
+  dbExe?: { file: string; changed: number; matched: number; checked: number };
 }
 export interface AdaptResult { outDir: string; written: { file: string; bytes: number }[]; report: string[]; added: { comps: number; awards: number; colours: number }; renamed: number; fillers: number; moved: number; nations: number; /** nations that the DB had without a continent and that are switched on */ activated: number; clubs: number; exe?: { file: string; off: number; already: number; skipped: number; note: string }; }
 
@@ -116,7 +128,17 @@ function refNations(gameData?: string): Map<string, Buffer> {
 }
 
 // ---- the plan ---------------------------------------------------------------------------------------------------------------
-export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
+const BRAZIL_STATE_ALIASES: [string, string][] = [
+  ["Brazilian North State Championship", "Brazilian Campeonato do Norte"], ["Brazilian Northeast State Championship", "Brazilian Campeonato do Nordeste"],
+  ["Brazilian North Lower Division", "Brazilian Divisão Inferior do Norte"], ["Brazilian Northeast Lower Division", "Brazilian Divisão Inferior do Nordeste"],
+  ["Brazilian Bahia Lower Division", "Brazilian Divisão Inferior Baiana"], ["Brazilian Gaúcho Lower Division", "Brazilian Divisão Inferior Gaúcha"],
+  ["Brazilian Goiás Lower Division", "Brazilian Divisão Inferior Goiana"], ["Brazilian Minas Gerais Lower Division", "Brazilian Divisão Inferior Mineira"],
+  ["Brazilian Paraná Lower Division", "Brazilian Divisão Inferior Paranaense"], ["Brazilian Pernambuco Lower Division", "Brazilian Divisão Inferior Pernambucana"],
+  ["Brazilian Rio de Janeiro Lower Division", "Brazilian Divisão Inferior Carioca"], ["Brazilian Santa Catarina Lower Division", "Brazilian Divisão Inferior Catarinense"],
+  ["Brazilian São Paulo Lower Division", "Brazilian Divisão Inferior Paulista"],
+];
+/** dbExe: undefined = look for the exe of the database next to the folder, "" = do not read any, else the exe to read */
+export function adaptPlan(dir: string, gameData?: string, dbExe?: string): AdaptPlan {
   const ix = rd(dir, "index.dat");
   const idx = readIndex(ix);
   const blockers: string[] = [];
@@ -157,6 +179,11 @@ export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
   // names that CM0102Patcher's "Update names" gave: the row with the new name IS the thing the exe looks for under the old one
   const upd = { comp: new Map<string, string>(), award: new Map<string, string>() };
   for (const k of ["comp", "award"] as const) for (const [o, n] of UPDATE_NAMES[k]) upd[k].set(low(o), n);
+  // Old databases (1965 to 1980) keep the CM0102 row order of competitions but few of its names; the databases that have most CM0102 names
+  // (Saturn, 98/99 to 01/02, 1989 to 1998) are handled by names and strength alone, exactly as before
+  const retro = (() => { try { if (!gameData || !fs.existsSync(path.join(gameData, "club_comp.dat"))) return false; const g = fs.readFileSync(path.join(gameData, "club_comp.dat")); const rs = new Set<string>(); for (let r = 0; r + COMP <= g.length; r += COMP) rs.add(low(decodeText(g, r + 4, 51))); const n = compB.length / COMP; let same = 0; for (let r = 0; r < n; r++) if (rs.has(low(have.comp[r] ?? ""))) same++; return same / Math.max(1, n) < 0.5; } catch { return false; } })();
+  // Brazilian state leagues of the old databases (Portuguese names): the exe looks for its English names and fills each from the clubs whose reserve division it is
+  if (retro) for (const [o, n] of BRAZIL_STATE_ALIASES) upd.comp.set(low(o), n);
   const usedPre = { comp: new Set<number>(), award: new Set<number>() };
   const preRow = new Map<string, number>();
   // the competitions of national teams (nation_comp.dat) are always in the order of the game, so a row that the database renamed (Saturn:
@@ -179,10 +206,56 @@ export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
     const rows0 = rowsOf(kind), row = rows0.findIndex((n, i) => low(n) === low(nw) && !usedPre[kind].has(i) && !KEY_SETS[kind]?.has(low(n)) && !CODE_SETS[kind]?.has(low(n)));
     if (row >= 0) { usedPre[kind].add(row); preRow.set(kind + ":" + low(alts[0]), row); }
   }
+  // The names that the database's OWN exe looks for (Saturn, the old databases): a missing name that this exe looks for under another
+  // spelling is the row with that spelling. Exact, so it comes before every guess; the clubs of the league are only a check.
+  let dbExeInfo: AdaptPlan["dbExe"];
+  const exePre = new Map<string, { row: number; name: string; clubs?: number; note: string }>();
+  try {
+    const found = dbExe === "" ? null : dbExe ? { file: dbExe, names: readExeNames(dbExe) } : findDbExe(dir);
+    if (found && found.names.readable && found.names.count > 0) {
+      dbExeInfo = { file: found.file, changed: found.names.count, matched: 0, checked: 0 };
+      let refCnt: Map<string, number> | null = null;
+      if (gameData && fs.existsSync(path.join(gameData, "club_comp.dat")) && fs.existsSync(path.join(gameData, "club.dat"))) {
+        const gcc = fs.readFileSync(path.join(gameData, "club_comp.dat")), gcl = fs.readFileSync(path.join(gameData, "club.dat")), cnt = new Map<number, number>();
+        for (let i = 0; i + CLUB <= gcl.length; i += CLUB) { const v = gcl.readInt32LE(i + 87); cnt.set(v, (cnt.get(v) ?? 0) + 1); }
+        refCnt = new Map(); for (let i = 0; i + COMP <= gcc.length; i += COMP) refCnt.set(low(decodeText(gcc, i + 4, 51)), cnt.get(i / COMP) ?? 0);
+      }
+      const usedExe = { comp: new Set<number>(), award: new Set<number>(), nation: new Set<number>() }; // (usedPre is declared above)
+      const clubsOf = (row: number) => { let n = 0; for (let i = 0; i + CLUB <= clubB.length; i += CLUB) if (clubB.readInt32LE(i + 87) === row) n++; return n; };
+      for (const [kind, alts] of missingSlots) {
+        if (kind !== "comp" && kind !== "award" && kind !== "nation") continue;
+        const nowNames = found.names.changed.get(slotId(kind, alts)); if (!nowNames) continue;
+        dbExeInfo.checked++;
+        const rows = kind === "comp" ? have.comp : kind === "award" ? have.award : have.nation;
+        for (const nw of nowNames) {
+          const row = rows.findIndex((n, i) => low(n) === low(nw) && !usedExe[kind].has(i) && !(usedPre[kind as "comp" | "award"]?.has(i)));
+          if (row < 0) continue;
+          if (KEY_SETS[kind]?.has(low(nw)) && !alts.some(a => low(a) === low(nw))) continue;   // that row is the name of another key: it stays
+          const isClub = kind === "comp" && row < compB.length / COMP;
+          const clubs = isClub ? clubsOf(row) : undefined;
+          const ref0 = refCnt ? alts.map(a => refCnt!.get(low(a))).find(v => v !== undefined) : undefined;
+          // the maker used this place for something else (a cup, a league of another nation): a row without clubs cannot be a league that the CM0102 database fills
+          if (isClub && ref0 !== undefined && ref0 > 0 && clubs === 0) continue;
+          usedExe[kind].add(row); if (kind !== "nation") usedPre[kind].add(row);
+          let note = `the exe of this database looks for "${rows[row]}" in this place`;
+          const ref = ref0;
+          if (isClub && ref !== undefined && ref > 0 && (clubs! < ref * 0.5 || clubs! > ref * 2)) note += ` - check: ${clubs} clubs here, the CM0102 database has ${ref} in that league`;
+          exePre.set(kind + ":" + low(alts[0]), { row, name: rows[row], clubs, note });
+          dbExeInfo.matched++;
+          break;
+        }
+      }
+    }
+  } catch { /* the exe is only a help */ }
   const scoredRows: Record<string, { row: number; score: number }[]> = {};
   for (const [kind, alts] of missingSlots) {
     const it = mk(kind, alts);
     items.push(it);
+    if (exePre.has(kind + ":" + low(alts[0]))) {
+      const e = exePre.get(kind + ":" + low(alts[0]))!;
+      it.action = "rename"; it.target = { row: e.row, name: e.name, clubs: e.clubs }; it.score = 1; it.reason = e.note + (e.clubs ? `, ${e.clubs} clubs` : "");
+      continue;
+    }
     if (kind === "nation" && refNat.has(low(alts[0]))) { it.action = "add"; it.reason = "a new nation with its two national teams (senior and under-21), made like a small nation of the same continent; its name, short name and nationality come from the CM0102 database"; continue; }
     if (kind === "nation" && alts.some(a => low(a) === "holland")) {
       const r = nationName.findIndex(n => low(n) === "netherlands");
@@ -234,28 +307,6 @@ export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
     c.it.action = "rename"; c.it.target = { row: best.row, name: nm, clubs }; c.it.score = Math.round(best.score * 100) / 100;
     c.it.reason = `same thing as "${nm}" (${Math.round(best.score * 100)}% of the words, same nation)` + (clubs ? `, ${clubs} clubs` : "");
   }
-  // Competitions of the world and of the continents ("European Cup" = "European Champions Cup", row 326 in both databases): the
-  // CM0102 database keeps them in a fixed order, and old databases keep the same row; same row + similar words = same competition.
-  // (An empty "European Champions Cup" row next to the old "European Cup" with its history stops a new game: world_club_cup..cpp 209.)
-  try {
-    if (gameData && fs.existsSync(path.join(gameData, "club_comp.dat"))) {
-      const gcc = fs.readFileSync(path.join(gameData, "club_comp.dat")), nRef = gcc.length / COMP, nMine = compB.length / COMP;
-      const usedNow = new Set<number>(); for (const it of items) if (it.kind === "comp" && it.action === "rename" && it.target) usedNow.add(it.target.row);
-      for (const it of items) {
-        if (it.kind !== "comp" || it.action !== "add" || it.nation) continue;
-        let refRow = -1;
-        for (const a of it.alts) for (let r = 0; r < nRef && refRow < 0; r++) if (low(decodeText(gcc, r * COMP + 4, 51)) === low(a)) refRow = r;
-        if (refRow < 0 || refRow >= nMine || usedNow.has(refRow) || usedRow.comp.has(refRow) || usedPre.comp.has(refRow)) continue;
-        const nm = have.comp[refRow]; if (!nm || KEY_SETS.comp?.has(low(nm)) || CODE_SETS.comp?.has(low(nm))) continue;
-        if (compB.readInt32LE(refRow * COMP + 93) !== gcc.readInt32LE(refRow * COMP + 93)) continue;
-        const sc = similarity(words(it.alts[0]), words(nm)); if (sc < 0.5) continue;
-        let clubs = 0; for (let i = 0; i + CLUB <= clubB.length; i += CLUB) if (clubB.readInt32LE(i + 87) === refRow) clubs++;
-        usedNow.add(refRow); usedRow.comp.add(refRow);
-        it.action = "rename"; it.target = { row: refRow, name: nm, clubs }; it.score = Math.round(sc * 100) / 100;
-        it.reason = `same row of the CM0102 database and alike ("${nm}", ${Math.round(sc * 100)}% of the words)`;
-      }
-    }
-  } catch { /* the game's data is only a help */ }
   // Leagues of a nation that no name or word could match (Saturn: "Belgian Second Division" = "Belgian First Division B", "Spanish Second
   // Division B3" = "Spanish Segunda División B3", "Swedish Second Division North" = "Swedish Division 1 Norra"): the CM0102 database
   // tells how many clubs each of its competitions has and how strong it is; the database's own competitions of that nation that hold
@@ -293,6 +344,32 @@ export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
           x.it.action = "rename"; x.it.target = { row: cand[k].row, name: nm, clubs: cand[k].clubs }; x.it.score = 0.9;
           x.it.reason = `the ${k + 1}${k === 0 ? "st" : k === 1 ? "nd" : k === 2 ? "rd" : "th"} strongest division of ${nat} with about ${x.ref!.clubs} clubs (the CM0102 database has it so): "${nm}" has ${cand[k].clubs} clubs`;
         });
+      }
+    }
+  } catch { /* the game's data is only a help */ }
+  // Competitions in the same row as in the CM0102 database: old databases (1965 to 1999) keep the CM0102 order of competitions
+  // ("European Cup" = "European Champions Cup" row 326, "Japan Soccer League Division 1" = "Japanese J-League 1" row 69), so the same row, the
+  // same nation (or none) and some words alike is the same competition. (An empty "European Champions Cup" row next to the old
+  // "European Cup" with its history stops a new game: world_club_cup..cpp 209; an empty J1 beside the real top division: jap_j1..cpp.)
+  try {
+    if (retro && gameData && fs.existsSync(path.join(gameData, "club_comp.dat")) && fs.existsSync(path.join(gameData, "nation.dat"))) {
+      const gcc = fs.readFileSync(path.join(gameData, "club_comp.dat")), gnat = names(fs.readFileSync(path.join(gameData, "nation.dat")), NATION, 4, 51).map(low);
+      const nRef = gcc.length / COMP, nMine = compB.length / COMP;
+      const usedNow = new Set<number>(); for (const it of items) if (it.kind === "comp" && it.action === "rename" && it.target) usedNow.add(it.target.row);
+      for (const it of items) {
+        if (it.kind !== "comp" || it.action !== "add") continue;
+        let refRow = -1;
+        for (const a of it.alts) for (let r = 0; r < nRef && refRow < 0; r++) if (low(decodeText(gcc, r * COMP + 4, 51)) === low(a)) refRow = r;
+        if (refRow < 0 || refRow >= nMine || usedNow.has(refRow) || usedRow.comp.has(refRow) || usedPre.comp.has(refRow)) continue;
+        const nm = have.comp[refRow]; if (!nm || KEY_SETS.comp?.has(low(nm)) || CODE_SETS.comp?.has(low(nm))) continue;
+        const gn = gcc.readInt32LE(refRow * COMP + 93), mn = compB.readInt32LE(refRow * COMP + 93);
+        const gName = gn >= 0 ? gnat[gn] : "", mName = mn >= 0 ? low(nationName[mn] ?? "") : "";
+        if (gName !== mName && !(gName === "holland" && mName === "netherlands") && !(gName === "netherlands" && mName === "holland")) continue;
+        const sc = similarity(words(it.alts[0]), words(nm)); if (gn < 0 ? sc < 0.5 : (/\b(cup|trophy|shield|super|supercup)\b/i.test(it.alts[0]) !== /\b(cup|trophy|shield|super|supercup|supercopa|taça|coupe|pokal|supertaça|copa)\b/i.test(nm) || /\b(team|player|manager|young|top|goalscorer|goalkeeper)\b/i.test(nm))) continue;
+        let clubs = 0; for (let i = 0; i + CLUB <= clubB.length; i += CLUB) if (clubB.readInt32LE(i + 87) === refRow) clubs++;
+        usedNow.add(refRow); usedRow.comp.add(refRow);
+        it.action = "rename"; it.target = { row: refRow, name: nm, clubs }; it.score = Math.round(sc * 100) / 100;
+        it.reason = `same row of the CM0102 database and alike ("${nm}", ${Math.round(sc * 100)}% of the words)` + (clubs ? `, ${clubs} clubs` : "");
       }
     }
   } catch { /* the game's data is only a help */ }
@@ -374,10 +451,20 @@ export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
   // leagues the exe can switch off: playable when the database puts clubs into leagues of the nation
   const leagues: AdaptLeague[] = [];
   const perNation = new Map<number, number>();
-  for (let i = 0; i + CLUB <= clubB.length; i += CLUB) { const d = clubB.readInt32LE(i + 87); if (d >= 0 && d < compB.length / COMP) { const n = compB.readInt32LE(d * COMP + 93); if (n >= 0) perNation.set(n, (perNation.get(n) ?? 0) + 1); } }
-  for (const nm of new Set(ONOFF.map(x => x[2]).filter((x): x is string => !!x))) {
-    const ni = nationName.findIndex(n => low(n) === low(nm)), clubs = ni >= 0 ? perNation.get(ni) ?? 0 : 0;
-    leagues.push({ nation: nm, clubs, playable: clubs >= 8, switches: ONOFF.filter(x => x[2] === nm).length });
+  const withPeople = new Map<number, number>();   // clubs of the nation's leagues that have a squad (11 or more people in the 50 player places)
+  for (let i = 0; i + CLUB <= clubB.length; i += CLUB) {
+    const d = clubB.readInt32LE(i + 87);
+    if (d >= 0 && d < compB.length / COMP) {
+      const n = compB.readInt32LE(d * COMP + 93);
+      if (n >= 0) { perNation.set(n, (perNation.get(n) ?? 0) + 1); let k = 0; for (let j = 0; j < 50; j++) if (clubB.readInt32LE(i + 215 + 4 * j) >= 0) k++; if (k >= 11) withPeople.set(n, (withPeople.get(n) ?? 0) + 1); }
+    }
+  }
+  for (const nm of new Set([...ONOFF.map(x => x[2]).filter((x): x is string => !!x), "Australia"])) {   // Australia has no switch in the exe (the Big On-Off Switch has none either): it can only be hidden on the start screen
+    const ni = nationName.findIndex(n => low(n) === low(nm) || (low(nm) === "holland" && low(n) === "netherlands")), clubs = ni >= 0 ? perNation.get(ni) ?? 0 : 0;
+    // played when the database has clubs in its leagues; a database of a game that did not play the nation (CM 98/99: Greece, Russia, Turkey, Poland ...)
+    // has the clubs but hardly any squads in them, and the exe's leagues cannot be made from those (old 1965-1980 databases are filled instead)
+    const full = ni >= 0 ? withPeople.get(ni) ?? 0 : 0, ok = clubs >= 8 && (retro ? (full >= 1 || !/^(united states|usa)$/i.test(nm.trim())) : full >= 12);   // the MLS All-Star game (usa_mls_all_stars..cpp 476 / 545) needs real players in the first MLS clubs: a retro database with none cannot play the USA
+    leagues.push({ nation: nm, clubs, withPeople: full, playable: ok, reason: ok ? "ok" : clubs === 0 ? "none" : clubs < 8 ? "few" : "nosquads", switches: ONOFF.filter(x => x[2] === nm).length });
   }
   const globals: AdaptGlobal[] = [];
   for (const it of items) {
@@ -385,15 +472,15 @@ export function adaptPlan(dir: string, gameData?: string): AdaptPlan {
     const alts = it.alts.map(low);
     for (const [label, rx] of GLOBAL_KEYS) if (alts.some(a => rx.test(a)) && ONOFF.some(x => x[1] === label) && !globals.some(g => g.label === label)) globals.push({ label, name: it.name });
   }
-  return { dir, leagues, globals, items, keys, missing: items.length, unresolved, text, blockers, counts };
+  return { dir, leagues, globals, items, keys, missing: items.length, unresolved, text, blockers, counts, retro, ...(dbExeInfo ? { dbExe: dbExeInfo } : {}) };
 }
 
 // ---- the result ---------------------------------------------------------------------------------------------------------------
 /** choices: item id -> true/false (rename / filler on or off); an item that is turned off becomes a new empty row (rename) or is left alone (filler) */
-export function adaptApply(dir: string, outDir: string, choices: Record<string, boolean>, opts: { gameData?: string; full?: boolean; text?: boolean; moveClubs?: boolean; exe?: string; leaguesOff?: string[]; compsOff?: string[]; hideLeagues?: boolean } = {}): AdaptResult {
+export function adaptApply(dir: string, outDir: string, choices: Record<string, boolean>, opts: { gameData?: string; /** the exe of the database whose names are read ("" = none, undefined = the one next to the folder) */ dbExe?: string; full?: boolean; text?: boolean; moveClubs?: boolean; exe?: string; leaguesOff?: string[]; compsOff?: string[]; hideLeagues?: boolean; /** with an exe: a league the exe needs that cannot be filled is switched off (the Big On-Off Switch place of that league) instead of getting empty clubs */ offShort?: boolean; /** with an exe: the nations, competitions and awards keep the database's own names; the exe is changed to look for them */ keepNames?: boolean; /** with keepNames: play West Germany and the USSR (default NO since 5.7: untested, may end in date..cpp 114) */ keepAlias?: boolean; /** old databases: deal the clubs into the league places of the clean exe by nation (default on) */ reslot?: boolean } = {}): AdaptResult {
   if (path.resolve(outDir) === path.resolve(dir)) throw new CMError("the result goes to another folder: the database itself is never changed here");
   if (fs.existsSync(outDir) && fs.readdirSync(outDir).length) throw new CMError(`${outDir} is not empty: choose a new or empty folder`);
-  const plan = adaptPlan(dir, opts.gameData);
+  const plan = adaptPlan(dir, opts.gameData, opts.dbExe);
   if (plan.blockers.length) throw new CMError(plan.blockers.join("; "));
   const F: Record<string, Buffer> = {};
   const ixB = Buffer.from(rd(dir, "index.dat"));
@@ -409,8 +496,28 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   const awardRows = () => { const out: Buffer[] = []; for (let i = 0; i < A0; i++) out.push(F["staff_comp.dat"].subarray(i * AWARD, (i + 1) * AWARD)); return out; };
   const cRows = compRows(), aRows = awardRows();
   let renamed = 0, fillers = 0, moved = 0;
+  // keep-names mode: a database of 1970 has West Germany and the USSR (with the clubs) beside an empty "Germany" and "Russia". The exe then looks for
+  // the key "Germany" under the name "West Germany" and for "Russia" under "Soviet Union" (the way the exe of the maker does it), so these two nations are played.
+  const aliasPairs: { main: string; alias: string; clubs: number }[] = [];
+  if (opts.keepNames && opts.exe && opts.keepAlias === true) {
+    const nb0 = F["nation.dat"], cb0 = F["club.dat"], idOf = (n: string) => { for (let i = 0; i + NATION <= nb0.length; i += NATION) if (low(decodeText(nb0, i + 4, 51)) === n) return nb0.readInt32LE(i); return -1; };
+    const withPlayers = (id: number) => { let c = 0; for (let r = 0; r * CLUB + CLUB <= cb0.length; r++) { const o = r * CLUB; if (cb0.readInt32LE(o + 83) !== id || cb0.readInt32LE(o + 87) < 0) continue; let pl = 0; for (let j = 0; j < 50; j++) if (cb0.readInt32LE(o + 215 + 4 * j) >= 0) pl++; if (pl >= 11) c++; } return c; };
+    for (const [main, alias] of [["germany", "west germany"], ["russia", "soviet union"]]) {
+      const im = idOf(main), ia = idOf(alias);
+      if (im < 0 || ia < 0 || withPlayers(im) > 0) continue;               // only when the main row is empty and the alias row is the real nation
+      const n = withPlayers(ia); if (n < 12) continue;
+      aliasPairs.push({ main, alias, clubs: n });
+      const l = plan.leagues.find(x => low(x.nation) === main);
+      if (l) { l.clubs = Math.max(l.clubs, n); l.withPeople = n; l.playable = true; l.reason = "ok"; }
+    }
+  }
+  const aliasMain = new Set(aliasPairs.map(x => x.main));
+  const leaguesOff = (opts.leaguesOff ?? []).filter(n => !aliasMain.has(low(n)));
   const newNations: AdaptItem[] = [], newClubs: AdaptItem[] = [];
   const newMeta: { id: number; nat: number; name: string }[] = [];
+  // renames that keep-names mode puts back at the end (the exe then looks for the database's own names)
+  const keepList: { file: string; off: number; len: number; orig: Buffer; kind: string; clean: string; db: string; done?: boolean }[] = [];
+  const keepTrack = (file: string, off: number, len: number, kind: string, clean: string, db: string) => { if (opts.keepNames && opts.exe) keepList.push({ file, off, len, orig: Buffer.from(F[file].subarray(off, off + len)), kind, clean, db }); };
   for (const it of plan.items) {
     const wantRename = it.action === "rename" && choices[it.id] !== false, wantFiller = it.action === "filler" && choices[it.id] !== false;
     if (wantRename && it.target && it.kind === "club") {
@@ -420,6 +527,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     }
     if (wantRename && it.target && it.kind === "nation") {
       const o = it.target.row * NATION;
+      keepTrack("nation.dat", o + 4, 78, "nation", it.name, it.target.name);
       set(F["nation.dat"], o + 4, it.name, 51); if (low(decodeText(F["nation.dat"], o + 56, 26)) === low(it.target.name)) set(F["nation.dat"], o + 56, it.name.slice(0, 25), 26);
       changed.add("nation.dat"); renamed++; report.push(`RENAMED nation: "${it.target.name}" -> "${it.name}" (${it.reason})`);
       continue;
@@ -427,6 +535,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     if (wantRename && it.target) {
       const nat = it.kind === "comp" && it.target.row >= M0, file = it.kind === "comp" ? (nat ? "nation_comp.dat" : "club_comp.dat") : "staff_comp.dat";
       const b = F[file], size = it.kind === "comp" ? COMP : AWARD;
+      keepTrack(file, (nat ? it.target.row - M0 : it.target.row) * size + 4, 51, it.kind, it.name, it.target.name);
       set(b, (nat ? it.target.row - M0 : it.target.row) * size + 4, it.name, 51); changed.add(file); renamed++;
       report.push(`RENAMED ${it.kind}: "${it.target.name}" -> "${it.name}" (${it.reason})`);
       continue;
@@ -440,7 +549,14 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     if (it.action === "filler" || it.action === "cannot" || (it.kind === "club" && it.action === "rename")) { report.push(`LEFT ${it.kind} "${it.name}": ${it.reason}`); continue; }
     if (it.kind === "nation") { if (it.action === "add" && choices[it.id] !== false) newNations.push(it); else report.push(`LEFT nation "${it.name}": ${it.reason}`); continue; }
     // a new empty row (also a rename that the user turned off)
-    const nat = nationOf(it.name);
+    let nat = nationOf(it.name);
+    // old databases: "Germany" of 1970 has East and West German nationalities, so "German Second Division" belongs to no nation by its words; the CM0102 row says which
+    if (nat < 0 && plan.retro && it.kind === "comp" && opts.gameData) {
+      try {
+        const gcc = fs.readFileSync(path.join(opts.gameData, "club_comp.dat")), gnn = names(fs.readFileSync(path.join(opts.gameData, "nation.dat")), NATION, 4, 51);
+        for (let r = 0; r * COMP + COMP <= gcc.length && nat < 0; r++) if (low(decodeText(gcc, r * COMP + 4, 51)) === low(it.name)) { const gi = gcc.readInt32LE(r * COMP + 93); if (gi >= 0) nat = nationName.findIndex(n => low(n) === low(gnn[gi] ?? "") || (low(n) === "netherlands" && low(gnn[gi] ?? "") === "holland") || (low(n) === "holland" && low(gnn[gi] ?? "") === "netherlands")); }
+      } catch { /* the game's data is only a help */ }
+    }
     if (it.kind === "colour") {
       const t = Buffer.from(F["colour.dat"].subarray((C0 - 1) * COLOUR, C0 * COLOUR)); t.writeInt32LE(C0 + newColours.length, 0); set(t, 4, it.name, 51); newColours.push(t); report.push(`ADDED colour "${it.name}"`);
     } else if (it.kind === "award") {
@@ -477,6 +593,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   }
   // new clubs: rows at the end of club.dat; the national teams (nat_club.dat) follow the clubs, so their ids move up
   let clubsAdded = 0;
+  const shortOffLabels: string[] = [];   // leagues switched off instead of filled (opts.offShort)
   const addNewClubs = (list: { name: string; nation?: string }[]): number => {
     let added = 0;
     const cb = F["club.dat"], nDom0 = cb.length / CLUB, nNat0 = F["nat_club.dat"].length / CLUB, rows: Buffer[] = [];
@@ -560,7 +677,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       return 0;
     };
     const cb = F["club.dat"], cc = F["club_comp.dat"];
-    const offSet = new Set((opts.exe ? opts.leaguesOff ?? [] : []).map(low));
+    const offSet = new Set((opts.exe ? leaguesOff : []).map(low));
     for (const nat of new Set(newMeta.map(x => x.nat).filter(n => n >= 0))) {
       if (offSet.has(low(nationName[nat]))) continue;                                    // its leagues are switched off in the exe: no need to fill them
       const tiers = newMeta.filter(x => x.nat === nat && rankOf(x.name) > 0).sort((a, b) => rankOf(a.name) - rankOf(b.name));
@@ -607,10 +724,17 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       }
     }
   }
+  // old databases: the clubs go into the league places of the clean exe by nation (reslot.ts); the maker's league slots are not the exe's
+  if (plan.retro && opts.reslot !== false && opts.gameData) {
+    const offN2 = new Set((opts.exe ? leaguesOff : []).map(low)), pl = new Map(plan.leagues.map(l => [low(l.nation), l]));
+    const r = reslot({ F, gameData: opts.gameData, report, changed, nationName, addNewClubs, dir, skip: new Set(["brazil", "usa", "united states"]),
+      playable: n => { const l = pl.get(low(n)); return !!l && (l.playable || l.reason === "nosquads") && !offN2.has(low(n)); } });
+    report.push(`RESLOT done: ${r.nations} nations, ${r.assigned} clubs placed, ${r.fillers} new clubs, ${r.cleared} clubs left slots of other nations`);
+  }
   // Divisions that have fewer clubs than the exe's league needs ("French National: 18 clubs, the game needs 20": the exe stops with
   // comp_util..cpp 241 or the like): a free club of the nation that plays in no competition and has no people comes in, else a new empty club
   {
-    const cc = F["club_comp.dat"], okN = new Set(plan.leagues.filter(l => l.playable).map(l => low(l.nation))), offN = new Set((opts.exe ? opts.leaguesOff ?? [] : []).map(low)), swN = new Set(plan.leagues.map(l => low(l.nation)));
+    const cc = F["club_comp.dat"], okN = new Set(plan.leagues.filter(l => l.playable || l.reason === "nosquads").map(l => low(l.nation))), offN = new Set((opts.exe ? leaguesOff : []).map(low)), swN = new Set(plan.leagues.map(l => low(l.nation)));
     const isEmpty = (cb: Buffer, row: number) => { const o = row * CLUB; for (const [off, c] of [[155, 6], [215, 50], [415, 5], [435, 7], [463, 3], [480, 20]] as [number, number][]) for (let j = 0; j < c; j++) if (cb.readInt32LE(o + off + 4 * j) >= 0) return false; return true; };
     const wantNew: { name: string; nation: string; div: number }[] = [];
     // the CM0102 database says how many clubs each of its leagues has: a playable nation's league with fewer is filled up to that
@@ -625,9 +749,19 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     const cb0 = F["club.dat"], nDomNow = cb0.length / CLUB, cnt = new Map<number, number>();
     for (let r = 0; r < nDomNow; r++) { const d = cb0.readInt32LE(r * CLUB + 87); if (d >= 0) cnt.set(d, (cnt.get(d) ?? 0) + 1); }
     const clubNm = (r: number) => decodeText(cb0, r * CLUB + 4, 51);
+    for (let d = 0; d * COMP + COMP <= cc.length; d++) if (!cnt.has(d) && cc.readInt32LE(d * COMP + 93) >= 0 && /^japanese (administrative division|university league)$/i.test(decodeText(cc, d * COMP + 4, 51).trim())) cnt.set(d, 0);   // an empty league with a size the exe insists on (Japanese Administrative Division 47)
+    // old databases (1965 to 1980): the exe's own league names are EMPTY there (the real clubs sit in leagues with other names: 1970 "English First
+    // Division" is the top league, the exe's "English Premier Division" is empty), and an empty league of a nation that is played stops the new game
+    // (eng_prm..cpp 84, den_prm..cpp 87, swe_first..cpp 81 ...): every key league the CM0102 database fills gets its clubs
+    if (plan.retro) for (let d = 0; d * COMP + COMP <= cc.length; d++) { const dn0 = decodeText(cc, d * COMP + 4, 51).trim(); if (!cnt.has(d) && cc.readInt32LE(d * COMP + 93) >= 0 && !/lower division$/i.test(dn0) && (refCnt.get(low(dn0)) ?? 0) > 0) cnt.set(d, 0); }
     for (const [d, n] of [...cnt].sort((a, b) => a[0] - b[0])) {
       const dn = decodeText(cc, d * COMP + 4, 51).trim(), nat = cc.readInt32LE(d * COMP + 93), min = Math.max(minClubs(dn), /lower division$/i.test(dn) ? 0 : refCnt.get(low(dn)) ?? refCnt.get(low(oldNameOf.get(low(dn)) ?? "")) ?? 0);
       if (!min || n >= min || nat < 0 || offN.has(low(nationName[nat] ?? "")) || (swN.has(low(nationName[nat] ?? "")) ? !okN.has(low(nationName[nat] ?? "")) : low(nationName[nat] ?? "") !== "australia")) continue;   // nations with no exe switch: only Australia (aus_nsl..cpp 77 / 594 need the 13 clubs of its league)
+      if (opts.offShort && opts.exe) {
+        const key = (t: string) => low(t).replace(/\(.*?\)/g, "").replace(/\b(division|league)\b/g, "").replace(/[^a-z0-9]+/g, "");
+        const hit = ONOFF.find(x => x[2] && key(x[1]) === key(dn) && low(x[2]) === low(nationName[nat] ?? ""));
+        if (hit) { shortOffLabels.push(hit[1]); report.push(`SWITCHED OFF league "${dn}" (${nationName[nat]}): ${n} clubs, the exe needs ${min}; instead of empty clubs its place "${hit[1]}" of the Big On-Off Switch is switched off`); continue; }
+      }
       let need = min - n; const got: string[] = [];
       for (let r = 0; r < nDomNow && need > 0; r++) {
         if (cb0.readInt32LE(r * CLUB + 83) !== nat || cb0.readInt32LE(r * CLUB + 87) >= 0 || !isEmpty(cb0, r)) continue;
@@ -642,6 +776,9 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       const first = F["club.dat"].length / CLUB;
       const c = addNewClubs(wantNew);
       for (let k = 0; k < c; k++) { const o = (first + k) * CLUB; F["club.dat"].writeInt32LE(wantNew[k].div, o + 87); F["club.dat"].writeInt32LE(wantNew[k].div, o + 91); }
+      // the game drops the "weak" English clubs (reputation 500 or less) from its club table (database_trim_club_table, is_weak_english_club): a filler
+      // copied from a small non-league club would vanish and the English league would stay short (eng_prm..cpp 84, eng_first..cpp 80, eng_second..cpp 81)
+      for (let k = 0; k < c; k++) { const o = (first + k) * CLUB; if (plan.retro && low(wantNew[k].nation) === "england" && F["club.dat"].readInt16LE(o + 128) <= 1000) F["club.dat"].writeInt16LE(1000, o + 128); }
       for (const w of wantNew.slice(0, c)) report.push(`FILLED "${decodeText(cc, w.div * COMP + 4, 51)}" with a new empty club "${w.name}" (${w.nation}): the exe's league needs more clubs`);
     }
   }
@@ -680,12 +817,158 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     }
     if (activated) { changed.add("nation.dat"); report.push(`${activated} nations got a continent (${Object.entries(per).map(([k, v]) => `${k} ${v}`).join(", ")}).`); }
   }
+  // Brazilian state leagues: the exe fills each from the clubs whose RESERVE division (+96) is the state league and needs as many as the CM0102
+  // database has (bra_reg_gaucho..cpp 84, bra_reg_goias..cpp 83, bra_reg_north / northeast 84; the Brazilian Cup needs 54 + 7 + 5 + 5 of them,
+  // bra_cup..cpp 974). A short state league takes the clubs of its lower division first, then new empty clubs.
+  if (plan.retro && opts.gameData && fs.existsSync(path.join(opts.gameData, "club.dat")) && fs.existsSync(path.join(opts.gameData, "club_comp.dat"))) {
+    const gcc = fs.readFileSync(path.join(opts.gameData, "club_comp.dat")), gcl = fs.readFileSync(path.join(opts.gameData, "club.dat"));
+    const cc4 = F["club_comp.dat"];
+    const rowOf = (b: Buffer, nm: string) => { for (let i = 0; i + COMP <= b.length; i += COMP) if (low(decodeText(b, i + 4, 51)) === nm) return i / COMP; return -1; };
+    const need = new Map<number, number>(); for (let i = 0; i + CLUB <= gcl.length; i += CLUB) { const v = gcl.readInt32LE(i + 96); if (v >= 0) need.set(v, (need.get(v) ?? 0) + 1); }
+    const braz = nationName.findIndex(n => low(n) === "brazil");
+    const wantS: { name: string; nation: string; res: number }[] = [];
+    if (braz >= 0) for (const [gRow, n] of need) {
+      const nm = low(decodeText(gcc, gRow * COMP + 4, 51));
+      if (!/^brazilian .* state championship$/.test(nm) || gcc.readInt32LE(gRow * COMP + 93) < 0) continue;
+      const mine = rowOf(cc4, nm); if (mine < 0) continue;
+      const cl4 = F["club.dat"]; const members: number[] = []; for (let i = 0; i + CLUB <= cl4.length; i += CLUB) if (cl4.readInt32LE(i + 96) === mine) members.push(i / CLUB);
+      let short = n - members.length; if (short <= 0) continue;
+      const lower = rowOf(cc4, nm.replace("state championship", "lower division")); const took: string[] = [];
+      if (lower >= 0) for (let i = 0; i + CLUB <= cl4.length && short > 0; i += CLUB) if (cl4.readInt32LE(i + 96) === lower && cl4.readInt32LE(i + 83) === braz) { cl4.writeInt32LE(mine, i + 96); short--; took.push(decodeText(cl4, i + 4, 51)); }
+      if (took.length) { changed.add("club.dat"); report.push(`STATE LEAGUE "${decodeText(cc4, mine * COMP + 4, 51)}" took ${took.length} clubs of its lower division: ${took.join(", ")}`); }
+      for (let k = 0; k < short; k++) wantS.push({ name: `${decodeText(cc4, mine * COMP + 4, 51).replace(/ State Championship$/, "")} State Filler ${k + 1}`.slice(0, 50), nation: nationName[braz], res: mine });
+    }
+    if (wantS.length) {
+      const first = F["club.dat"].length / CLUB, c = addNewClubs(wantS);
+      for (let k = 0; k < c; k++) F["club.dat"].writeInt32LE(wantS[k].res, (first + k) * CLUB + 96);
+      report.push(`STATE LEAGUES: ${c} new empty Brazilian clubs (${wantS.slice(0, c).map(w => w.name).join(", ")}) because the exe's state leagues need more clubs`);
+    }
+  }
+  // Nations with too few clubs: the exe's continental cups take the clubs of every nation of the continent by the nation's places (Champions
+  // League 1-3, UEFA Cup, Intertoto: "the nth club of the nation that is not placed yet"), and a nation with no club gives no club (a missing team:
+  // comp_stats..cpp 1664 with every nation selected). Nations of 1970 had few clubs and the Soviet and Yugoslav ones no clubs at all. Every nation
+  // gets up to ten clubs: the best clubs of the CM0102 database for that nation (name and reputation), empty, without division.
+  if (plan.retro && opts.gameData && fs.existsSync(path.join(opts.gameData, "club.dat")) && fs.existsSync(path.join(opts.gameData, "nation.dat"))) {
+    const gcl = fs.readFileSync(path.join(opts.gameData, "club.dat")), gnb = fs.readFileSync(path.join(opts.gameData, "nation.dat"));
+    const gNames = names(gnb, NATION, 4, 51).map(low);
+    const cl5 = F["club.dat"], nb5 = F["nation.dat"], have5 = new Map<number, number>(), usedNm = new Set<string>();
+    for (let i = 0; i + CLUB <= cl5.length; i += CLUB) { const n = cl5.readInt32LE(i + 83); if (n >= 0) have5.set(n, (have5.get(n) ?? 0) + 1); usedNm.add(low(decodeText(cl5, i + 4, 51))); }
+    const refBy = new Map<string, { name: string; rep: number }[]>();
+    for (let i = 0; i + CLUB <= gcl.length; i += CLUB) {
+      const n = gcl.readInt32LE(i + 83); if (n < 0 || n >= gNames.length) continue;
+      const key = gNames[n]; if (!refBy.has(key)) refBy.set(key, []);
+      refBy.get(key)!.push({ name: decodeText(gcl, i + 4, 51), rep: gcl.readInt16LE(i + 128) });
+    }
+    const wantN: { name: string; nation: string; rep: number }[] = [];
+    for (let n = 0; n < nationName.length && n * NATION + NATION <= nb5.length; n++) {
+      const nm = nationName[n], key = low(nm) === "holland" ? "netherlands" : low(nm);
+      const ref = (refBy.get(key) ?? refBy.get(low(nm)) ?? []).slice().sort((a, b) => b.rep - a.rep);
+      if (!ref.length) continue;
+      let need = Math.min(ref.length, 10) - (have5.get(n) ?? 0);
+      for (const r of ref) { if (need <= 0) break; if (usedNm.has(low(r.name)) || KEY_SETS.club?.has(low(r.name)) || CODE_SETS.club?.has(low(r.name))) continue; usedNm.add(low(r.name)); wantN.push({ name: r.name, nation: nm, rep: r.rep }); need--; }
+      for (let k = 1; need > 0; k++, need--) wantN.push({ name: `${nm} Club ${k}`.slice(0, 50), nation: nm, rep: ref[ref.length - 1].rep });
+    }
+    if (wantN.length) {
+      const first = F["club.dat"].length / CLUB, c = addNewClubs(wantN);
+      for (let k = 0; k < c; k++) F["club.dat"].writeInt16LE(wantN[k].rep, (first + k) * CLUB + 128);
+      const per = new Map<string, number>(); for (const w of wantN.slice(0, c)) per.set(w.nation, (per.get(w.nation) ?? 0) + 1);
+      report.push(`NATION CLUBS: ${c} new empty clubs so that every nation has up to ten clubs for the continental cups (${[...per].map(([k, v]) => `${k} ${v}`).join(", ")})`);
+    }
+  }
+  // The American Major League: the exe fixes the twelve MLS clubs by name (usa_mls..cpp 1819: "an MLS club outside the twelve"; the table and the
+  // stages are made from the twelve). A database whose top American division is another league (NASL in 1970) gets the twelve in it; the
+  // clubs that were in it move to the American A-League.
+  if (plan.retro && opts.gameData && fs.existsSync(path.join(opts.gameData, "club.dat")) && fs.existsSync(path.join(opts.gameData, "club_comp.dat"))) {
+    const gcc = fs.readFileSync(path.join(opts.gameData, "club_comp.dat")), gcl = fs.readFileSync(path.join(opts.gameData, "club.dat"));
+    const cc3 = F["club_comp.dat"], cl3 = F["club.dat"];
+    const rowOf = (b: Buffer, nm: string) => { for (let i = 0; i + COMP <= b.length; i += COMP) if (low(decodeText(b, i + 4, 51)) === nm) return i / COMP; return -1; };
+    const gM = rowOf(gcc, "american major league"), mM = rowOf(cc3, "american major league"), mA = rowOf(cc3, "american a-league");
+    if (gM >= 0 && mM >= 0) {
+      const norm = (x: string) => plain(x).replace(/[^a-z0-9]/g, "");
+      const byName = new Map<string, number>(); for (let i = 0; i + CLUB <= cl3.length; i += CLUB) { const k = norm(decodeText(cl3, i + 4, 51)); if (!byName.has(k)) byName.set(k, i / CLUB); }
+      const twelve: number[] = []; let lost = false;
+      for (let i = 0; i + CLUB <= gcl.length; i += CLUB) if (gcl.readInt32LE(i + 87) === gM) { const r = byName.get(norm(decodeText(gcl, i + 4, 51))); if (r === undefined) lost = true; else twelve.push(r); }
+      const set12 = new Set(twelve);
+      if (!lost && twelve.length === 12) {
+        // the twelve clubs the exe wants are empty (no people): the clubs that play in the league now (with their players) take their names, and
+        // the empty ones take the names of those (names only: usa_mls_all_stars..cpp 476 / 545 want 30 players among the first four clubs)
+        const mine: number[] = []; for (let i = 0; i + CLUB <= cl3.length; i += CLUB) if (cl3.readInt32LE(i + 87) === mM && !set12.has(i / CLUB)) mine.push(i / CLUB);
+        const keyRows = twelve.filter(r => cl3.readInt32LE(r * CLUB + 87) !== mM);
+        const pairs: string[] = [];
+        if (mine.length >= keyRows.length) {
+          const city = (n: string) => plain(n).split(" ")[0];
+          const pool = mine.slice().sort((x, y) => cl3.readInt16LE(y * CLUB + 128) - cl3.readInt16LE(x * CLUB + 128) || x - y);
+          for (const k of keyRows) {
+            let j = pool.findIndex(r => city(decodeText(cl3, r * CLUB + 4, 51)) === city(decodeText(cl3, k * CLUB + 4, 51))); if (j < 0) j = 0;
+            const r = pool.splice(j, 1)[0], t1 = Buffer.from(cl3.subarray(r * CLUB + 4, r * CLUB + 56)), t2 = Buffer.from(cl3.subarray(r * CLUB + 56, r * CLUB + 83));
+            cl3.copy(cl3, r * CLUB + 4, k * CLUB + 4, k * CLUB + 56); cl3.copy(cl3, r * CLUB + 56, k * CLUB + 56, k * CLUB + 83);
+            t1.copy(cl3, k * CLUB + 4); t2.copy(cl3, k * CLUB + 56);
+            pairs.push(`"${decodeText(cl3, k * CLUB + 4, 51)}" is now "${decodeText(cl3, r * CLUB + 4, 51)}"`);
+          }
+          changed.add("club.dat"); report.push(`AMERICAN MAJOR LEAGUE: the exe's twelve MLS clubs are fixed by name; the clubs of the league (with players) took those names and the empty ones took theirs: ${pairs.join("; ")}`);
+        } else {
+          const out: string[] = [], inn: string[] = [];
+          for (let i = 0; i + CLUB <= cl3.length; i += CLUB) {
+            const r = i / CLUB, d = cl3.readInt32LE(i + 87);
+            if (d === mM && !set12.has(r)) { const to = mA >= 0 ? mA : -1; cl3.writeInt32LE(to, i + 87); cl3.writeInt32LE(to, i + 91); out.push(decodeText(cl3, i + 4, 51)); }
+            if (set12.has(r) && d !== mM) { cl3.writeInt32LE(mM, i + 87); cl3.writeInt32LE(mM, i + 91); inn.push(decodeText(cl3, i + 4, 51)); }
+          }
+          if (inn.length || out.length) { changed.add("club.dat"); report.push(`AMERICAN MAJOR LEAGUE: the exe's twelve MLS clubs moved in (${inn.join(", ")}); ${out.length} clubs moved to the American A-League`); }
+        }
+      }
+    }
+  }
+  // Winners: the exe asks the history of many competitions for the last winner when a game is made (Asian Super Cup: the Asian Cup Winners' Cup
+  // winner, asia_super_cup..cpp 209; the Asian Club Championship: the champion of each Asian league, comp_stats..cpp 1664; the Japanese, American
+  // and Brazilian cups ...). A competition that the old game did not have (or never played) has no row in the history, so the exe gets no club.
+  // Every competition that the CM0102 database has history for and this database has none for gets one row: the clubs with the highest
+  // reputation of the competition, its nation or its continent.
+  let histAdded = 0;
+  if (plan.retro && opts.gameData && fs.existsSync(path.join(opts.gameData, "club_comp_history.dat")) && fs.existsSync(path.join(opts.gameData, "club_comp.dat"))) {
+    const gcc = fs.readFileSync(path.join(opts.gameData, "club_comp.dat")), gh = fs.readFileSync(path.join(opts.gameData, "club_comp_history.dat"));
+    const refHas = new Set<string>(); const refComps = gcc.length / COMP;
+    for (let i = 0; i + 26 <= gh.length; i += 26) { const c = gh.readInt32LE(i + 4); if (c >= 0 && c < refComps) refHas.add(low(decodeText(gcc, c * COMP + 4, 51))); }
+    const cc2 = F["club_comp.dat"], ch = F["club_comp_history.dat"], cl = F["club.dat"], nb = F["nation.dat"];
+    const nComp = cc2.length / COMP, has = new Set<number>(); let maxYear = 0;
+    for (let i = 0; i + 26 <= ch.length; i += 26) { has.add(ch.readInt32LE(i + 4)); maxYear = Math.max(maxYear, ch.readInt16LE(i + 8)); }
+    if (maxYear > 1900 && maxYear < 2100) {
+      const nClubs = cl.length / CLUB, byDiv = new Map<number, number[]>(), byNat = new Map<number, number[]>(), byCont = new Map<number, number[]>();
+      for (let i = 0; i < nClubs; i++) {
+        const o = i * CLUB, d = cl.readInt32LE(o + 87), n = cl.readInt32LE(o + 83);
+        if (d >= 0) { if (!byDiv.has(d)) byDiv.set(d, []); byDiv.get(d)!.push(i); }
+        if (n >= 0 && n * NATION < nb.length) { if (!byNat.has(n)) byNat.set(n, []); byNat.get(n)!.push(i); const k = nb.readInt32LE(n * NATION + 113); if (k >= 0) { if (!byCont.has(k)) byCont.set(k, []); byCont.get(k)!.push(i); } }
+      }
+      const top = (l: number[] | undefined) => (l ?? []).slice().sort((a, b) => cl.readInt16LE(b * CLUB + 128) - cl.readInt16LE(a * CLUB + 128) || a - b);
+      const rows: Buffer[] = [], lines: string[] = [];
+      for (let r = 0; r < nComp; r++) {
+        if (has.has(r)) continue;
+        const nm = decodeText(cc2, r * COMP + 4, 51); if (!refHas.has(low(nm))) continue;
+        const nat = cc2.readInt32LE(r * COMP + 93), cont = cc2.readInt32LE(r * COMP + 89);
+        let pool = top(byDiv.get(r));
+        if (pool.length < 3 && nat >= 0) pool = top(byNat.get(nat));
+        if (pool.length < 3 && nat < 0 && cont >= 0) pool = top(byCont.get(cont));
+        if (!pool.length) continue;
+        const t = Buffer.alloc(26); t.writeInt32LE(r, 4); t.writeInt16LE(maxYear, 8);
+        t.writeInt32LE(pool[0], 10); t.writeInt32LE(pool[1] ?? -1, 14); t.writeInt32LE(pool[2] ?? -1, 18); t.writeInt32LE(-1, 22);
+        rows.push(t); lines.push(nm);
+      }
+      if (rows.length) {
+        const n0 = ch.length / 26, k = rows.length, nh = F["nation_comp_history.dat"];
+        for (let i = 0; i + 26 <= nh.length; i += 26) nh.writeInt32LE(nh.readInt32LE(i) + k, i);        // the ids of the national history carry on after the club history
+        rows.forEach((t, j) => t.writeInt32LE(n0 + j, 0));
+        F["club_comp_history.dat"] = Buffer.concat([ch, ...rows]);
+        histAdded = k; changed.add("club_comp_history.dat"); changed.add("nation_comp_history.dat");
+        report.push(`HISTORY: ${k} competitions the exe asks for a last winner got one row (${maxYear}, the clubs with the highest reputation of the competition, nation or continent): ${lines.join(", ")}`);
+      }
+    }
+  }
   // index.dat counts
   const idx = readIndex(ixB);
   for (const e of idx) {
     if (e.tid === 0 && clubsAdded) ixB.writeInt32LE(e.count + clubsAdded, HDR + e.pos * ENT + 55);
     if (e.tid === 4 && nationsAdded) ixB.writeInt32LE(e.count + nationsAdded, HDR + e.pos * ENT + 55);
     if (e.tid === 1 && nationsAdded) ixB.writeInt32LE(e.count + 2 * nationsAdded, HDR + e.pos * ENT + 55);
+    if (e.tid === 19 && histAdded) ixB.writeInt32LE(e.count + histAdded, HDR + e.pos * ENT + 55);
     const add = e.tid === 2 ? newColours.length : e.tid === 11 ? newAwards.length : e.tid === 12 ? newComps.length : 0;
     if (add) ixB.writeInt32LE(e.count + add, HDR + e.pos * ENT + 55);
   }
@@ -694,7 +977,8 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   let exeRes: AdaptResult["exe"];
   let exeOut: Buffer | null = null;
   if (opts.exe && fs.existsSync(opts.exe)) {
-    const off = new Set((opts.leaguesOff ?? []).map(low)), offLabels = new Set(opts.compsOff ?? []), buf = Buffer.from(fs.readFileSync(opts.exe));
+    for (const l of plan.leagues) report.push(`NATION ${l.nation}: ${leaguesOff.map(low).includes(low(l.nation)) ? "SWITCHED OFF" : "kept"} - ${l.reason === "ok" ? `${l.clubs} clubs in its leagues (needs 8 or more)` : l.reason === "none" ? "no club in any league of the nation in this database (the exe's leagues cannot be filled with real clubs)" : l.reason === "nosquads" ? `${l.clubs} clubs in its leagues but only ${l.withPeople} with a squad of 11 or more people (needs 12): the game this database comes from did not play the nation` : `only ${l.clubs} clubs in its leagues (needs 8 or more)`}`);
+    const off = new Set(leaguesOff.map(low)), hideSet = new Set([...off, ...aliasMain]), offLabels = new Set([...(opts.compsOff ?? []), ...shortOffLabels]); let buf = Buffer.from(fs.readFileSync(opts.exe)); const list0 = new Set<number>(); let keepDone = false;
     const secs: { va: number; raw: number; size: number }[] = []; let base = 0;
     if (buf.length > 0x400 && buf.readUInt16LE(0) === 0x5a4d) {
       const pe = buf.readUInt32LE(0x3c);
@@ -709,7 +993,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     if (fit < ONOFF.length * 0.9) exeRes = { file: path.basename(opts.exe), off: 0, already: 0, skipped: ONOFF.length - fit, note: "this exe is not the CM0102 3.9.68 exe the switches were made for: it was not changed" };
     else {
       for (const [va, label, nat] of ONOFF) {
-        if (nat ? !off.has(low(nat)) : !offLabels.has(label)) continue;
+        if (!offLabels.has(label) && (!nat || !off.has(low(nat)))) continue;
         const o = at(va);
         if (o < 0 || (buf[o] !== 0x74 && buf[o] !== 0xeb)) { skipped++; report.push(`EXE: "${label}" not switched off (other bytes at its address)`); continue; }
         if (buf[o] === 0xeb) { already++; continue; }
@@ -718,11 +1002,12 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       // the start screen: leagues switched off must not be offered either (the way the CM 91/92 exe does it: a small code cave in the
       // list loop at 0x81d767 that skips leagues by nation id, clears their "selected" flag and does not give them a row)
       let hidden = 0;
-      if (opts.hideLeagues !== false && off.size) {
+      if (opts.hideLeagues !== false && hideSet.size) {
         const nb = F["nation.dat"] ?? rd(dir, "nation.dat"), ref = refNations(opts.gameData), idByName = new Map<string, number>();
         for (let i = 0; i + NATION <= nb.length; i += NATION) idByName.set(low(decodeText(nb, i + 4, 51)), nb.readInt32LE(i));
         const ids: number[] = [];
-        for (const nm of off) { const r = ref.get(nm); const id = r ? r.readInt32LE(0) : idByName.get(nm); if (id !== undefined && id >= 0 && id < 256 && !ids.includes(id)) ids.push(id); }
+        // the id is the DATABASE's own nation id (the start screen compares the ids of the loaded nation rows): CM 98/99 has Croatia at 47, the CM0102 database at 48
+        for (const nm of hideSet) { const r = ref.get(nm); const alias = nm === "holland" ? "netherlands" : nm === "netherlands" ? "holland" : nm; const id = idByName.get(nm) ?? idByName.get(alias) ?? (r ? r.readInt32LE(0) : undefined); if (id !== undefined && id >= 0 && id < 256 && !ids.includes(id)) ids.push(id); }
         const SITE = 0x81d767, CAVE = 0x9660e5, BACK = 0x81d76d, SKIP = 0x81db7e;
         const so = at(SITE), coff = at(CAVE);
         const orig = [0x0f, 0x84, 0x11, 0x04, 0x00, 0x00];
@@ -753,9 +1038,38 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
           report.push(`EXE: ${hidden} leagues hidden on the league selection screen (nation ids ${ids.join(", ")}): code cave of ${c.length} bytes at 0x${CAVE.toString(16)}, jump at 0x${SITE.toString(16)}`);
         } else if (ids.length) report.push(`EXE: leagues NOT hidden on the selection screen (${!siteOk ? "the list code is not the 3.9.68 code" : !caveOk ? "no free space for the patch" : "no nation ids"})`);
       }
-      exeRes = { file: path.basename(opts.exe), off: n + hidden, already, skipped, note: n || hidden ? "" : "nothing to switch off" };
-      if (n || hidden) { exeOut = buf; report.push(`EXE ${path.basename(opts.exe)}: ${n} competitions switched off (${[...off, ...offLabels].join(", ")}); ${already} were already off, ${skipped} not found`); }
+      // keep-names mode: the exe looks for the names of the database (no nation, competition or award of the database is renamed)
+      if (opts.keepNames && keepList.length) {
+        const slots = (NAMES as any).slots as [string, string[]][], want: Record<number, string> = {}; let k = 0;
+        for (const r of keepList) {
+          const tbl = r.kind === "comp" ? "comp" : r.kind;
+          const i = slots.findIndex(([t, list]) => t === tbl && list.some(x => low(x) === low(r.clean)));
+          if (i < 0 || !r.db.trim() || /[^\x20-\x7e\u00a0-\u00ff]/.test(r.db)) continue;
+          if (!list0.has(i)) { list0.add(i); want[i] = r.db.trim(); k++; r.done = true; }
+        }
+        for (const pr of aliasPairs) {
+          const find = (n: string) => slots.findIndex(([t, list]) => t === "nation" && list.some(x => low(x) === n));
+          const im = find(pr.main), ia = find(pr.alias);
+          if (im >= 0 && !list0.has(im)) { list0.add(im); want[im] = titleCase(pr.alias); k++; }
+          if (ia >= 0 && !list0.has(ia)) { list0.add(ia); want[ia] = titleCase(pr.main); k++; }
+          report.push(`EXE: the exe looks for the key "${titleCase(pr.main)}" under the name "${titleCase(pr.alias)}" (${pr.clubs} clubs with players) and for "${titleCase(pr.alias)}" under "${titleCase(pr.main)}": ${titleCase(pr.alias)} is played`);
+        }
+        if (k) {
+          const res = (dbn as any).writeNames(buf, want, NAMES);
+          const nb2 = Buffer.from(res.bytes); buf.length === nb2.length ? nb2.copy(buf) : (buf = nb2);
+          keepDone = true; report.push(`EXE: ${k} names (nations, competitions, awards) now point at the names of the database (${res.places} places); their rows keep the database's own names`);
+        }
+      }
+      exeRes = { file: path.basename(opts.exe), off: n + hidden, already, skipped, note: n || hidden || keepDone ? "" : "nothing to switch off" };
+      if (n || hidden || keepDone) { exeOut = buf; report.push(`EXE ${path.basename(opts.exe)}: ${n} competitions switched off (${[...off, ...offLabels].join(", ")}); ${already} were already off, ${skipped} not found`); }
     }
+  }
+  // keep-names mode: the rows go back to the database's own names (only those the exe now looks for)
+  if (keepList.some(r => r.done) && exeOut) {
+    let back = 0;
+    for (const r of keepList) if (r.done) { r.orig.copy(F[r.file], r.off, 0, r.len); changed.add(r.file); back++; }
+    renamed -= back;
+    report.push(`KEPT NAMES: ${back} nations, competitions and awards keep the name they have in the database (the exe looks for it)`);
   }
   // write
   const dataDir = path.join(outDir, "Data");
@@ -765,6 +1079,17 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
   if (opts.full) for (const f of fs.readdirSync(dir)) { if (!changed.has(f) && fs.statSync(path.join(dir, f)).isFile()) { fs.copyFileSync(path.join(dir, f), path.join(dataDir, f)); written.push({ file: f, bytes: fs.statSync(path.join(dir, f)).size }); } }
   for (const f of changed) put(f, F[f]);
   if (opts.text !== false && opts.gameData) for (const t of plan.text) if (t.status !== "same") { fs.copyFileSync(path.join(opts.gameData, t.file), path.join(dataDir, t.file)); written.push({ file: t.file, bytes: t.bytes }); report.push(`COPIED ${t.file} from the game (${t.status === "new" ? "the database had none" : "other size"})`); }
+  // keep-names mode: euro.cfg (see eurocfg.ts: a header the game cannot find makes it loop forever at the start)
+  if ((keepList.some(r => r.done) && exeOut) || plan.retro) {
+    const cfgName = fs.readdirSync(dir).find(f => f.toLowerCase() === "euro.cfg");
+    if (cfgName) {
+      const nb = F["nation.dat"], r = filterEuroCfg(fs.readFileSync(path.join(dir, cfgName)).toString("latin1"), euroNations(nb, F["club.dat"], i => decodeText(nb, i * NATION + 4, 51)));
+      for (const d of r.dropped) report.push(`EURO.CFG: header "${d.header}" left out (${d.why})`);
+      fs.writeFileSync(path.join(dataDir, "euro.cfg"), Buffer.from(r.text, "latin1"));
+      report.push(`EURO.CFG: ${r.kept} nation headers kept, ${r.dropped.length} left out (the game loops forever at the start on a header it cannot find)`);
+      if (!written.some(w => w.file === "euro.cfg")) written.push({ file: "euro.cfg", bytes: fs.statSync(path.join(dataDir, "euro.cfg")).size });
+    }
+  }
   if (exeOut && exeRes) { fs.writeFileSync(path.join(outDir, exeRes.file), exeOut); written.push({ file: exeRes.file, bytes: exeOut.length }); }
   fs.writeFileSync(path.join(outDir, "adapt report.txt"), report.join("\n") + "\n");
   void ids;

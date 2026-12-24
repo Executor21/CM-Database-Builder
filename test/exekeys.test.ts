@@ -4,9 +4,9 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { renameExeKeys } from "../src/core/exekeys";
-import { gameExesNear, exeKeyNames } from "../src/core/gameexe";
-import { KEY_SITES } from "../src/core/keysites";
-import { KEY_SLOTS } from "../src/core/gamekeys";
+import { gameExesNear, exeKeyNames } from "../src/cm0102-core/db/gameexe";
+import { KEY_SITES } from "../src/cm0102-core/db/keysites";
+import { KEY_SLOTS } from "../src/cm0102-core/db/gamekeys";
 
 const EXE = process.env.CM_ORIGINAL_EXE;
 test("rename Finland in the exe", { skip: !EXE }, () => {

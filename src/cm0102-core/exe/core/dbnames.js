@@ -15,6 +15,10 @@ const N_DEFAULT = () => require('../data/names.json');
 const pt = require('./patcher');
 const guard = require('./guard');
 
+// room that stays empty above the new texts (CM Database Builder sets 0x4000: code that reads a fixed length from a name must not run off the end of the section)
+let ROOM_ABOVE = 0;
+const setRoomAbove = n => { ROOM_ABOVE = n; };
+
 const TABLES = ['colour', 'nation', 'comp', 'continent', 'award', 'club'];
 // table ids of index.dat: club 0/1, colour 2, continent 3, nation 4, staff comps (awards) 11, club comps 12/16
 const TABLE_IDS = { club: [0, 1], colour: [2], continent: [3], nation: [4], award: [11], comp: [12, 16] };
@@ -436,7 +440,7 @@ function writeNames(input, names, N) {
     const refs = guard.nickRefs(b).filter(v => !blkRange || v < blkRange[0] || v >= blkRange[1]);
     const floor = refs.length ? refs[refs.length - 1] - NICK_VA + NICK_FILE + 0x400 : NICK_FILE;
     let at = -1, run = 0;
-    for (let o = NICK_END - 1 - 0x4000; o >= Math.max(floor, NICK_FILE); o--) {   // 16 KB of empty room stay above the texts: code that reads a fixed length from a name must not run off the end of the section
+    for (let o = NICK_END - 1 - ROOM_ABOVE; o >= Math.max(floor, NICK_FILE); o--) {
       if (b[o] === 0) { run++; if (run >= size + 32) { at = o + 16; break; } } else run = 0;
     }
     if (at < 0) throw new Error('There is not enough empty room in the exe for the new names.');
@@ -461,6 +465,7 @@ function writeNames(input, names, N) {
 }
 
 module.exports = {
+  setRoomAbove,
   TABLES, LABEL, HOW, SIGNATURE, pe, vaToOffset, offsetToVa, textAt, findLabelSites, fold, plain, likeness, align,
   readDatabase, readDatabaseWith, exeNames, analyse, areaState, writeNames, hasOurArea, nickBlock, SIGNATURE2,
 };

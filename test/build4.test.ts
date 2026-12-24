@@ -3,13 +3,13 @@ import * as assert from "node:assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { Database } from "../src/core/database";
+import { Database } from "../src/cm0102-core/db/database";
 import { deleteItem } from "../src/core/build4";
 import { preflightIssues } from "../src/core/preflight";
 import { addStadium, addCity } from "../src/core/build3";
 import { addClubs } from "../src/core/build";
-import * as S from "../src/core/schema";
-import { edValidate } from "../src/core/validate";
+import * as S from "../src/cm0102-core/db/schema";
+import { edValidate } from "../src/cm0102-core/db/validate";
 
 const CLEAN = process.env.CM_CLEAN_DATA;
 function copy(): string {
@@ -76,7 +76,7 @@ test("delete a person", { skip: !CLEAN }, () => {
 });
 
 import { edBoardSet, edBoardRemove, edBoardPeople, edNatContractGet, edNatContractSave, edNatTeamLabels, edLangGet, edLangSave, setupLines, setupWrite, edColumns } from "../src/core/build4";
-import { edClubList } from "../src/core/world";
+import { edClubList } from "../src/cm0102-core/db/world";
 import { edLoadChecks, edLoadFix } from "../src/core/loadapi";
 import "../src/core/api";
 

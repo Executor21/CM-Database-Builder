@@ -3,14 +3,14 @@ import * as assert from "node:assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { Database } from "../src/core/database";
+import { Database } from "../src/cm0102-core/db/database";
 import { renameKey, setExeName, makeExe, exeSettings, edContList, edContGet, edNameList, edNameGet, edNameSave, edNameAdd, cfgRead, cfgWrite, edFindPrefix } from "../src/core/build2";
 import { exeKeySlots } from "../src/core/exekeys";
-import { gameExesNear, exeKeyNames } from "../src/core/gameexe";
-import { KEY_SITES } from "../src/core/keysites";
-import { KEY_SLOTS } from "../src/core/gamekeys";
-import { edCompList } from "../src/core/world";
-import { edAwardList, edColours } from "../src/core/extras";
+import { gameExesNear, exeKeyNames } from "../src/cm0102-core/db/gameexe";
+import { KEY_SITES } from "../src/cm0102-core/db/keysites";
+import { KEY_SLOTS } from "../src/cm0102-core/db/gamekeys";
+import { edCompList } from "../src/cm0102-core/db/world";
+import { edAwardList, edColours } from "../src/cm0102-core/db/extras";
 
 const CLEAN = process.env.CM_CLEAN_DATA, EXE = process.env.CM_ORIGINAL_EXE;
 function game(): { dir: string; root: string } {
@@ -84,8 +84,8 @@ test("continents, names, cfg, type-ahead", { skip: !CLEAN }, () => {
 });
 
 import { addStadium, addCity, addCompetition, edClubStadium } from "../src/core/build3";
-import { edStadiumLookups } from "../src/core/extras";
-import { edCompList } from "../src/core/world";
+import { edStadiumLookups } from "../src/cm0102-core/db/extras";
+import { edCompList } from "../src/cm0102-core/db/world";
 test("new stadium, city and competition", { skip: !CLEAN }, () => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "cmb3-")); for (const f of fs.readdirSync(CLEAN!)) if (fs.statSync(path.join(CLEAN!, f)).isFile()) fs.copyFileSync(path.join(CLEAN!, f), path.join(d, f));
   const before = new Database(d), n0 = before.nations.length;
@@ -109,7 +109,7 @@ test("new stadium, city and competition", { skip: !CLEAN }, () => {
   assert.strictEqual(edClubStadium(d, club).id >= -1, true);
 });
 
-import { createBlank } from "../src/core/blank";
+import { createBlank } from "../src/core/api";
 test("new database from a database with wrong nation counters", { skip: !CLEAN }, () => {
   const src = fs.mkdtempSync(path.join(os.tmpdir(), "cmb4-")); for (const f of fs.readdirSync(CLEAN!)) if (fs.statSync(path.join(CLEAN!, f)).isFile()) fs.copyFileSync(path.join(CLEAN!, f), path.join(src, f));
   const nb = fs.readFileSync(path.join(src, "nation.dat")); nb.writeInt16LE(nb.readInt16LE(5 * 290 + 134) + 3, 5 * 290 + 134); fs.writeFileSync(path.join(src, "nation.dat"), nb);

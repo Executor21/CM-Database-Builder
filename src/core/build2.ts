@@ -3,17 +3,17 @@
 import * as fs from "fs";
 import * as path from "path";
 import { createHash } from "crypto";
-import { CMError, norm } from "./binary";
-import { Database, readJournal } from "./database";
-import { decodeText, encodeText } from "./text";
-import * as S from "./schema";
-import { withKeyRename, renameProblem, isKeyName, KeyKind } from "./rules";
+import { CMError, norm } from "../cm0102-core/db/binary";
+import { Database, readJournal } from "../cm0102-core/db/database";
+import { decodeText, encodeText } from "../cm0102-core/db/text";
+import * as S from "../cm0102-core/db/schema";
+import { withKeyRename, renameProblem, isKeyName, KeyKind } from "../cm0102-core/db/rules";
 import { exeKeySlots, renameExeKeys } from "./exekeys";
-import { ORIGINAL_EXE_SHA256, gameExesNear } from "./gameexe";
+import { ORIGINAL_EXE_SHA256, gameExesNear } from "../cm0102-core/db/gameexe";
 import { renameNation } from "./build";
-import { edClubSave, edCompSave } from "./world";
-import { edAwardSave, edColourSave } from "./extras";
-import { filterEuroCfg, euroNations } from "./eurocfg";
+import { edClubSave, edCompSave } from "../cm0102-core/db/world";
+import { edAwardSave, edColourSave } from "../cm0102-core/db/extras";
+import { filterEuroCfg, euroNations } from "../cm0102-core/db/eurocfg";
 
 const low = (s: string) => String(s ?? "").trim().toLowerCase();
 const noJournal = (dir: string) => { const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`); };

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { adaptPlan, adaptApply, words, similarity } from "../src/core/adapt";
+import { adaptPlan, adaptApply, words, similarity } from "../src/cm0102-core/db/adapt";
 
 const SYN = path.join(path.resolve(__dirname, ".."), "testdata");
 const OLD = "/mnt/project-files/CM/00-01/Data";            // the original CM 00/01 database, if this machine has it

@@ -4,9 +4,9 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { dbInfo, edList, edGet, edSave, edDelete, readHistory, encodeHistory, HistRec, edNameIndexCheck, edRepairNameIndex } from "../src/core/api";
-import { readIndex, writeIndex } from "../src/core/blank";
-import { Database } from "../src/core/database";
-import { isKeyName, renameProblem, minClubs, gameRuleProblems } from "../src/core/rules";
+import { readIndex, writeIndex } from "../src/cm0102-core/db/blank";
+import { Database } from "../src/cm0102-core/db/database";
+import { isKeyName, renameProblem, minClubs, gameRuleProblems } from "../src/cm0102-core/db/rules";
 
 const SYN = path.resolve(__dirname, "..", "testdata");
 
@@ -194,7 +194,7 @@ for (const v of ["v1", "v2"] as const) test(`${v}: change job: staff -> player, 
 
 for (const v of ["v1", "v2"] as const) test(`${v}: change role works when the database already has records that belong to nobody`, async () => {
   const { edConvert, edOrphans } = await import("../src/core/api") as any;
-  const { defaultPlayer } = await import("../src/core/importer");
+  const { defaultPlayer } = await import("../src/cm0102-core/db/importer");
   const d = withHistory(v);
   const db = new Database(d);   // add a player record no person points at (as some edited databases have)
   db.sbuf = Buffer.concat([db.sbuf.subarray(0, db.pfOff), defaultPlayer(db.nPl), db.sbuf.subarray(db.pfOff)]);

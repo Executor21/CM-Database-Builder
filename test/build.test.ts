@@ -4,8 +4,8 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { addClubs, addNations } from "../src/core/build";
-import { Database } from "../src/core/database";
-import { edValidate } from "../src/core/validate";
+import { Database } from "../src/cm0102-core/db/database";
+import { edValidate } from "../src/cm0102-core/db/validate";
 
 function copy(src: string): string { const d = fs.mkdtempSync(path.join(os.tmpdir(), "cmb-")); for (const f of fs.readdirSync(src)) if (fs.statSync(path.join(src, f)).isFile()) fs.copyFileSync(path.join(src, f), path.join(d, f)); return d; }
 

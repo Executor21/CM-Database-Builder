@@ -4,12 +4,12 @@
 // used somewhere that would be left pointing to nothing, the delete is REFUSED with the reason, and the user changes that first.
 import * as fs from "fs";
 import * as path from "path";
-import { CMError, norm } from "./binary";
-import { Database, readJournal } from "./database";
-import { decodeText } from "./text";
-import { edDelete, HIST_FILE, HIST_SIZE } from "./editor";
-import { KEY_SLOTS } from "./gamekeys";
-import * as S from "./schema";
+import { CMError, norm } from "../cm0102-core/db/binary";
+import { Database, readJournal } from "../cm0102-core/db/database";
+import { decodeText } from "../cm0102-core/db/text";
+import { edDelete, HIST_FILE, HIST_SIZE } from "../cm0102-core/db/editor";
+import { KEY_SLOTS } from "../cm0102-core/db/gamekeys";
+import * as S from "../cm0102-core/db/schema";
 
 const ST = 78, CI = 56, CO = 107, T_CLUB = 0, T_STADIUM = 5, T_CITY = 21;
 const noJournal = (dir: string) => { const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`); };

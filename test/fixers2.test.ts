@@ -4,10 +4,10 @@ import assert from "node:assert/strict";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { Database } from "../src/core/database";
-import * as S from "../src/core/schema";
-import { edValidate, edValidateFix } from "../src/core/validate";
-import { dobOutOfRange, fixClubNation, fixDobRange, fixNoPlace } from "../src/core/fixers2";
+import { Database } from "../src/cm0102-core/db/database";
+import * as S from "../src/cm0102-core/db/schema";
+import { edValidate, edValidateFix } from "../src/cm0102-core/db/validate";
+import { dobOutOfRange, fixClubNation, fixDobRange, fixNoPlace } from "../src/cm0102-core/db/fixers2";
 
 const SYN = path.join(path.resolve(__dirname, ".."), "testdata");
 function tmpCopy(v: string): string {
@@ -50,7 +50,7 @@ test("3.6: fixNoPlace on a clean database changes nothing", () => {
 });
 
 test("3.7: the names of CM0102Patcher's Update names are known (UEFA Cup = UEFA Europa League, European Super Cup = UEFA Super Cup)", async () => {
-  const { UPDATE_NAMES } = await import("../src/core/updatenames");
+  const { UPDATE_NAMES } = await import("../src/cm0102-core/db/updatenames");
   const m = new Map(UPDATE_NAMES.comp.map(([o, n]) => [o.toLowerCase(), n]));
   assert.equal(m.get("uefa cup"), "UEFA Europa League");
   assert.equal(m.get("european super cup"), "UEFA Super Cup");

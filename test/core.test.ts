@@ -4,14 +4,14 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import { spawnSync } from "child_process";
-import * as S from "../src/core/schema";
-import { norm } from "../src/core/binary";
+import * as S from "../src/cm0102-core/db/schema";
+import { norm } from "../src/cm0102-core/db/binary";
 import ExcelJS from "exceljs";
 import { dbInfo, exportTable, importFile, createBlank, exportAnnotated } from "../src/core/api";
-import { Database } from "../src/core/database";
-import { readTable, writeTable, DATE_COLS, dmy } from "../src/core/tableio";
-import { buildRows, columnsFor, staffRow } from "../src/core/rows";
-import { ATTR_NAMES } from "../src/core/schema";
+import { Database } from "../src/cm0102-core/db/database";
+import { readTable, writeTable, DATE_COLS, dmy } from "../src/cm0102-core/db/tableio";
+import { buildRows, columnsFor, staffRow } from "../src/cm0102-core/db/rows";
+import { ATTR_NAMES } from "../src/cm0102-core/db/schema";
 
 const ROOT = path.resolve(__dirname, "..");
 const SYN = path.join(ROOT, "testdata");
@@ -260,7 +260,7 @@ test("annotated export marks error and fixed rows", async () => {
 });
 
 test("excel serial numbers are accepted as dates", async () => {
-  const { parseDate } = await import("../src/core/dates");
+  const { parseDate } = await import("../src/cm0102-core/db/dates");
   assert.equal(parseDate("28167"), "1977-02-11");
   assert.equal(parseDate("35066"), "1996-01-02");
 });
@@ -285,14 +285,14 @@ test("ignoreStaffId creates everyone as new even when the id exists", async () =
 });
 
 test("club names match regardless of accents / special characters, long or short name", async () => {
-  const { norm, loose } = await import("../src/core/binary");
+  const { norm, loose } = await import("../src/cm0102-core/db/binary");
   assert.equal(norm("Atlético Sport Aviação"), norm("Atletico Sport Aviacao"));
   assert.equal(norm("Montpellier Hérault SC"), norm("montpellier herault sc"));
   assert.equal(loose("RAA La Louvièroise"), loose("RAA La Louvieroise"));
 });
 
 test("fuzzy club names: unknown characters and doubled letters, only when unambiguous", async () => {
-  const { fuzzyFind } = await import("../src/core/importer");
+  const { fuzzyFind } = await import("../src/cm0102-core/db/importer");
   const m = new Map<string, number>([["br¤ndbyernes if", 1], ["rot-weiss oberhausen", 2], ["silkeborg if", 3], ["bor¤ndbyernes x", 4]]);
   assert.equal(fuzzyFind(m, "Brondbyernes IF"), 1);
   assert.equal(fuzzyFind(m, "Rot-Weis Oberhausen"), 2);
@@ -301,7 +301,7 @@ test("fuzzy club names: unknown characters and doubled letters, only when unambi
 });
 
 test("fuzzy names: degraded spellings resolve by a small unique edit distance", async () => {
-  const { fuzzyFind } = await import("../src/core/importer");
+  const { fuzzyFind } = await import("../src/cm0102-core/db/importer");
   const m = new Map<string, number>([["brondbyernes idraets forening", 1], ["stabaek if", 2], ["stabaek if b", 3], ["surinam", 4], ["ithrottafelag akranes", 5]]);
   assert.equal(fuzzyFind(m, "Brondbyernes Idrats Forening"), 1);
   assert.equal(fuzzyFind(m, "Stabak IF"), 2);
@@ -363,7 +363,7 @@ test("dates are exported as DD/MM/YYYY (csv text, xlsx date cells) and read back
   const t = await readTable(path.join(out, "p.csv"));
   const dob = t.rows.map(r => r.dob).find(x => x);
   assert.match(dob!, /^\d{2}\/\d{2}\/\d{4}$/);
-  const { parseDate } = await import("../src/core/dates");
+  const { parseDate } = await import("../src/cm0102-core/db/dates");
   assert.equal(parseDate("31/12/1999"), "1999-12-31");
   await exportTable(d, "players", path.join(out, "p.xlsx"), ";");
   const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(path.join(out, "p.xlsx"));
@@ -618,7 +618,7 @@ test("deletePeople removes people, renumbers, empties the history and leaves a c
 
 test("interrupted write: journal is reported, blocks further writes and disappears after restoring the backup", async () => {
   const { restoreBackup, listBackups } = await import("../src/core/api");
-  const { JOURNAL } = await import("../src/core/database");
+  const { JOURNAL } = await import("../src/cm0102-core/db/database");
   const d = tmpCopy("v2"), f = path.join(d, "x.csv"), orig = fs.readFileSync(path.join(d, "staff.dat"));
   const p0 = buildRows(new Database(d), "players")[0];
   fs.writeFileSync(f, `staff_id;ca\n${p0.staff_id};${Number(p0.ca) === 77 ? 78 : 77}\n`);
@@ -662,7 +662,7 @@ test("pruneBackups keeps the newest N backups only", async () => {
 });
 
 test("CSV files that are not UTF-8 (Excel ANSI) are decoded as Windows-1252 / Windows-1253", async () => {
-  const tio = await import("../src/core/tableio");
+  const tio = await import("../src/cm0102-core/db/tableio");
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "enc-")), f = path.join(d, "a.csv");
   fs.writeFileSync(f, Buffer.from("staff_id;first_name\r\n1;caf\xe9 Mu\xf1oz\r\n", "latin1"));
   let t = await tio.readTable(f); assert.equal(t.rows[0].first_name, "café Muñoz"); assert.equal(tio.lastCsvEncoding, "windows-1252");
@@ -833,7 +833,7 @@ test("3.0.11: a player row with a staff job (Coach) is created with player and s
 });
 
 test("text is Windows-1252: every byte reads and writes back to itself (3.0.14)", async () => {
-  const { decodeText, encodeText, canEncodeCp } = await import("../src/core/text");
+  const { decodeText, encodeText, canEncodeCp } = await import("../src/cm0102-core/db/text");
   for (let b = 1; b < 256; b++) {
     const s = decodeText(Buffer.from([b]), 0, 1);
     assert.equal(s.length, 1);
@@ -849,7 +849,7 @@ test("text is Windows-1252: every byte reads and writes back to itself (3.0.14)"
 });
 
 test("names saved as UTF-8 are found and repaired, also in player_setup.cfg (3.0.14)", async () => {
-  const { utf8Repair, edValidate, edValidateFix } = await import("../src/core/validate");
+  const { utf8Repair, edValidate, edValidateFix } = await import("../src/cm0102-core/db/validate");
   assert.equal(utf8Repair(Buffer.from("João", "utf8"))!.toString("latin1"), "João");
   assert.equal(utf8Repair(Buffer.from("João", "latin1")), null);          // already right
   assert.equal(utf8Repair(Buffer.from("Łukasz", "utf8")), null);              // Ł does not exist in the game

@@ -12,7 +12,7 @@ input,select,textarea{font:inherit;color:inherit;border:1px solid #b9c1cc;border
 input[type=checkbox]{width:16px;height:16px;padding:0;margin:0;accent-color:var(--blue);flex:none}
 input[readonly]{background:#f3f5f8;color:#3d4856}
 .pick input.pickin{background:#fff}
-.poplist em{float:right;color:var(--dim);font-style:normal;font-size:11px;margin-left:8px}.poplist div.on em{color:#d5e4fa}
+.popspace em{float:right;color:var(--dim);font-style:normal;font-size:11px;margin-left:8px}.popspace div.on em{color:#d5e4fa}
 input.bad{border-color:var(--bad);background:#fdf0ef}
 input.changed,select.changed{border-color:#d79a1e;background:#fffaf0}
 .hide{display:none!important}
@@ -59,7 +59,7 @@ input.changed,select.changed{border-color:#d79a1e;background:#fffaf0}
 .pick{display:flex;gap:4px;min-width:0}.pick input{flex:1}.pick button{width:28px;padding:0;flex:none}
 .pop{position:fixed;z-index:30;background:#fff;border:1px solid #9fb0c6;border-radius:8px;box-shadow:0 8px 26px rgba(20,35,60,.24);overflow:hidden;display:flex;flex-direction:column}
 .pop input{margin:8px;width:calc(100% - 16px)}
-.poplist{overflow:auto;max-height:290px}.poplist div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 11px;line-height:17px;cursor:default}.poplist div i{color:var(--dim);font-style:normal;margin-left:8px;font-size:12px}.poplist div.on{background:var(--blue);color:#fff}.poplist div.on i{color:#d5e4fa}
+.poplist{overflow-y:scroll;overflow-x:hidden;position:relative}.popspace{position:relative}.popspace div{position:absolute;left:0;right:0;height:25px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:4px 11px;line-height:17px;cursor:default}.popspace div i{color:var(--dim);font-style:normal;margin-left:8px;font-size:12px}.popspace div.on{background:var(--blue);color:#fff}.popspace div.on i{color:#d5e4fa}
 .popfoot{padding:4px 11px 6px;color:var(--dim);border-top:1px solid var(--soft);font-size:12px}
 .savebar{display:flex;align-items:center;gap:8px;padding:9px 18px;border-top:1px solid #e6cf9d;background:#fff9ea}.savebar span{flex:1;color:var(--warn)}.savebar span.bad{color:var(--bad);white-space:pre-wrap;user-select:text}
 .status{display:flex;gap:14px;align-items:center;border-top:1px solid var(--line);background:#fff;padding:3px 10px;min-height:31px}

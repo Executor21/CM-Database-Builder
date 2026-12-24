@@ -154,15 +154,23 @@ export function listClubs(dir: string, f: { text?: string; nation?: string; divi
 // ---------------------------------------------------------------- what the fields with a search box offer
 export type PickKind = "person" | "staffperson" | "club" | "nation" | "comp" | "stadium" | "city" | "natteam" | "continent";
 export interface Pick { /** what the saving functions expect */ value: string; label: string; info: string; id: number }
-/** the entries that match the typed text: those that start with it first */
-export function pickList(dir: string, kind: PickKind, text: string, limit = 60): { total: number; rows: Pick[] } {
-  const ix = indexOf(dir), { db } = ix, q = norm(text ?? "").trim(), qid = /^#?\d+$/.test(q) ? Number(q.replace("#", "")) : -1, all: (Pick & { key: string })[] = [];
-  const add = (id: number, label: string, info: () => string, value: string) => { const key = norm(label); if (label && (!q || id === qid || key.includes(q))) all.push({ id, label, info: "", value, key, get: info } as any); };
+type PickRow = Pick & { key: string; get: () => string };
+let lastPick: { ix: Index; kind: PickKind; text: string; all: PickRow[] } | null = null;
+/** The entries that match the typed text: those that start with it first, `limit` of them from `offset` on. The list of the last question stays in
+ *  memory, so the pages that follow while somebody scrolls through 140,000 people come at once; the first page is always read again. */
+export function pickList(dir: string, kind: PickKind, text: string, limit = 60, offset = 0): { total: number; rows: Pick[] } {
+  const ix = indexOf(dir), kept = offset > 0 && lastPick && lastPick.ix === ix && lastPick.kind === kind && lastPick.text === text ? lastPick.all : null;
+  const all = kept ?? pickAll(dir, ix, kind, text); lastPick = { ix, kind, text, all };
+  return { total: all.length, rows: all.slice(offset, offset + limit).map(r => ({ id: r.id, label: r.label, value: r.value, info: r.get() })) };
+}
+function pickAll(dir: string, ix: Index, kind: PickKind, text: string): PickRow[] {
+  const { db } = ix, q = norm(text ?? "").trim(), qid = /^#?\d+$/.test(q) ? Number(q.replace("#", "")) : -1, all: PickRow[] = [];
+  const add = (id: number, label: string, info: () => string, value: string) => { const key = norm(label); if (label && (!q || id === qid || key.includes(q))) all.push({ id, label, info: "", value, key, get: info }); };
   if (kind === "person" || kind === "staffperson") {
     const seen = new Set<number>();
     for (const [k, l] of [["players", ix.players], ["nonplayers", ix.nonplayers]] as const) for (const p of l) {
       if (kind === "staffperson" && (k === "players" || db.po(p.id) >= 0)) continue; if (seen.has(p.id) || (q && p.id !== qid && !p.key.includes(q))) continue; seen.add(p.id);
-      all.push({ id: p.id, label: p.name, key: p.key, value: `${p.name} (id ${p.id})`, info: "", get: () => [line(db, p, k).info, p.age > 0 ? "age " + p.age : ""].filter(Boolean).join(" · ") } as any);
+      all.push({ id: p.id, label: p.name, key: p.key, value: `${p.name} (id ${p.id})`, info: "", get: () => [line(db, p, k).info, p.age > 0 ? "age " + p.age : ""].filter(Boolean).join(" · ") });
     }
   } else if (kind === "club") for (let c = 0; c < db.nDom; c++) add(c, db.clubNames[c], () => [db.nationName(db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_NATION)), db.compName(ix.div[c])].filter(Boolean).join(" · "), db.clubNames[c]);
   else if (kind === "natteam") for (let c = 0; c < db.nNat; c++) { const u = c >= db.nNat / 2; add(db.nDom + c, db.clubName(db.nDom + c), () => (u ? "Under 21" : "Senior"), `${db.clubName(db.nDom + c)} ${u ? "(under 21)" : "(senior)"} (#${db.nDom + c})`); }
@@ -172,8 +180,7 @@ export function pickList(dir: string, kind: PickKind, text: string, limit = 60):
   else if (kind === "stadium") stadiumLabels(dir, db).forEach((s, i) => { const t = s.replace(/ \(#\d+\)$/, ""), k = t.indexOf(" — "); add(i, k > 0 ? t.slice(0, k) : t, () => (k > 0 ? t.slice(k + 3) : ""), s); });
   else if (kind === "continent") { const b = fs.readFileSync(path.join(dir, "continent.dat")); for (let i = 0; i < Math.floor(b.length / 198); i++) add(i, decodeText(b, i * 198 + 4, 27), () => "", decodeText(b, i * 198 + 4, 27)); }
   const start = (p: { key: string }) => (q && p.key.startsWith(q) ? 0 : 1);
-  all.sort((a, b) => start(a) - start(b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.id - b.id));
-  return { total: all.length, rows: all.slice(0, limit).map((r: any) => ({ id: r.id, label: r.label, value: r.value, info: r.get() })) };
+  return all.sort((a, b) => start(a) - start(b) || (a.key < b.key ? -1 : a.key > b.key ? 1 : a.id - b.id));
 }
 /** "Name (id 123)" for each number; a number that is nobody of this database stays as "(id 123)" */
 export function personNames(dir: string, ids: number[]): string[] { const { db } = indexOf(dir); return ids.map(i => (i < 0 ? "" : i < db.nStaff ? `${db.fullName(i)} (id ${i})` : `(id ${i})`)); }

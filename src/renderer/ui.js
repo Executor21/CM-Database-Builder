@@ -24,27 +24,51 @@
   UI.idIn = v => { const m = /\((?:id |#)(\d+)\)\s*$/.exec(String(v ?? "")); return m ? Number(m[1]) : -1; };
 
   // ---------------------------------------------------------------- the list with a search box
+  // The whole list is there from the start, with a scroll bar. Only the rows in sight are drawn and the rest comes a page at a time, so 140,000 people scroll like 200 nations.
+  const ROW = 25, PAGE = 200;
   let pop = null;
   UI.closePop = () => { if (pop) { pop.box.remove(); pop = null; } };
   function openPop(anchor, kind, first, choose, cancel) {
     UI.closePop();
-    const r = anchor.getBoundingClientRect(), w = Math.max(r.width, 380), q = h("input", { value: first ?? "", placeholder: T("Search…"), spellcheck: false }), list = h("div", { class: "poplist" }), foot = h("div", { class: "popfoot" });
-    const box = h("div", { class: "pop" }, q, list, foot); box.style.width = w + "px"; box.style.left = Math.min(r.left, innerWidth - w - 8) + "px";
-    if (r.bottom + 370 < innerHeight) box.style.top = r.bottom + 3 + "px"; else if (r.top > 370) box.style.bottom = innerHeight - r.top + 3 + "px"; else box.style.top = Math.max(6, innerHeight - 376) + "px";
-    document.body.append(box); const me = pop = { box, anchor }; let rows = [], on = 0, seq = 0, timer = null;
-    const mark = n => { on = Math.max(0, Math.min(rows.length - 1, n)); [...list.children].forEach((d, i) => d.classList.toggle("on", i === on)); list.children[on]?.scrollIntoView({ block: "nearest" }); };
+    const r = anchor.getBoundingClientRect(), w = Math.max(r.width, 380), q = h("input", { value: first ?? "", placeholder: T("Search…"), spellcheck: false }), space = h("div", { class: "popspace" }), list = h("div", { class: "poplist", tabIndex: -1 }, space), foot = h("div", { class: "popfoot" });
+    const box = h("div", { class: "pop" }, q, list, foot); box.style.width = w + "px"; box.style.left = Math.max(6, Math.min(r.left, innerWidth - w - 8)) + "px";
+    // below the field, above it when there is more room there, over it when both are too small
+    const below = innerHeight - r.bottom - 9, above = r.top - 9, REST = 78, room = Math.max(below, above);
+    if (room < REST + 8 * ROW) box.style.top = Math.max(6, innerHeight - REST - 12 * ROW - 6) + "px"; else if (below >= Math.min(above, REST + 12 * ROW)) box.style.top = r.bottom + 3 + "px"; else box.style.bottom = innerHeight - r.top + 3 + "px";
+    list.style.maxHeight = (room < REST + 8 * ROW ? 12 : Math.min(18, Math.floor(((box.style.top ? below : above) - REST) / ROW))) * ROW + "px";
+    document.body.append(box); const me = pop = { box, anchor }; let rows = [], total = 0, asked = new Set(), on = 0, seq = 0, timer = null, text = "", mouse = "";
+    const page = (offset, t) => (typeof kind === "function" ? kind(t) : UI.call("pickList", UI.dir(), kind, t, PAGE, offset));
+    const fail = e => { foot.textContent = UI.say(e.message); };
+    const draw = () => {
+      const a = Math.max(0, Math.floor(list.scrollTop / ROW) - 4), b = Math.min(total, Math.ceil((list.scrollTop + list.clientHeight) / ROW) + 4), out = [];
+      for (let i = a; i < b; i++) {
+        const x = rows[i]; if (!x) { more(i); continue; }
+        const d = h("div", { class: i === on ? "on" : "", title: x.info ? x.label + "\n" + x.info : x.label, onmousemove: e => { const at = e.clientX + "," + e.clientY; if (at === mouse) return; mouse = at; if (on !== i) { on = i; [...space.children].forEach(c => c.classList.toggle("on", c === d)); } }, onmousedown: e => { if (e.button === 0) take(x); } }, x.id >= 0 && h("em", { text: x.id }), x.label, x.info && h("i", { text: x.info }));
+        d.style.top = i * ROW + "px"; out.push(d);
+      }
+      space.replaceChildren(...out);
+    };
+    // row 0 is "(None)": row i is entry i - 1 of the list
+    const more = async i => {
+      const p = Math.floor((i - 1) / PAGE), n = seq; if (asked.has(p)) return; asked.add(p);
+      try { const res = await page(p * PAGE, text); if (n !== seq || pop !== me) return; res.rows.forEach((x, k) => { rows[p * PAGE + k + 1] = x; }); draw(); } catch (e) { if (n === seq && pop === me) fail(e); }
+    };
+    const mark = n => { on = Math.max(0, Math.min(total - 1, n)); const y = on * ROW; if (y < list.scrollTop) list.scrollTop = y; else if (y + ROW > list.scrollTop + list.clientHeight) list.scrollTop = y + ROW - list.clientHeight; draw(); };
     const take = x => { UI.closePop(); choose(x); };
     const load = async () => {
-      const n = ++seq;
+      const n = ++seq, t = q.value;
       try {
-        const res = typeof kind === "function" ? kind(q.value) : await UI.call("pickList", UI.dir(), kind, q.value, 80); if (n !== seq || pop !== me) return;
-        rows = [{ value: "", label: T("(None)"), info: "", id: -1 }, ...res.rows]; list.replaceChildren(...rows.map((x, i) => h("div", { onmousemove: () => { if (on !== i) mark(i); }, onmousedown: e => { e.preventDefault(); take(x); } }, x.id >= 0 && h("em", { text: x.id }), x.label, x.info && h("i", { text: x.info }))));
-        foot.textContent = res.total > res.rows.length ? T("{0} of {1}: type more letters to find the rest", UI.num(res.rows.length), UI.num(res.total)) : T("{0} found", UI.num(res.total)); mark(q.value.trim() && res.rows.length ? 1 : 0);
-      } catch (e) { foot.textContent = UI.say(e.message); }
+        const res = await page(0, t); if (n !== seq || pop !== me) return;
+        text = t; asked = new Set([0]); rows = [{ value: "", label: T("(None)"), info: "", id: -1 }, ...res.rows]; total = res.total + 1;
+        space.style.height = total * ROW + "px"; list.scrollTop = 0; foot.textContent = T("{0} found", UI.num(res.total)); mark(t.trim() && res.total ? 1 : 0);
+      } catch (e) { if (n === seq && pop === me) fail(e); }
     };
+    list.addEventListener("scroll", draw);
+    box.addEventListener("mousedown", e => { if (e.target !== q) e.preventDefault(); });   // the scroll bar and the rows leave the cursor in the search box
     q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 130); });
     q.addEventListener("keydown", e => {
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { mark(on + (e.key === "ArrowDown" ? 1 : -1)); e.preventDefault(); } else if (e.key === "PageDown" || e.key === "PageUp") { mark(on + (e.key === "PageDown" ? 10 : -10)); e.preventDefault(); }
+      const step = Math.max(1, Math.floor(list.clientHeight / ROW) - 1), go = { ArrowDown: on + 1, ArrowUp: on - 1, PageDown: on + step, PageUp: on - step, ...(e.ctrlKey ? { Home: 0, End: total - 1 } : {}) }[e.key];
+      if (go !== undefined) { e.preventDefault(); mark(go); }
       else if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); if (rows[on]) take(rows[on]); } else if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); UI.closePop(); cancel?.(); } else if (e.key === "Tab") { UI.closePop(); cancel?.(); }
     });
     q.addEventListener("blur", () => setTimeout(() => { if (pop === me && !box.contains(document.activeElement)) UI.closePop(); }, 120));

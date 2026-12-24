@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.6
+- **Every list opens whole**: nations, clubs, people, competitions, stadiums, cities and national teams show all their records with a scroll bar, in every field, filter and window. Until now a list showed the first 80 and asked for more letters. The search box is still there for those who want it.
+- The lists are taller, and Page Up, Page Down, Ctrl+Home and Ctrl+End move in them.
+- Import lists every wrong row of a file, without a limit of 25 or 400 lines on the screen.
+
 ## 2.5
 - **Swap Nation: seven more places**: France, Germany, Italy, Japan, Portugal, Scotland and Spain. Each club gets the place, the last division and the last position that the cups of the league ask for, as in the original database.
 - **Two nations change places by themselves**: choose Holland and Greece and each one plays in the league system of the other. No tick is needed any more.

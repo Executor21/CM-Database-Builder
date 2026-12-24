@@ -19,8 +19,8 @@ const CLUB_EMPTY_SLOTS: [number, number][] = [[155, 6], [191, 1], [195, 3], [207
 
 export interface NewClub { name: string; short?: string; nation: string; division?: string; reputation?: number; cash?: number; /** row of the file it came from (for messages) */ row?: number }
 export interface NewNation { name: string; short?: string; three: string; nationality?: string; like?: string; /** continent of the nation (default: the continent of the nation it is copied from) */ continent?: string; reputation?: number; row?: number }
-/** all the mistakes of a list at once (at most 25 lines), so a file is corrected in one go */
-function stopOn(errors: string[]): void { if (errors.length) throw new CMError((errors.length > 1 ? `${errors.length} problems, nothing was added:\n` : "") + errors.slice(0, 25).join("\n") + (errors.length > 25 ? `\n… and ${errors.length - 25} more` : "")); }
+/** all the mistakes of a list at once, so a file is corrected in one go */
+function stopOn(errors: string[]): void { if (errors.length) throw new CMError((errors.length > 1 ? `${errors.length} problems, nothing was added:\n` : "") + errors.join("\n")); }
 const C_STADIUM = 105, C_RIVALS = 179;
 export interface BuildResult { added: number; ids: number[]; backup: string; notes: string[] }
 

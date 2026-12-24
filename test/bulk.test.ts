@@ -24,6 +24,11 @@ test("lists: search, filter, jump, pickers, leagues", { skip: !CLEAN }, () => {
   assert.throws(() => api.staffPage(d, { kind: "players", nation: "Nowhere" }, 0, 5), /not in the database/);
   const p = api.pickList(d, "person", "henry"); assert.ok(/ \(id \d+\)$/.test(p.rows[0].value) && p.rows[0].info);
   assert.strictEqual(api.pickList(d, "club", "arsenal").rows[0].value, "Arsenal"); for (const x of ["nation", "comp", "stadium", "city", "natteam", "continent", "staffperson"] as const) assert.ok(api.pickList(d, x, "a").rows.length, x);
+  // scrolling: the pages of a list put together are the whole list, each entry once
+  for (const [kind, text] of [["nation", ""], ["club", ""], ["person", "son"]] as const) {
+    const all = api.pickList(d, kind, text, 1e9), got: string[] = []; assert.strictEqual(all.rows.length, all.total);
+    for (let o = 0; o < all.total; o += 200) got.push(...api.pickList(d, kind, text, 200, o).rows.map(r => r.value)); assert.deepStrictEqual(got, all.rows.map(r => r.value)); assert.strictEqual(new Set(all.rows.map(r => r.id)).size, all.total);
+  }
   const t = api.leagueTable(d), e = t.find(x => x.name === "English Premier Division")!; assert.strictEqual(e.clubs, 20); assert.strictEqual(e.need, 20); assert.strictEqual(e.empty, 0);
   assert.ok(api.listClubs(d, { division: "English Premier Division" }).length === 20); assert.ok(api.clubPeople(d, new Database(d).clubNames.indexOf("Arsenal")).length > 20);
 });

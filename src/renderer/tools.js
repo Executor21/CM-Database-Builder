@@ -147,7 +147,7 @@
   const KINDS = [["players", "Players"], ["nonplayers", "Staff"], ["newclubs", "New Clubs"], ["clubs", "Clubs That Are There (Change)"], ["newnations", "New Nations"]];
   A.import = guard(async file => {
     if (!(await ready())) return; const isP = v => /players/.test(v.kind); let checked = "";
-    const errors = r => { const l = (r.errors ?? []).map(say); return l.slice(0, 400).join("\n") + (l.length > 400 ? "\n" + T("… and {0} more", l.length - 400) : ""); };
+    const errors = r => (r.errors ?? []).map(say).join("\n");
     const d = dialog({ title: "Import From Excel / CSV", big: true, text: T("The first row has the names of the columns. Everything in the file is checked first: with one wrong row nothing is written, and all wrong rows are listed. An empty cell leaves the old value. Make Import File gives a ready file to fill in."), ok: "Check And Import",
       fields: [{ key: "file", label: "File", type: "path", filters: XF, value: typeof file === "string" ? file : "" }, { key: "kind", label: "What Is In The File", type: "select", options: KINDS.map(([a, b]) => [a, T(b)]), value: st.tab === "clubs" ? "newclubs" : st.tab === "nation" ? "newnations" : st.staffKind }, { key: "mode", label: "People Who Are There Already", type: "select", show: isP, options: [["merge", T("Change Them, Add The Rest")], ["update", T("Change Them Only (By staff_id)")], ["new", T("Add All As New People")]] }],
       buttons: [{ label: "Make Import File…", run: async v => A.template(isP(v) ? v.kind : /nation/.test(v.kind) ? "nations" : "clubs") }],

@@ -1,5 +1,8 @@
 # Changelog
 
+## 2.2
+- **cm0102-core 1.2** (shared library). Fix: the number of clubs is taken from index.dat, not from the length of club.dat. October 2003, October 2004 (2004T), Summer 2004 and September 2005 have 1-3 extra rows after the clubs, which moved the national teams of those four databases by 1-3 places; nothing changes for the other 66 databases (checked on all 70). Database fields have the names and signs of this tool in the library now (no change for you). All tests pass unchanged.
+
 ## 2.1
 - **The database code is now the shared library cm0102-core 1.0** (`src/cm0102-core/db`, a copy made by the library's `scripts/vendor.mjs`; no longer edited here). The Builder keeps only its own files (`src/core/build*.ts`, `exekeys`, `preflight`, `loadapi`) and sets its two rules in the library switches (a blank database keeps the latest season of every history; 16 KB of room above the new names in the exe).
 - Because the Builder now takes the newer shared files, Check has the 13 load checks of the Database Tool 6.1 and Adapt To CM0102 is the Database Tool's (Re-slot, the database's own exe names). Nothing else changed; the 141 tests of 2.0 pass unchanged.

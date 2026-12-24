@@ -66,7 +66,11 @@ export class Database {
     this.nbuf = this.need("nation.dat");
     this.cbuf = this.need("club.dat");
     this.ncbuf = this.need("nat_club.dat");
-    this.nDom = this.cbuf.length / S.CLUB_SIZE;
+    // the clubs are the rows index.dat counts: a few databases (October 2003, 2004T, Summer 2004, September 2005) have 1-3 extra rows
+    // after them, which are not clubs (the first national team is the row after the last counted club)
+    const clubTable = this.tables.find(t => t.name === "club.dat");
+    const clubRows = this.cbuf.length / S.CLUB_SIZE;
+    this.nDom = clubTable && clubTable.count > 0 && clubTable.count <= clubRows ? clubTable.count : clubRows;
     this.nNat = this.ncbuf.length / S.CLUB_SIZE;
     this.names = { first: this.need("first_names.dat"), second: this.need("second_names.dat"), common: this.need("common_names.dat") };
     this.nameList = { first: this.readNames("first"), second: this.readNames("second"), common: this.readNames("common") };

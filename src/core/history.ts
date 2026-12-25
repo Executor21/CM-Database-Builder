@@ -19,6 +19,7 @@ export const WRITERS: Record<string, string> = {
   addClubs: "Add Club", addNations: "Add Nation", addStadium: "Add Stadium", addCity: "Add City", addCompetition: "Add Competition", deleteItem: "Delete Item",
   generatePlayers: "Generate Players", generateStaff: "Generate Staff", fillClubs: "Fill Clubs", importNewClubs: "Import Clubs", importNewNations: "Import Nations", importPeople: "Import People", importFile: "Import Clubs",
   renameKey: "Rename", edLoadFix: "Fix Load Problems", edValidateFix: "Fix Problems", swapApply: "Swap Nation", swapLeagues: "Swap League",
+  importHistory: "Import History", moveDates: "Move Dates",
 };
 /** writes that are not changes of the open database (nothing to undo), or that log themselves */
 export const OTHER_WRITERS = new Set(["createBlank", "newDatabase", "saveDatabaseAs", "makeExe", "undo", "redo", "restoreTo", "restoreInterrupted", "deleteOldBackups", "exportList", "importTemplate"]);
@@ -46,8 +47,23 @@ export async function logged<T>(dir: string, fn: string, label: string, args: un
     }
     if (made.length) edLogAdd(dir, { action: fn, summary: (WRITERS[fn] ?? fn) + (label ? ": " + label : ""), backups: made });
   };
+  /** the check after the write (or the write itself) failed: the files go back to what they were, as if nothing had been done */
+  const putBack = () => {
+    const j = readJournal(dir), made = names(dir).filter(n => !before.has(n)); if (j && !made.includes(j.backup)) return false;
+    let now = ""; if (made.length) now = goBackTo(dir, made[0]);
+    for (const f of files) { const a = was.get(f), b = read(f), p = path.join(dir, f); if (a ? !b || !a.equals(b) : !!b) { if (a) fs.writeFileSync(p, a); else fs.unlinkSync(p); } }
+    useNames(dir);
+    for (const n of [...made, now]) if (n) fs.rmSync(path.join(dir, "cm0102db_backup", n), { recursive: true, force: true });   // they hold the present files and the failed ones
+    return made.length > 0;
+  };
+  const had = !!readJournal(dir);   // an earlier write was interrupted: its backup is for the user to restore
   let r: T;
-  try { r = await run(); } catch (e) { try { if (!readJournal(dir)) finish(); } catch { /* the error of the write is the one to show */ } throw e; }
+  try { r = await run(); } catch (e: any) {
+    if (had || e?.restored) throw e;
+    const why = String(e?.message ?? e).replace(/\s*(?:-|:)?\s*restore the (?:latest )?backup\b.*$/is, "");
+    let back = false; try { back = putBack(); } catch (x: any) { try { if (!readJournal(dir)) finish(); } catch { /* the error of the write is the one to show */ } throw new CMError(`${why}\nThe database could not be put back by itself (${x?.message ?? x}): use Edit, Restore Backup.`); }
+    throw back ? new CMError(`${why}\nThe database is as it was before this change.`) : e;
+  }
   finish(); return r;
 }
 

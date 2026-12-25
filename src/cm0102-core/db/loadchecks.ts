@@ -80,12 +80,12 @@ export function historyMoreProblems(db: Database): string[] {
   return historyMissing(db, REF_HISTORY_COMPS.filter(n => !hard.has(low(n))), false).map(([, n]) => n);
 }
 /** gives every competition that lacks a winner one history row (the same rule as Adapt's HISTORY step: the clubs of highest reputation of its division, nation or continent) */
-export function fixHistoryWinners(db: Database, which: "hist_key" | "hist_more"): { added: number } {
+export function fixHistoryWinners(db: Database, which: "hist_key" | "hist_more", /** year of the new rows (Import History: before the start of the game) */ year?: number): { added: number } {
   const hard = new Set(HARD_HISTORY.map(low));
   const todo = which === "hist_key" ? historyMissing(db, HARD_HISTORY, true) : historyMissing(db, REF_HISTORY_COMPS.filter(n => !hard.has(low(n))), false);
   if (!todo.length) return { added: 0 };
   const ci = compInfo(db), ch = fileOf(db, "club_comp_history.dat"); if (!ch) return { added: 0 };
-  const nb = db.nbuf, rows = histRows(db), maxYear = rows.reduce((m, r) => (r.year > 1900 && r.year < 2100 ? Math.max(m, r.year) : m), 0) || 2001;
+  const nb = db.nbuf, rows = histRows(db), maxYear = year || rows.reduce((m, r) => (r.year > 1900 && r.year < 2100 ? Math.max(m, r.year) : m), 0) || 2001;
   const byDiv = new Map<number, number[]>(), byNat = new Map<number, number[]>(), byCont = new Map<number, number[]>();
   for (let i = 0; i < db.nDom; i++) {
     const d = db.cbuf.readInt32LE(i * CLUB + S.C_DIV), n = clubNation(db, i);

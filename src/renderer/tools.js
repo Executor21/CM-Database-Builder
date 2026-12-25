@@ -163,7 +163,7 @@
         const a = await APP.write(label, ...args, true); if (!a.ok) throw new Error(errors(a)); await APP.refresh(); return T("Imported.") + "\n" + text;
       } }); void checked; void d;
   });
-  A.template = guard(async kind => { if (!needDb()) return; const names = { players: "Players", nonplayers: "Staff", clubs: "New Clubs", nations: "New Nations" }; if (typeof kind !== "string") return dialog({ title: "Make Import File", text: T("An Excel file with the right columns, an explanation of each one and the lists of names that the database knows."), ok: "Save…", fields: [{ key: "kind", label: "For", type: "select", options: Object.entries(names).map(([a, b]) => [a, T(b)]) }], run: v => A.template(v.kind) }); const f = await window.cm.pickSave(T("Make Import File"), names[kind] + ".xlsx", [{ name: "Excel", extensions: ["xlsx"] }]); if (!f) return; const r = await callAs("", "importTemplate", st.dir, kind, f); window.cm.show(r.file); return T("Saved: {0}", r.file); });
+  A.template = guard(async kind => { if (!needDb()) return; const names = { players: "Players", nonplayers: "Staff", clubs: "New Clubs", nations: "New Nations", history: "Competition And Award History" }; if (typeof kind !== "string") return dialog({ title: "Make Import File", text: T("An Excel file with the right columns, an explanation of each one and the lists of names that the database knows."), ok: "Save…", fields: [{ key: "kind", label: "For", type: "select", options: Object.entries(names).map(([a, b]) => [a, T(b)]) }], run: v => A.template(v.kind) }); const f = await window.cm.pickSave(T("Make Import File"), names[kind] + ".xlsx", [{ name: "Excel", extensions: ["xlsx"] }]); if (!f) return; const r = await callAs("", "importTemplate", st.dir, kind, f, UI.lang); window.cm.show(r.file); return T("Saved: {0}", r.file); });
   A.export = guard(async () => {
     if (!needDb()) return; const k = { staff: st.staffKind, clubs: "clubs", nation: "nations", clcmp: "competitions" }[st.tab]; if (!k) return msg(T("Staff, clubs, nations and club competitions can be exported."), true); const sel = st.sel.size;
     const f = await window.cm.pickSave(T("Export List"), T(APP.kind().title) + " List.xlsx", [{ name: "Excel", extensions: ["xlsx"] }, { name: "CSV", extensions: ["csv"] }]); if (!f) return; msg(T("Working…")); const r = await callAs("", "exportList", st.dir, k, sel ? [...st.sel] : await APP.allIds(), f); msg(T("{0} rows were saved in {1}", num(r.rows), f)); window.cm.show(f);
@@ -217,6 +217,48 @@
         const r = await APP.write(p.sides.length > 1 ? `${a.slot} ↔ ${a.nation}` : `${a.slot} → ${a.nation}`, "swapApply", { ...a, names: own }); APP.forget(); await APP.refresh(); msg(T("The swap is done."));
         setTimeout(async () => { if ((await ask("The Swap Is Done", r.notes.map(say).join("\n") + (p.sides.some(x => x.newClubs.length) ? "\n\n" + T("To give the new clubs players and staff of their own: Tools > Fill Clubs With People.") : ""), ["Make Game Exe…", "Later"])) === 0) A.newExe(); }); return true;
       } });
+  }
+
+  // ---------------------------------------------------------------- Import History, Move Dates
+  const more = (title, l) => (l.length ? h("details", {}, h("summary", { text: `${T(title)} (${num(l.length)})` }), h("p", { class: "note", text: l.join(", ") })) : null);
+  A.importHistory = guard(async () => {
+    if (!(await ready())) return; const box = h("p", { class: "note" }), last = store.get("historyFile");
+    dialog({ title: "Import History", ok: "Show What Changes…", text: T("Winners, second and third places and awards from an Excel or CSV file. Places that are empty are filled in and seasons that are missing are added. Clubs are found by name. People who are not in the database go in as names only. You see everything first, and Undo brings it back."),
+      fields: [{ key: "file", label: "File", type: "path", filters: XF, value: last || "" }, { key: "what", label: "What To Import", type: "select", options: [["all", T("Competitions And Awards")], ["comps", T("Competitions Only")], ["awards", T("Awards Only")]] },
+        { key: "start", label: "The Game Starts In (Year)", placeholder: T("Empty: The Last Holders Stay") }, { key: "correct", label: "Correct Wrong Winners Too", type: "check", value: true }, { key: "checked", label: "Only Rows Marked As Checked", type: "check" }],
+      onchange: v => { box.textContent = v.start.trim() ? T("Everything after the last season before the start goes, so the winners of that season are the holders of the Super Cups. Give the same year in CM Start Year, and there keep the years of the competition history.") : T("The newest winner of every competition stays as it is, because the Super Cups and the European cups take their clubs from it. Later years of the file are left out."); }, body: box,
+      buttons: [{ label: "Make Import File…", run: async () => A.template("history") }],
+      run: async v => {
+        if (!v.file) throw new Error(T("Choose a file.")); store.set("historyFile", v.file); const a = { correct: v.correct === "1", onlyChecked: v.checked === "1", competitions: v.what !== "awards", awards: v.what !== "comps" }; if (v.start.trim()) a.start = int(v.start, 1900, 2100, "The Game Starts In (Year)");
+        const p = await call("previewHistory", st.dir, v.file, a); if (!p.lines.length) return T("Nothing to do: the database has everything that the file says."); setTimeout(() => historyPlan(v.file, a, p)); return true;
+      } });
+  });
+  function historyPlan(file, a, p) {
+    const holders = p.holders.map(x => T("{0}: {1} ({2}) is not in the database. Last holder: {3}", x.competition, x.wanted, x.year, x.instead || "-")), n = k => r => r[k] || "";
+    dialog({ title: "Import History", big: true, ok: "Import", text: [T("Seasons added: {0} · Filled in: {1} · Corrected: {2} · Removed: {3}", num(p.added), num(p.filled), num(p.corrected), num(p.removed)), p.people + p.linked ? T("People in awards: {0} are in the database, {1} go in as names.", num(p.linked), num(p.people)) : ""].filter(Boolean).join("\n"),
+      body: h("div", { class: "swapbox" }, warnText([...p.notes, ...holders]),
+        UI.table([{ label: "Competition Or Award", get: r => r.name }, { label: "Added", get: n("added"), right: true }, { label: "Filled In", get: n("filled"), right: true }, { label: "Corrected", get: n("corrected"), right: true }, { label: "Removed", get: n("removed"), right: true }, { label: "How A Season Is Stored", get: r => r.stored }, { label: "Last Holder Now", get: r => r.before }, { label: "Last Holder After", get: r => (r.changed ? r.after : T("The Same")) }], p.lines),
+        more("Clubs And Teams That Are Not In The Database: Their Seasons Are Left Out", p.missing.map(x => `${x.name} (${x.competition}, ${x.rows})`)), more("Competitions That Do Not Match The File: Nothing Is Taken", p.skipped), more("Names In The File That The Database Does Not Have", p.unknown)),
+      run: async () => { const r = await APP.write(file.split(/[\\/]/).pop(), "importHistory", file, a); await APP.refresh(); msg(r.notes.map(say)[0]); return true; } });
+  }
+  const DATES = [["clubcomps", "Club Competitions"], ["nationcomps", "National Competitions"], ["awards", "Awards"], ["births", "Dates Of Birth"], ["contracts", "Contracts"], ["careers", "Career Histories"]], isComp = k => /^(clubcomps|nationcomps|awards)$/.test(k);
+  A.moveDates = guard(async () => {
+    if (!(await ready())) return; const club = st.tab === "clubs" && st.rec ? APP.kind().nameOf(st.rec) : "", nation = st.tab === "nation" && st.rec ? APP.kind().nameOf(st.rec) : "", scope = club ? "club" : nation ? "nation" : "all";
+    const shown = (k, s) => (s === "all" || s === "nation" ? true : s === "club" ? !isComp(k) : false);
+    dialog({ title: "Move Dates", ok: "Show What Changes…", text: T("Moves many dates forward or back by whole years. The day and the month stay the same. You see everything first, and Undo brings it back."),
+      fields: [{ key: "scope", label: "Whose Dates", type: "select", value: scope, options: [["all", T("The Whole Database")], ["nation", T("One Nation")], ["club", T("The People Of One Club")], ["one", T("One Competition Or Award")]] },
+        { key: "nation", label: "Nation", type: "pick", kind: "nation", value: nation, show: v => v.scope === "nation" }, { key: "club", label: "Club", type: "pick", kind: "club", value: club, show: v => v.scope === "club" }, { key: "one", label: "Competition Or Award", type: "pick", kind: "history", show: v => v.scope === "one" },
+        ...DATES.map(([k, l]) => ({ key: k, label: l, type: "check", show: v => shown(k, v.scope) })), { key: "years", label: "Years (For Example -21 Or 3)" }],
+      run: async v => {
+        const s = v.scope, a = { years: int(v.years.replace(/^\+/, "").replace("−", "-"), -150, 150, "Years"), scope: s, what: s === "one" ? DATES.filter(x => isComp(x[0])).map(x => x[0]) : DATES.filter(([k]) => shown(k, s) && v[k] === "1").map(x => x[0]), name: s === "all" ? "" : v[s] };
+        const p = await call("previewMoveDates", st.dir, a); setTimeout(() => datesPlan(a, p)); return true;
+      } });
+  });
+  function datesPlan(a, p) {
+    const by = (a.years > 0 ? "+" : "") + a.years, who = a.name || T("The Whole Database");
+    dialog({ title: "Move Dates", big: true, ok: "Move", text: T("{0}: {1} years", who, by), body: h("div", { class: "swapbox" }, warnText(p.warnings),
+      UI.table([{ label: "What", get: r => T(DATES.find(x => x[0] === r.what)[1]) }, { label: "Records", get: r => r.count, right: true }, { label: "Years Now", get: r => r.before }, { label: "Years After", get: r => r.after }, { label: "For Example", get: r => r.examples.slice(0, 3).map(x => `${x.name}: ${x.before} → ${x.after}`).join(", ") }], p.parts.filter(x => x.count))),
+      run: async () => { const r = await APP.write(`${who} ${by}`, "moveDates", a); await APP.refresh(); msg(r.notes.map(say).join(" ")); return true; } });
   }
 
   // ---------------------------------------------------------------- the game exe

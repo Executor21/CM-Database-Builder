@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.8
+- **New, Import History (Tools):** winners, second and third places of competitions and awards from an Excel or CSV file. Empty places are filled in, missing seasons are added and wrong winners can be corrected. Everything is shown first, with the last holder of each competition before and after, and Undo brings it back.
+  - The newest winners stay as they are, because the Super Cups and the European cups take their clubs from them. With the year in which the game starts (for example 1980) everything after the last season before it goes.
+  - Write the season as 1981-82. The database stores it as 1981 for some leagues (Greece) and 1982 for others (England): the program finds how each competition counts and follows it.
+  - People who are not in the database go in as names only.
+  - Old clubs without a nation that become the last holders (Kastoria for 1980) get their nation back. Without it the game stops when it takes them into a cup.
+  - Make Import File gives a ready file with the columns, examples, a guide in English or Greek and all names of the database.
+- **New, Move Dates (Tools):** moves the years of competitions, awards, dates of birth, contracts and career histories forward or back: for the whole database, a nation, the people of a club, or one competition or award. With a preview and Undo. Day and month stay, and empty dates stay empty.
+- **A change that fails goes back by itself:** when the check after a write finds something wrong, the database returns to what it was before the change. Until now a message asked you to restore the backup.
+- Swap Nation uses the shared library now. It works as before.
+- Shared library cm0102-core 2.1.
+
 ## 2.7
 - **Fix, Names Of New Players In The Game:** a new name (new person, rename, import) no longer takes the names of its nation away. The game keeps only the last group of names of each nation, so after one new Polish name the new Polish players got foreign names. The people of the database keep their names, as before. Fault found by [maxevans60, CM 01/02 Bosman Edition](https://github.com/maxevans60/cm0102-bosman-edition).
 - **New Check With A Fix In Validate Database:** nations whose new players would get foreign names. Run it once on every database you made or changed with an earlier version. Games already started do not change.

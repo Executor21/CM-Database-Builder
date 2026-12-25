@@ -6,6 +6,8 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 - **Find** by name or id, with filters (nation, club, division, position, age, ability, contract) and conditions on any field.
 - **Many at once**: select people to change, delete or export; copy and paste attributes; fill a club, a division or a whole nation with players and staff.
 - **Excel / CSV**: ready import files with explanations, all wrong rows listed together, export of any list.
+- **Import History**: winners, second and third places and awards from Excel or CSV, up to the year in which the game starts. The last holders stay right.
+- **Move Dates**: the years of competitions, awards, births, contracts and careers, for the whole database, a nation, a club or one competition.
 - **Rename safely** nations, clubs, competitions and awards. The names are collected and one game exe is made at the end, from the original cm0102.exe.
 - **Swap League / Nation**: a nation takes the place of another one in the leagues that the game plays, two nations change places, or two divisions change their clubs. The clubs, competitions, awards and the exe change together.
 - **Undo, Redo and Restore Backup**: every change makes a backup first.

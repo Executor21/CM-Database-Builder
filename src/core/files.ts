@@ -5,6 +5,7 @@ import { CMError } from "../cm0102-core/db/binary";
 import { Database } from "../cm0102-core/db/database";
 import { createBlank } from "../cm0102-core/db/blank";
 import { makeTemplate } from "../cm0102-core/db/tools";
+import { historyTemplate } from "../cm0102-core/db/historytemplate";
 import { writeTable } from "../cm0102-core/db/tableio";
 import { decodeText } from "../cm0102-core/db/text";
 import { minClubs, divisionCounts } from "../cm0102-core/db/rules";
@@ -21,10 +22,11 @@ export function newDatabase(src: string, out: string): { summary: string[] } {
   return { summary };
 }
 
-export type TemplateKind = "clubs" | "nations" | "players" | "nonplayers";
+export type TemplateKind = "clubs" | "nations" | "players" | "nonplayers" | "history";
 /** an xlsx to fill in: the Data sheet has the right columns, the other sheets explain them and list the names that the database knows */
-export async function importTemplate(dir: string, kind: TemplateKind, file: string): Promise<{ file: string }> {
+export async function importTemplate(dir: string, kind: TemplateKind, file: string, lang: "en" | "el" = "en"): Promise<{ file: string }> {
   if (!/\.xlsx$/i.test(file)) file += ".xlsx";
+  if (kind === "history") return historyTemplate(dir, file, lang);
   if (kind === "players" || kind === "nonplayers") { await makeTemplate(file, kind, false, dir); return { file }; }
   const db = new Database(dir), sort = (l: string[]) => l.filter(Boolean).sort((a, b) => a.localeCompare(b)), counts = divisionCounts(db);
   const cb = fs.existsSync(path.join(dir, "continent.dat")) ? fs.readFileSync(path.join(dir, "continent.dat")) : Buffer.alloc(0);

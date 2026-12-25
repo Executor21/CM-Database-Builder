@@ -1,5 +1,5 @@
 // Swap League / Nation for the window: the database part is swap.ts; here the new names and the exe patch join the list from which the game exe is made.
-import { swapNations, swapChoices, isSwapPatch, previewNationSwap, previewLeagueSwap, swapLeagues, NationSwapArgs, NationSwapResult } from "./swap";
+import { swapNations, swapChoices, isSwapPatch, previewNationSwap, previewLeagueSwap, swapLeagues, NationSwapArgs, NationSwapResult } from "../cm0102-core/db/swap";
 import { norm, CMError } from "../cm0102-core/db/binary";
 import { readNames, writeNames, setExePatch, readPatches, RenameEntry, ExePatch } from "./names";
 import { exeKeySlots } from "./exekeys";
@@ -21,6 +21,6 @@ export function swapApply(dir: string, a: NationSwapArgs): { notes: string[]; ba
   } catch (e: any) {
     const made = backupList(dir).list.find(b => !had.has(b.name)); if (!made) throw e;
     restoreTo(dir, made.name); writeNames(dir, names); for (const p of readPatches(dir)) setExePatch(dir, p.id, null); for (const p of patches) setExePatch(dir, p.id, p);
-    throw new CMError(`the swap did not work and the database is as it was: ${e?.message ?? e}`);
+    throw Object.assign(new CMError(`the swap did not work and the database is as it was: ${e?.message ?? e}`), { restored: true });
   }
 }

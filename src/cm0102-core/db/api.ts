@@ -305,3 +305,6 @@ export async function exportAnnotated(dir: string, kind: ImportKind, file: strin
 }
 export * from "./setup";
 export * from "./adapt";
+export * from "./historyimport";
+export * from "./historytemplate";
+export * from "./movedates";

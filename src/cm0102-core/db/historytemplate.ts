@@ -11,7 +11,7 @@ const GUIDE: Record<"en" | "el", [string, string][]> = {
     ["What To Do", "Write one season per row: competitions in the sheet Competitions, awards in the sheet Awards. Keep the first row of each sheet. Then in CM Database Builder: Tools > Import History."],
     ["Examples", "The rows in blue are examples with real results. Delete them or leave them: they do no harm."],
     ["Competition, Award", "Needed. Exactly as in the sheets Competition Names and Award Names (there is a list in the cell)."],
-    ["Year", "Needed. The year in which the season ends: 1980 for 1979-80. If the database counts the years of a competition in another way (the Greek ones stand a year lower), the program finds it and follows."],
+    ["Season", "Needed. The whole season, 1981-82, or one year for what is played within a year (World Cup, awards, Swedish league). One year alone for a league or a cup means the year in which the season ends. How the database stores it (Greece: 1981 for 1981-82, England: 1982) is found by the program, and you see it before anything is written."],
     ["1st, 2nd, 3rd", "1st is needed, the other two may stay empty. A club, a nation or a person, depending on the row. The sheet Club Names has the clubs of the database."],
     ["Host", "Only for competitions of national teams: the nation that held it. May stay empty."],
     ["Points", "Only for awards: the votes of each one. May stay empty."],
@@ -25,7 +25,7 @@ const GUIDE: Record<"en" | "el", [string, string][]> = {
     ["Τι Κάνεις", "Γράψε μία χρονιά σε κάθε γραμμή: τις διοργανώσεις στο φύλλο Competitions, τα βραβεία στο φύλλο Awards. Η πρώτη γραμμή κάθε φύλλου μένει όπως είναι. Μετά, στο CM Database Builder: Εργαλεία > Εισαγωγή Ιστορικού."],
     ["Παραδείγματα", "Οι μπλε γραμμές είναι παραδείγματα με πραγματικά αποτελέσματα. Σβήσ' τες ή άφησέ τες, δεν πειράζουν."],
     ["Competition, Award", "Χρειάζεται. Ακριβώς όπως στα φύλλα Competition Names και Award Names (υπάρχει λίστα μέσα στο κελί)."],
-    ["Year", "Χρειάζεται. Το έτος που τελειώνει η περίοδος: 1980 για την 1979-80. Αν η βάση μετρά αλλιώς τις χρονιές μιας διοργάνωσης (οι ελληνικές είναι ένα έτος πίσω), το πρόγραμμα το βρίσκει και το ακολουθεί."],
+    ["Season", "Χρειάζεται. Ολόκληρη η περίοδος, 1981-82, ή ένα έτος για όσα παίζονται μέσα στον χρόνο (Μουντιάλ, βραβεία, σουηδικό πρωτάθλημα). Σκέτο έτος σε πρωτάθλημα ή κύπελλο σημαίνει το έτος που τελειώνει η περίοδος. Πώς το αποθηκεύει η βάση (Ελλάδα: 1981 για την 1981-82, Αγγλία: 1982) το βρίσκει το πρόγραμμα, και το βλέπεις πριν γραφτεί οτιδήποτε."],
     ["1st, 2nd, 3rd", "Ο 1ος χρειάζεται, οι άλλοι δύο μπορούν να μείνουν κενοί. Ομάδα, χώρα ή άτομο, ανάλογα με τη γραμμή. Στο φύλλο Club Names είναι οι ομάδες της βάσης."],
     ["Host", "Μόνο για διοργανώσεις εθνικών ομάδων: η χώρα που τη φιλοξένησε. Μπορεί να μείνει κενό."],
     ["Points", "Μόνο για βραβεία: οι ψήφοι του καθενός. Μπορεί να μείνει κενό."],
@@ -37,12 +37,12 @@ const GUIDE: Record<"en" | "el", [string, string][]> = {
   ],
 };
 export const HISTORY_COLUMNS = {
-  competitions: ["Competition", "Year", "1st", "2nd", "3rd", "Host", "Checked"],
-  awards: ["Award", "Year", "1st", "Points 1st", "2nd", "Points 2nd", "3rd", "Points 3rd", "Checked"],
+  competitions: ["Competition", "Season", "1st", "2nd", "3rd", "Host", "Checked"],
+  awards: ["Award", "Season", "1st", "Points 1st", "2nd", "Points 2nd", "3rd", "Points 3rd", "Checked"],
 };
 type Cells = (string | number)[];
-const COMP_EXAMPLES: Cells[] = [["English FA Cup", 1980, "West Ham United", "Arsenal", "", "", "Yes"], ["Greek Cup", 1980, "Kastoria", "Iraklis Salonika", "", "", "Yes"], ["FIFA World Cup", 1978, "Argentina", "Holland", "Brazil", "Argentina", "Yes"]];
-const AWARD_EXAMPLES: Cells[] = [["European Footballer of the Year", 1978, "Kevin Keegan", 87, "Hans Krankl", 81, "Rob Rensenbrink", 50, "Yes"]];
+const COMP_EXAMPLES: Cells[] = [["English FA Cup", "1979-80", "West Ham United", "Arsenal", "", "", "Yes"], ["Greek Cup", "1979-80", "Kastoria", "Iraklis Salonika", "", "", "Yes"], ["FIFA World Cup", "1978", "Argentina", "Holland", "Brazil", "Argentina", "Yes"]];
+const AWARD_EXAMPLES: Cells[] = [["European Footballer of the Year", "1978", "Kevin Keegan", 87, "Hans Krankl", 81, "Rob Rensenbrink", 50, "Yes"]];
 const BLUE = "FF1F5FA8", AWARD_SIZE = 101, LAST = 20000;
 
 export async function historyTemplate(dir: string, file: string, lang: "en" | "el" = "en"): Promise<{ file: string }> {
@@ -53,10 +53,10 @@ export async function historyTemplate(dir: string, file: string, lang: "en" | "e
   const comps = sort([...names("club_comp.dat", S.COMP_SIZE), ...names("nation_comp.dat", S.COMP_SIZE)]), awards = sort(names("staff_comp.dat", AWARD_SIZE));
   const head = (r: ExcelJS.Row) => r.eachCell(c => { c.font = { name: "Calibri", size: 11, bold: true, color: { argb: "FFFFFFFF" } }; c.fill = { type: "pattern", pattern: "solid", fgColor: { argb: BLUE } }; });
   const how = wb.addWorksheet(lang === "el" ? "Οδηγίες" : "Instructions"); how.columns = [{ width: 38 }, { width: 110 }];
-  for (const g of GUIDE[lang]) { const r = how.addRow(g); r.getCell(1).font = { name: "Calibri", size: 11, bold: true }; r.eachCell(c => { c.alignment = { wrapText: true, vertical: "top" }; }); if (g[1].length > 110) r.height = 32; }
+  for (const g of GUIDE[lang]) { const r = how.addRow(g); r.getCell(1).font = { name: "Calibri", size: 11, bold: true }; r.eachCell(c => { c.alignment = { wrapText: true, vertical: "top" }; }); if (g[1].length > 110) r.height = g[1].length > 220 ? 47 : 32; }
   const list = (name: string, cols: string[], rows: Cells[], from: string, known: string[]) => {
     const ws = wb.addWorksheet(name, { views: [{ state: "frozen", ySplit: 1 }] }), end = String.fromCharCode(64 + cols.length), rules = (ws as any).dataValidations;
-    ws.columns = cols.map(c => ({ width: c === "Competition" || c === "Award" ? 42 : /^\d|^Host$/.test(c) ? 28 : 12 })); head(ws.addRow(cols));
+    ws.columns = cols.map(c => ({ width: c === "Competition" || c === "Award" ? 42 : /^\d|^Host$/.test(c) ? 28 : 12 })); ws.getColumn(2).numFmt = "@"; head(ws.addRow(cols));   // text: Excel would make a date of 2001-02
     for (const r of rows) if (known.includes(String(r[0]))) ws.addRow(r.map(v => (v === "" ? null : v))).eachCell(c => { c.font = { name: "Calibri", size: 11, color: { argb: BLUE } }; });
     if (known.length) rules.add(`A2:A${LAST}`, { type: "list", allowBlank: true, showErrorMessage: false, formulae: [`'${from}'!$A$2:$A$${known.length + 1}`] });
     rules.add(`${end}2:${end}${LAST}`, { type: "list", allowBlank: true, showErrorMessage: false, formulae: ['"Yes,No"'] });

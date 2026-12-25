@@ -28,7 +28,7 @@ export interface HistoryArgs {
   /** leave out rows that the file marks as not confirmed by a second source */ onlyChecked?: boolean;
   /** default: both */ competitions?: boolean; awards?: boolean;
 }
-export interface HistoryLine { name: string; kind: Kind; /** years moved: stored = real + shift */ shift: number; added: number; filled: number; corrected: number; removed: number; before: string; after: string; changed: boolean }
+export interface HistoryLine { name: string; kind: Kind; /** years moved: stored = real + shift */ shift: number; /** how a year is stored, "1980-81 = 1980" */ stored: string; added: number; filled: number; corrected: number; removed: number; before: string; after: string; changed: boolean }
 export interface HistoryPlan {
   lines: HistoryLine[]; added: number; filled: number; corrected: number; removed: number; people: number; linked: number;
   /** clubs and teams of the file that the database does not have, with the number of rows that were left out for them */ missing: { name: string; rows: number; competition: string }[];
@@ -38,10 +38,16 @@ export interface HistoryPlan {
 }
 
 // ---------------------------------------------------------------- the file
-interface FileRow { name: string; year: number; who: string[]; points: number[]; host: string; /** 1 confirmed, 0 not marked, -1 not confirmed or doubtful */ check: number }
-interface FileData { comps: FileRow[]; awards: FileRow[]; marked: boolean; /** rows of a list of known faults (competition|real year): only those are put right when the file has such a list */ faults: Set<string> | null }
+interface FileRow { name: string; year: number; /** written as a season, "1981-82": year is the second one */ season: boolean; who: string[]; points: number[]; host: string; /** 1 confirmed, 0 not marked, -1 not confirmed or doubtful */ check: number }
+interface FileData { comps: FileRow[]; awards: FileRow[]; marked: boolean; /** rows of a list of known faults (competition|real year): only those are put right when the file has such a list */ faults: Set<string> | null; /** rows whose year cannot be read */ bad: string[] }
 const plain = (s: string) => norm(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ς/g, "σ").trim();
-const HEAD: [string, RegExp][] = [["comp", /^(διοργανωση|competition)\b|^διοργανωση/], ["award", /^(βραβειο|award)/], ["year", /^(ετοσ|year|season)$/], ["w0", /^(1οσ|1st|first|winner)$/], ["w1", /^(2οσ|2nd|second|runner-?\s?up)$/], ["w2", /^(3οσ|3rd|third)$/], ["host", /^(διοργανωτησ|host)$/], ["check", /^(ελεγχοσ|check(ed)?)$/], ["points", /^(βαθμοι|points|votes)( .*)?$/]];
+const HEAD: [string, RegExp][] = [["comp", /^(διοργανωση|competition)\b|^διοργανωση/], ["award", /^(βραβειο|award)/], ["year", /^(ετοσ|περιοδοσ|year|season|year or season)$/], ["w0", /^(1οσ|1st|first|winner)$/], ["w1", /^(2οσ|2nd|second|runner-?\s?up)$/], ["w2", /^(3οσ|3rd|third)$/], ["host", /^(διοργανωτησ|host)$/], ["check", /^(ελεγχοσ|check(ed)?)$/], ["points", /^(βαθμοι|points|votes)( .*)?$/]];
+/** "1980", or a season: "1981-82", "1981/82", "1981-1982", "81-82". Excel makes a date of "2001-02" when the cell is not text: that is read too */
+export function readSeason(t: string): { year: number; season: boolean } | null {
+  t = t.trim(); if (/^\d{4}$/.test(t)) return { year: Number(t), season: false };
+  const m = /^(\d{4}|\d{2})\s*[-–\/]\s*(\d{4}|\d{2})(?:-01)?$/.exec(t); if (!m) return null;
+  const first = m[1].length === 4 ? Number(m[1]) : (Number(m[1]) > 30 ? 1900 : 2000) + Number(m[1]), next = first + 1; return Number(m[2]) === (m[2].length === 4 ? next : next % 100) ? { year: next, season: true } : null;
+}
 function takeSheet(rows: string[][], out: FileData): boolean {
   const h = rows.findIndex(r => r.some(c => c.trim())); if (h < 0) return false;
   const at: Record<string, number> = {}, pts = [-1, -1, -1]; let last = -1;
@@ -52,16 +58,16 @@ function takeSheet(rows: string[][], out: FileData): boolean {
   const award = !("comp" in at); if (!("year" in at) || !("w0" in at) || (award && !("award" in at))) return false;
   const cell = (r: string[], i: number | undefined) => (i === undefined || i < 0 ? "" : String(r[i] ?? "").trim()), name = award ? at.award : at.comp;
   for (const r of rows.slice(h + 1)) {
-    const n = cell(r, name), y = Number(cell(r, at.year)); if (/^(not (awarded|held|played|completed)|no (winner|competition)|abandoned|cancelled|δεν )/i.test(cell(r, at.w0))) continue; if (!n || !Number.isInteger(y) || y < 1850 || y > 2100) continue;
+    const n = cell(r, name), when = readSeason(cell(r, at.year)), y = when?.year ?? 0; if (/^(not (awarded|held|played|completed)|no (winner|competition)|abandoned|cancelled|δεν )/i.test(cell(r, at.w0))) continue; if (!n) continue; if (!when || y < 1850 || y > 2100) { out.bad.push(`${n}: ${cell(r, at.year) || "-"}`); continue; }
     const c = plain(cell(r, at.check)); if (c) out.marked = true;
     const check = !c ? 0 : /^(επιβεβαιωθηκε|διορθωθηκε|προστεθηκε|confirmed|corrected|added|yes|ναι)/.test(c) ? 1 : /^(μονο στη|ελεγξτε|unconfirmed|only|no\b|οχι)/.test(c) ? -1 : 0;
-    (award ? out.awards : out.comps).push({ name: n, year: y, who: [0, 1, 2].map(k => cell(r, at["w" + k])), points: pts.map(i => { const v = Number(cell(r, i)); return cell(r, i) && Number.isInteger(v) && Math.abs(v) <= 1000000 ? v : 0; }), host: cell(r, at.host), check });
+    (award ? out.awards : out.comps).push({ name: n, year: y, season: when.season, who: [0, 1, 2].map(k => cell(r, at["w" + k])), points: pts.map(i => { const v = Number(cell(r, i)); return cell(r, i) && Number.isInteger(v) && Math.abs(v) <= 1000000 ? v : 0; }), host: cell(r, at.host), check });
   }
   return true;
 }
 const text = (v: any): string => (v === null || v === undefined ? "" : typeof v === "object" ? (Array.isArray(v.richText) ? v.richText.map((x: any) => x.text).join("") : v instanceof Date ? v.toISOString().slice(0, 10) : String(v.result ?? v.text ?? "")) : String(v));
 export async function readHistoryFile(file: string): Promise<FileData> {
-  const out: FileData = { comps: [], awards: [], marked: false, faults: null }; let ok = false;
+  const out: FileData = { comps: [], awards: [], marked: false, faults: null, bad: [] }; let ok = false;
   if (/\.xlsx$/i.test(file)) {
     const wb = new ExcelJS.Workbook(); await wb.xlsx.readFile(file);
     for (const ws of wb.worksheets) { const rows: string[][] = []; ws.eachRow(r => { const v = r.values as any[]; rows.push(Array.from({ length: Math.max(0, v.length - 1) }, (_, i) => text(v[i + 1]))); }); if (takeSheet(rows, out)) ok = true; }
@@ -109,6 +115,9 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
   const miss = (name: string, competition: string) => { const k = norm(name), m = missing.get(k); if (m) m.rows++; else missing.set(k, { name, rows: 1, competition }); };
   const group = (rows: FileRow[]) => { const m = new Map<string, Map<number, FileRow>>(), dup = new Map<string, Set<number>>(); for (const r of rows) { if (a.onlyChecked && data.marked && r.check < 1 && r.check !== 0) continue; const k = norm(r.name); let g = m.get(k); if (!g) m.set(k, (g = new Map())); const o = g.get(r.year); if (o && o.who[0] !== r.who[0] && r.check < 0) { (dup.get(k) ?? dup.set(k, new Set()).get(k)!).add(r.year); continue; } g.set(r.year, r); } for (const [k, ys] of dup) for (const y of ys) if (m.get(k)!.get(y)!.check < 0) m.get(k)!.delete(y); return m; };
 
+  /** a Super Cup of the season 1981-82 is played in 1981 */
+  const atStart = (m: Map<number, FileRow> | undefined, first: boolean) => (m && first && [...m.values()].some(r => r.season) ? new Map([...m.values()].map(r => (r.season ? { ...r, year: r.year - 1, season: false } : r)).map(r => [r.year, r] as [number, FileRow])) : m);
+
   // ---- competitions
   const clubKeys = new Map<string, number[]>(), addKey = (m: Map<string, number[]>, k: string, i: number) => { if (!k) return; const l = m.get(k); if (!l) m.set(k, [i]); else if (!l.includes(i)) l.push(i); };
   db.clubNames.forEach((n, i) => { addKey(clubKeys, loose(n), i); addKey(clubKeys, loose(db.clubShort[i]), i); });
@@ -133,7 +142,7 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
     for (const kind of ["club", "nation"] as const) {
       const rows = rowsOf(kind), base = kind === "club" ? 0 : nClubComp, n = kind === "club" ? nClubComp : nNatComp, b = kind === "club" ? cc : nc, mine = new Map<number, Row[]>();
       for (const r of rows) { const l = mine.get(r.comp); if (l) l.push(r); else mine.set(r.comp, [r]); }
-      const todo = Array.from({ length: n }, (_, i) => { const name = decodeText(b, i * COMP + 4, 51), nat = b.readInt32LE(i * COMP + 93); return { id: base + i, name, nat, old: mine.get(base + i) ?? [], file: files.get(norm(name)) }; }).filter(c => c.name && (c.file || (c.old.length && a.start !== undefined)));
+      const todo = Array.from({ length: n }, (_, i) => { const name = decodeText(b, i * COMP + 4, 51), nat = b.readInt32LE(i * COMP + 93); return { id: base + i, name, nat, old: mine.get(base + i) ?? [], file: atStart(files.get(norm(name)), openAtStart(name, db.nationName(nat))) }; }).filter(c => c.name && (c.file || (c.old.length && a.start !== undefined)));
       const u21 = (c: { name: string; old: Row[] }) => { const won = c.old.map(r => r.buf.readInt32LE(10)).filter(w => w >= db.nDom); return won.length ? won.filter(w => w >= db.nDom + half).length * 2 > won.length : /under|u-?2[13]/i.test(c.name); };
       const teamOf = (c: { name: string; nat: number; old: Row[] }, under: boolean) => (nm: string): number => { if (!nm) return -1; if (kind === "club") return findClub(nm, c.nat); const k = natKeys.get(loose(nm)); return k === undefined ? -1 : db.nDom + (under ? half : 0) + k; };
       // the years first: with them the names that the file writes differently can be learnt from the years that both have
@@ -151,9 +160,9 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
       }
       const done = new Map<number, Row[]>();
       for (const c of todo) {
-        used.add(norm(c.name)); const known = shifts.get(c.id), s = known ?? usual(c.nat), team = teamOf(c, u21(c)), last = newest(c.old), nation = db.nationName(c.nat);
+        used.add(norm(c.name)); const known = shifts.get(c.id), nation = db.nationName(c.nat), s = known ?? (openAtStart(c.name, nation) ? 0 : usual(c.nat)), team = teamOf(c, u21(c)), last = newest(c.old);   // a cup at the start of the season has the same year in both ways of counting
         const cap = a.start !== undefined ? a.start + s - (openAtStart(c.name, nation) ? 1 : 0) : last ? last.year : Math.max(...[...mine.values()].flat().map(r => (r.year < 2200 ? r.year : 0)), 0) - 1;
-        const keep = c.old.filter(r => r.year <= cap), line: HistoryLine = { name: c.name, kind, shift: s, added: 0, filled: 0, corrected: 0, removed: c.old.length - keep.length, before: label(kind, last), after: "", changed: false }, have = new Map<number, Row[]>();
+        const keep = c.old.filter(r => r.year <= cap), line: HistoryLine = { name: c.name, kind, shift: s, stored: kind === "nation" || openAtStart(c.name, nation) ? `1980 = ${1980 + s}` : `1980-81 = ${1981 + s}`, added: 0, filled: 0, corrected: 0, removed: c.old.length - keep.length, before: label(kind, last), after: "", changed: false }, have = new Map<number, Row[]>();
         for (const r of keep) { const l = have.get(r.year); if (l) l.push(r); else have.set(r.year, [r]); }
         if (c.file && known === null && c.old.length) plan.skipped.push(c.name);
         else if (c.file) for (const x of c.file.values()) {
@@ -205,7 +214,7 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
       used.add(norm(c.name)); const s = shifts.get(c.id) ?? usual, last = newest(c.old);
       // awards of a season are given before a July start, those of a calendar year after it: only the first ones have the newest year of the database
       const season = !!last && last.year === max, cap = a.start !== undefined ? a.start + s - (season ? 0 : 1) : Math.max(last?.year ?? 0, max - 2);
-      const keep = c.old.filter(r => r.year <= cap), say = (r: Row | undefined) => (r ? `${r.year}: ${nameAt(r, 0) || "-"}` : ""), line: HistoryLine = { name: c.name, kind: "award", shift: s, added: 0, filled: 0, corrected: 0, removed: c.old.length - keep.length, before: say(last), after: "", changed: false };
+      const keep = c.old.filter(r => r.year <= cap), say = (r: Row | undefined) => (r ? `${r.year}: ${nameAt(r, 0) || "-"}` : ""), line: HistoryLine = { name: c.name, kind: "award", shift: s, stored: `1980 = ${1980 + s}`, added: 0, filled: 0, corrected: 0, removed: c.old.length - keep.length, before: say(last), after: "", changed: false };
       if (c.file) for (const x of c.file.values()) {
         const y = x.year + s, was = keep.filter(r => r.year === y); if (y > cap || y < 1 || !fit(x.who[0])) continue;
         if (!was.length) { const r = Buffer.alloc(SH); r.writeInt32LE(c.id, 4); r.writeUInt16LE(y, 8); [0, 1, 2].forEach(k => put(r, k, x.who[k], x.year, x.points[k])); keep.push({ comp: c.id, year: y, buf: r, isNew: true }); line.added++; continue; }
@@ -239,6 +248,7 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
   for (const x of plan.holders) x.instead = plan.lines.find(l => l.name === x.competition && l.kind !== "award")?.after ?? "";
   for (const l of plan.lines) { plan.added += l.added; plan.filled += l.filled; plan.corrected += l.corrected; plan.removed += l.removed; }
   plan.lines.sort((x, y) => x.name.localeCompare(y.name)); plan.missing = [...missing.values()].sort((x, y) => y.rows - x.rows || x.name.localeCompare(y.name)); plan.unknown = [...unknown].sort((x, y) => x.localeCompare(y));
+  if (data.bad.length) plan.notes.push(`${data.bad.length} rows were left out, their year cannot be read (${data.bad.slice(0, 5).join(", ")}${data.bad.length > 5 ? "…" : ""}): write 1980 or 1980-81.`);
   const moved = plan.lines.filter(l => l.shift && (l.added || l.filled || l.corrected)); if (moved.length) plan.notes.push(`${moved.length} competitions or awards count their years in another way here (${moved.slice(0, 6).map(l => `${l.name} ${l.shift > 0 ? "+" : ""}${l.shift}`).join(", ")}${moved.length > 6 ? "…" : ""}): the new rows follow it.`);
   return { plan, out, db };
 }

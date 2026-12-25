@@ -473,6 +473,7 @@ window.LANG_EL = {
   "Remove This Line": "Αφαίρεση Γραμμής",
   "Rename": "Μετονομασία",
   "Rename Nation": "Μετονομασία Χώρας",
+  "The name has no nation: the game keeps only names that stand together, and one alone would take the place of all the names of the nation.": "Το όνομα έμεινε χωρίς χώρα: το παιχνίδι κρατά μόνο ονόματα που είναι μαζί, και ένα μόνο του θα έπαιρνε τη θέση όλων των ονομάτων της χώρας.",
   "Renamed.": "Η μετονομασία έγινε.",
   "Reputation": "Φήμη",
   "Reputation (0-20)": "Φήμη (0-20)",

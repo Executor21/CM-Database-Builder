@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.7
+- **Fix, Names Of New Players In The Game:** a new name (new person, rename, import) no longer takes the names of its nation away. The game keeps only the last group of names of each nation, so after one new Polish name the new Polish players got foreign names. The people of the database keep their names, as before. Fault found by [maxevans60, CM 01/02 Bosman Edition](https://github.com/maxevans60/cm0102-bosman-edition).
+- **New Check With A Fix In Validate Database:** nations whose new players would get foreign names. Run it once on every database you made or changed with an earlier version. Games already started do not change.
+- **First, Second And Common Names:** a new name, or another nation for a name, is kept without a nation when it would take the place of the nation's other names; a message says so.
+- The people of a new nation that come in one import give their names to its new players.
+- Shared library cm0102-core 1.7.
+
 ## 2.6
 - **Every list opens whole**: nations, clubs, people, competitions, stadiums, cities and national teams show all their records with a scroll bar, in every field, filter and window. Until now a list showed the first 80 and asked for more letters. The search box is still there for those who want it.
 - The lists are taller, and Page Up, Page Down, Ctrl+Home and Ctrl+End move in them.

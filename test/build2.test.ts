@@ -67,7 +67,7 @@ test("continents, names, cfg, type-ahead", { skip: !CLEAN }, () => {
   const g = edNameGet(d, "first", nl.rows[2].id); assert.strictEqual(g.text, nl.rows[2].name);
   const s = edNameSave(d, "first", nl.rows[2].id, { text: "Zzzname", weight: "7" }); assert.ok(s.ok);
   assert.strictEqual(edNameGet(d, "first", nl.rows[2].id).text, "Zzzname"); assert.strictEqual(edNameGet(d, "first", nl.rows[2].id).weight, 7);
-  const a = edNameAdd(d, "common", "Qwertyx", "Finland", 3); assert.strictEqual(edNameGet(d, "common", a.id).nation, "Finland");
+  const a = edNameAdd(d, "common", "Qwertyx", "Finland", 3); assert.strictEqual(edNameGet(d, "common", a.id).nation, ""); assert.strictEqual(a.notes.length, 1);   // Finland has its names elsewhere: the row gets no nation
   assert.deepStrictEqual(new Database(d).problems, []);
   const t = cfgRead(d, "euro.cfg"); assert.ok(cfgWrite(d, "euro.cfg", t).ok);
   assert.ok(!cfgWrite(d, "euro.cfg", t + "\n*Nowhere\nSome Club\n").ok);

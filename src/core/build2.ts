@@ -225,13 +225,16 @@ export function edNameSave(dir: string, kind: string, id: number, f: Record<stri
   let w = b[o + 59];
   if ("weight" in f) { const n = Number(f.weight); if (!Number.isInteger(n) || n < 0 || n > 127) errors.push("weight must be a whole number 0-127"); else w = n; }
   if (errors.length) return { ok: false, errors, backup: "" };
-  encodeText(text, 51).copy(b, o); b.writeInt32LE(nation, o + 55); b[o + 59] = w;
+  encodeText(text, 51).copy(b, o); b[o + 59] = w;
+  const got = "nation" in f ? db.setNameNation(k, id, nation) : nation;
   db.dirty.add(S.NAME_FILE[k]);
   const backup = db.save() ?? "";
   const c = new Database(dir);
   if (c.problems.length || c.nameList[k][id] !== text) throw new CMError(`verification failed - restore the backup ${backup}!`);
-  return { ok: true, errors: [], backup };
+  return { ok: true, errors: [], backup, notes: got === nation ? [] : [NO_NATION] };
 }
+/** why a name row stays without a nation: the game keeps one group of rows per nation, the last one (Database.setNameNation) */
+const NO_NATION = "The name has no nation: the game keeps only names that stand together, and one alone would take the place of all the names of the nation.";
 export function edNameAdd(dir: string, kind: string, text: string, nation: string, weight: number) {
   noJournal(dir); const db = new Database(dir); healthy(db);
   const k = nameKind(kind), t = String(text ?? "").trim();
@@ -243,7 +246,7 @@ export function edNameAdd(dir: string, kind: string, text: string, nation: strin
   db.names[k][id * S.NAME_SIZE + 59] = weight;
   const backup = db.save() ?? "";
   if (new Database(dir).nameList[k][id] !== t) throw new CMError(`verification failed - restore the backup ${backup}!`);
-  return { ok: true, id, backup };
+  return { ok: true, id, backup, notes: nid >= 0 && db.names[k].readInt32LE(id * S.NAME_SIZE + 55) !== nid ? [NO_NATION] : [] };
 }
 
 // ---------------------------------------------------------------- cfg files and the weather file

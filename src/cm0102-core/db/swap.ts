@@ -16,11 +16,11 @@
 // contributors' CM0102 Rust (MIT) and maxevans60's function map (CC BY 4.0) for what the league code reads.
 import * as fs from "fs";
 import * as path from "path";
-import { CMError, norm } from "../cm0102-core/db/binary";
-import { Database, readJournal } from "../cm0102-core/db/database";
-import { decodeText, encodeText } from "../cm0102-core/db/text";
-import * as S from "../cm0102-core/db/schema";
-import { HIST_FILE, HIST_SIZE } from "../cm0102-core/db/editor";
+import { CMError, norm } from "./binary";
+import { Database, readJournal } from "./database";
+import { decodeText, encodeText } from "./text";
+import * as S from "./schema";
+import { HIST_FILE, HIST_SIZE } from "./editor";
 import * as DATA from "./swapdata.json";
 
 // ---------------------------------------------------------------- types
@@ -30,6 +30,14 @@ export interface NationSwapArgs {
   /** the nation that has the place now (name in the database) */ slot: string;
   /** the nation that takes it (name in the database); when it has a place too, the two change places */ nation: string;
   /** other names for the competitions and awards: name the original exe looks for -> name in the database */ names?: Record<string, string>;
+  /** set by Adapt To CM0102 (places.ts), which has just made the database */ adapt?: SwapFromAdapt;
+}
+/** Adapt To CM0102 knows more than the database: the source it was made from, and the changes that its exe gets */
+export interface SwapFromAdapt {
+  /** changes of the exe so far (there is no builder_names.json) */ renames: { kind: string; from: string; to: string }[]; patches: SwapPatch[];
+  /** clubs of the new nation, best first */ order: number[];
+  /** competitions of the new nation as they were in the source database, by name (lower case) */ own: Map<string, { row: Buffer; history: Buffer[] }>;
+  /** club_comp.dat of the CM0102 database: a competition that the league code needs and the database lacks is made like the one here */ refComps: Buffer;
 }
 export interface SwapCompetition { from: string; to: string; isNew: boolean }
 export interface SwapSide {
@@ -91,9 +99,9 @@ const readFile = (dir: string, f: string): Buffer => { const p = path.join(dir, 
 export const isSwapPatch = (id: string): boolean => /^swap-(nation|place|cups):/.test(id);
 /** names already changed by the Builder (Data/builder_names.json): the exe's own name <-> the name in the database, and who has each place (slot -> the exe's name of the nation, lower case) */
 interface LogView { current(kind: string, original: string): string; original(kind: string, name: string): string; holders: Map<string, string> }
-function readLog(dir: string): LogView {
-  let j: any = {};
-  try { j = JSON.parse(fs.readFileSync(path.join(dir, "builder_names.json"), "utf8")); } catch { /* no name was changed yet */ }
+function readLog(dir: string, given?: SwapFromAdapt): LogView {
+  let j: any = given ?? {};
+  if (!given) try { j = JSON.parse(fs.readFileSync(path.join(dir, "builder_names.json"), "utf8")); } catch { /* no name was changed yet */ }
   const ren: { kind: string; from: string; to: string }[] = Array.isArray(j.renames) ? j.renames : [];
   const now = new Map<number, string>();
   for (const p of Array.isArray(j.patches) ? j.patches : []) if (isSwapPatch(String(p?.id))) for (const b of p.bytes ?? []) now.set(b.at, String(b.new).toLowerCase());
@@ -111,12 +119,12 @@ class Work {
   newComps: Buffer[] = []; newAwards: Buffer[] = []; newClubs: Buffer[] = []; newHistory: Buffer[] = [];
   compNames = new Set<string>(); awardNames = new Set<string>(); clubNames = new Set<string>();
   warnings: string[] = [];
-  constructor(readonly dir: string) {
+  constructor(readonly dir: string, given?: SwapFromAdapt) {
     const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`);
     this.db = new Database(dir);
     if (this.db.problems.length) throw new CMError("the database is damaged: " + this.db.problems.join("; "));
     this.cc = readFile(dir, "club_comp.dat"); this.nc = readFile(dir, "nation_comp.dat"); this.sc = readFile(dir, "staff_comp.dat");
-    this.ch = readFile(dir, "club_comp_history.dat"); this.city = readFile(dir, "city.dat"); this.log = readLog(dir);
+    this.ch = readFile(dir, "club_comp_history.dat"); this.city = readFile(dir, "city.dat"); this.log = readLog(dir, given);
     for (const b of [this.cc, this.nc]) for (let o = 0; o + CO <= b.length; o += CO) this.compNames.add(norm(decodeText(b, o + 4, 51)));
     for (let o = 0; o + SC <= this.sc.length; o += SC) this.awardNames.add(norm(decodeText(this.sc, o + 4, 51)));
     for (let i = 0; i < this.db.nDom; i++) { this.clubNames.add(norm(this.db.clubNames[i])); this.clubNames.add(norm(this.db.clubShort[i])); }
@@ -245,18 +253,26 @@ function ownCompetitions(w: Work, nation: number): { leagues: number[]; lower: n
 /** how the names of the place may call the nation that had it */
 const oldNames = (w: Work, s: Side): string[] => { const l = [adjective(w, s.oldNation), w.db.nations[s.oldNation], ...s.slot.adj]; return l.filter((x, i) => x && l.indexOf(x) === i); };
 /** gives every competition the league code looks for a row of the new nation; returns original exe name -> row id */
-function planComps(w: Work, s: Side, names: Record<string, string>, out: SwapCompetition[], ren: SwapRename[]): Map<string, number> {
+function planComps(w: Work, s: Side, names: Record<string, string>, out: SwapCompetition[], ren: SwapRename[], adapt?: SwapFromAdapt): Map<string, number> {
   const map = new Map<string, number>(), taken = new Set<number>(), own = ownCompetitions(w, s.newNation), adj = adjective(w, s.newNation), auto = new Map<string, number>();
   const tiers = new Map<number, string[]>(); for (const [d, , , t] of s.slot.shape) { if (!tiers.has(t)) tiers.set(t, []); if (!tiers.get(t)!.includes(d)) tiers.get(t)!.push(d); }
   // the nation's own first (second, ...) division takes the place of the first (second, ...) division, as long as both are one division
+  // (after Adapt the divisions of its clubs mean nothing, so the names decide)
+  if (!adapt) {
   for (let t = 0; t < own.leagues.length && tiers.get(t)?.length === 1; t++) auto.set(tiers.get(t)![0], own.leagues[t]);
   if (own.lower >= 0 && s.slot.lower !== SHARED_LOWER) auto.set(s.slot.lower, own.lower);
   const cup = s.slot.comps.map(c => c[0]).filter(n => /\bcup\b/i.test(n) && !/super|league|gold|charity/i.test(n))[0];
   if (own.cup >= 0 && cup) auto.set(cup, own.cup);
+  }
   // a nation that comes back to its own place finds its competitions by their names
   if (s.home) for (const [n, alt] of s.slot.comps) { const id = w.findComp([n, ...alt]); if (id >= 0 && w.comp(id).readInt32LE(93) === s.newNation) { for (const [k, v] of [...auto]) if (v === id) auto.delete(k); auto.set(n, id); } }
-  const src: [string, number, string | undefined][] = [];
+  const src: [string, number, string | undefined][] = [], refRow = (l: string[]): Buffer => {
+    const b = adapt!.refComps; for (const n of l) for (let o = 0; o + CO <= b.length; o += CO) if (norm(decodeText(b, o + 4, 51)) === norm(n)) return Buffer.from(b.subarray(o, o + CO));
+    throw new CMError(`the CM0102 database does not have the competition "${l[0]}"`);
+  };
+  const models = new Map<string, Buffer>();
   for (const [n, alt] of s.slot.comps) {
+    if (adapt) { models.set(n, refRow([n, ...alt])); src.push([n, -1, Object.entries(names).find(([k]) => low(k) === low(n))?.[1]?.trim()]); continue; }
     const row = w.findComp([w.log.current("comp", n), n, ...alt]);
     if (row < 0 || w.comp(row).readInt32LE(93) !== s.oldNation) throw new CMError(`the database does not have the competition "${n}" of ${w.db.nations[s.oldNation]}: make the database fit the game first (Adapt To CM0102 in CM Database Tool)`);
     src.push([n, row, Object.entries(names).find(([k]) => low(k) === low(n))?.[1]?.trim()]);
@@ -266,6 +282,7 @@ function planComps(w: Work, s: Side, names: Record<string, string>, out: SwapCom
   for (const [n, , wish] of src) if (wish) {
     const id = w.findComp([wish]);
     if (id < 0) continue;
+    if (adapt && (w.comp(id).readInt32LE(93) !== s.newNation || taken.has(id))) continue;
     if (w.comp(id).readInt32LE(93) !== s.newNation) throw new CMError(`"${wish}" is a competition of another nation: choose another name for "${n}"`);
     if (taken.has(id)) throw new CMError(`"${wish}" is chosen for two competitions`);
     use(n, id, false);
@@ -283,15 +300,18 @@ function planComps(w: Work, s: Side, names: Record<string, string>, out: SwapCom
     to = fit(to, 51);
     if (w.compNames.has(norm(to))) { if (wish) throw new CMError(`a competition called "${to}" exists already`); to = fit(`${to} (${w.db.nations[s.newNation]})`, 51); if (w.compNames.has(norm(to))) throw new CMError(`give another name for "${n}": "${to}" exists already`); }
     w.compNames.add(norm(to));
-    const r = Buffer.from(w.comp(row)), id = w.nComp + w.newComps.length, short = decodeText(r, 56, 26);
+    const mine = adapt?.own.get(low(to)), r = Buffer.from(mine?.row ?? models.get(n) ?? w.comp(row)), id = w.nComp + w.newComps.length, short = decodeText(r, 56, 26);
     r.writeInt32LE(id, 0); encodeText(to, 51).copy(r, 4);
+    if (!mine) {
     let sh = short; for (const f of oldNames(w, s)) sh = sh.replace(f, adj); encodeText(fit(sh.replace(/Kvalifikationsr\S+|Kval\S*/, "Qualifying Div."), 26), 26).copy(r, 56);
     if (PLAIN[s.slotKey]?.some(([a]) => n.includes(a)) && !s.home) { encodeText(fit(to.split(adj).join("").trim(), 26), 26).copy(r, 56); encodeText(code(to), 4).copy(r, 83); }
+    if (adapt && !s.home) { encodeText(fit(to.split(adj).join("").trim() || to, 26), 26).copy(r, 56); encodeText(code(to), 4).copy(r, 83); }
+    } else for (const h of mine.history) { const x = Buffer.from(h); x.writeInt32LE(w.ch.length / CH + w.newHistory.length, 0); x.writeInt32LE(id, 4); w.newHistory.push(x); }
     r.writeInt32LE(s.newNation, 93); r.writeInt32LE(w.n32(s.newNation, 113), 89);
     w.newComps.push(r); use(n, id, true);
   }
   // a row the game did not play has reputation 0: it gets the one of the competition whose place it takes
-  for (const [n, row] of src) { const t = w.comp(map.get(n)!); if (t.readInt16LE(105) <= 0) t.writeInt16LE(w.comp(row).readInt16LE(105), 105); }
+  for (const [n, row] of src) { const t = w.comp(map.get(n)!); if (t.readInt16LE(105) <= 0) t.writeInt16LE((models.get(n) ?? w.comp(row)).readInt16LE(105), 105); }
   out.sort((a, b) => src.findIndex(x => x[0] === a.from) - src.findIndex(x => x[0] === b.from));
   return map;
 }
@@ -333,11 +353,12 @@ function* clubNameSource(w: Work, nation: number): Generator<string> {
 
 interface Placed { club: number; div: number; res: number; /** last season, when it is not the same division in this order */ last?: number; pos?: number }
 
-function planClubs(w: Work, s: Side, map: Map<string, number>, side: SwapSide): void {
+function planClubs(w: Work, s: Side, map: Map<string, number>, side: SwapSide, adapt?: SwapFromAdapt): void {
   const { db } = w, own = ownCompetitions(w, s.newNation), slot = s.slot;
   // best clubs first: by their division now, then by reputation; reserve sides last
   const level = (c: number) => { const d = w.c32(c, S.C_DIV), i = own.leagues.indexOf(d); return i >= 0 ? i : own.leagues.length; };
-  const clubs = w.clubsOf(s.newNation).sort((a, b) => Number(isReserveSide(db.clubNames[a])) - Number(isReserveSide(db.clubNames[b])) || level(a) - level(b) || w.rep(b) - w.rep(a) || a - b);
+  const rank = new Map((adapt?.order ?? []).map((c, i) => [c, i] as [number, number])), at0 = (c: number) => rank.get(c) ?? rank.size;
+  const clubs = w.clubsOf(s.newNation).sort((a, b) => at0(a) - at0(b) || Number(isReserveSide(db.clubNames[a])) - Number(isReserveSide(db.clubNames[b])) || level(a) - level(b) || w.rep(b) - w.rep(a) || a - b);
   const old = clubs.map(c => w.rep(c)), names = clubNameSource(w, s.newNation), tpl = clubs.length ? clubs[clubs.length - 1] : w.clubsOf(s.oldNation).sort((a, b) => w.rep(a) - w.rep(b))[0];
   const worst = Math.max(1, Math.min(...old.filter(r => r > 0), 1000));
   const make = (): number => {
@@ -379,10 +400,11 @@ function planClubs(w: Work, s: Side, map: Map<string, number>, side: SwapSide): 
   // a competition the league code reads the last winner of needs one
   const best = placed.map(p => p.club), first = new Map<number, number>(), last = new Map<number, number>(), years = new Map<number, number>();
   for (let o = 0; o + CH <= w.ch.length; o += CH) { const c = w.ch.readInt32LE(o + 4), y = w.ch.readUInt16LE(o + 8); if (w.ch.readInt32LE(o + 10) >= 0) first.set(c, Math.min(first.get(c) ?? y, y)); last.set(c, Math.max(last.get(c) ?? 0, y)); }
+  for (const h of w.newHistory) { const c = h.readInt32LE(4), y = h.readUInt16LE(8); if (h.readInt32LE(10) >= 0) first.set(c, Math.min(first.get(c) ?? y, y)); }
   // the last season that most competitions have (some have the next one too, which the Bosman Edition leaves out)
   for (const y of last.values()) years.set(y, (years.get(y) ?? 0) + 1); const year = [...years].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? 2000;
   for (const [n, , hist] of slot.comps) {
-    const id = map.get(n)!; if (!hist || (id < w.nComp && (first.get(id) ?? 9999) <= year)) continue;   // (the ids of new rows belong to national competitions until the write)
+    const id = map.get(n)!; if (!hist || ((id < w.nComp || adapt) && (first.get(id) ?? 9999) <= year)) continue;   // (the ids of new rows belong to national competitions until the write)
     const y = Math.min(year, last.get(w.findComp([w.log.current("comp", n), n])) || year);
     const inDiv = placed.filter(p => p.div === id).map(p => p.club), l = inDiv.length > 1 ? inDiv : best;
     const r = Buffer.alloc(CH, 0); r.writeInt32LE(w.ch.length / CH + w.newHistory.length, 0); r.writeInt32LE(id, 4); r.writeUInt16LE(y, 8);
@@ -393,16 +415,16 @@ function planClubs(w: Work, s: Side, map: Map<string, number>, side: SwapSide): 
 
 // ---------------------------------------------------------------- the plan and the write
 function plan(dir: string, a: NationSwapArgs): { w: Work; p: NationSwapPreview } {
-  const w = new Work(dir), sides = resolve(w, a), names = a.names ?? {}, p: NationSwapPreview = { sides: [], renames: [], patches: [], warnings: w.warnings };
+  const w = new Work(dir, a.adapt), sides = resolve(w, a), names = a.names ?? {}, p: NationSwapPreview = { sides: [], renames: [], patches: [], warnings: w.warnings };
   const known = new Set(sides.flatMap(s => [...s.slot.comps.map(c => low(c[0])), ...s.slot.awards.map(low)]));
   for (const k of Object.keys(names)) if (!known.has(low(k))) throw new CMError(`"${k}" is not a competition or award of this swap`);
   // the clubs of both sides are chosen from the database as it is now, so all competitions are planned first
   const maps: Map<string, number>[] = [];
   for (const s of sides) {
     const side: SwapSide = { slot: w.db.nations[s.oldNation], nation: w.db.nations[s.newNation], place: w.log.current("nation", s.slotKey), competitions: [], awards: [], divisions: [], newClubs: [], without: 0 };
-    p.sides.push(side); maps.push(planComps(w, s, names, side.competitions, p.renames)); planAwards(w, s, names, side.awards, p.renames);
+    p.sides.push(side); maps.push(planComps(w, s, names, side.competitions, p.renames, a.adapt)); planAwards(w, s, names, side.awards, p.renames);
   }
-  sides.forEach((s, i) => planClubs(w, s, maps[i], p.sides[i]));
+  sides.forEach((s, i) => planClubs(w, s, maps[i], p.sides[i], a.adapt));
   // the exe changes of all places, as they are after this swap
   const holders = new Map(w.log.holders), shown = (key: string) => { const n = rowOf(w, key); return n < 0 ? key : w.db.nations[n]; };
   for (const s of sides) holders.set(s.slotKey, s.newKey);
@@ -459,18 +481,20 @@ export function swapNations(dir: string, a: NationSwapArgs): NationSwapResult {
   }
   db.extra.set("club_comp.dat", Buffer.concat([w.cc, ...w.newComps])); db.extra.set("nation_comp_history.dat", nch);
   if (w.newAwards.length) { db.extra.set("staff_comp.dat", Buffer.concat([w.sc, ...w.newAwards])); db.setIndex(T_STAFFCOMP, w.sc.length / SC + w.newAwards.length); }
+  // the ids of the national history carry on after the club history
+  if (w.newHistory.length && nch.length && nch.readInt32LE(0) === w.ch.length / CH) for (let i = 0; i + CH <= nch.length; i += CH) nch.writeInt32LE(nch.readInt32LE(i) + w.newHistory.length, i);
   db.extra.set("club_comp_history.dat", Buffer.concat([w.ch, ...w.newHistory]));
   if (w.newHistory.length) { const t = db.tables.find(x => x.name === "club_comp_history.dat"); if (!t) throw new CMError("index.dat has no club_comp_history.dat"); db.setIndex(t.tid, w.ch.length / CH + w.newHistory.length); }
   for (const f of ["club.dat", "nat_club.dat", "nation.dat"]) db.dirty.add(f);
-  const backup = db.save() ?? "", bad = checkSwap(dir, p);
+  const backup = db.save() ?? "", bad = checkSwap(dir, p, a.adapt);
   if (bad.length) throw new CMError(`verification failed (${bad[0]}) - restore the backup ${backup}!`);
   const notes = p.sides.map(s => `${s.nation} plays in the place of ${s.slot}: ${s.competitions.length} competitions (${s.competitions.filter(c => c.isNew).length} new), ${s.awards.length} awards, ${s.divisions.reduce((t, d) => t + d.clubs.length, 0)} clubs.`);
   return { notes: [...notes, ...p.warnings], backup, renames: p.renames, patches: p.patches };
 }
 
 /** reads the database again and looks for everything the league code needs; returns what is wrong */
-export function checkSwap(dir: string, p: NationSwapPreview): string[] {
-  const out: string[] = [], w = new Work(dir), { db } = w;
+export function checkSwap(dir: string, p: NationSwapPreview, adapt?: SwapFromAdapt): string[] {
+  const out: string[] = [], w = new Work(dir, adapt), { db } = w;
   const count = (div: number, res: number) => { let n = 0; for (let i = 0; i < db.nDom; i++) if (w.c32(i, S.C_DIV) === div && (res < 0 || w.c32(i, S.C_RESDIV) === res)) n++; return n; };
   for (const s of p.sides) {
     const slot = SLOTS[Object.keys(SLOTS).find(k => low(k) === low(w.log.original("nation", s.place)))!], to = (n: string) => p.renames.find(r => r.kind === "comp" && r.from === n && s.competitions.some(c => c.from === n))?.to, nat = w.nationId(s.nation);

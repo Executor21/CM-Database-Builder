@@ -3,10 +3,10 @@ import * as assert from "node:assert";
 import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
-import { swapChoices, previewNationSwap, checkSwap, previewLeagueSwap, swapLeagues, NationSwapArgs } from "../src/core/swap";
+import { swapChoices, previewNationSwap, checkSwap, previewLeagueSwap, swapLeagues, NationSwapArgs } from "../src/cm0102-core/db/swap";
 import * as api from "../src/core/api";
 import { readNames, readPatches } from "../src/core/names";
-import * as SWAPDATA from "../src/core/swapdata.json";
+import * as SWAPDATA from "../src/cm0102-core/db/swapdata.json";
 import { edPreflight, installGuard } from "../src/core/preflight";
 // @ts-ignore (plain JavaScript module)
 import * as dbn from "../src/cm0102-core/exe/core/dbnames";

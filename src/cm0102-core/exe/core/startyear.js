@@ -43,6 +43,15 @@ const YEAR_SITES = [
   [9, [0x135d89, 0x135df8, 0x3a3d64, 0x3a3fd1, 0x3a4224, 0x3a4844, 0x3a4cb4, 0x3a4f68, 0x3a4fa1]],
 ];
 
+// "Long ago" in the shopping lists of the computer clubs: a push of 1997 for the date 1 January 1997 that
+// marks an empty place. The game keeps a target whose date is not before today, so in a game that starts
+// before 1997 the lists are never cleaned: coaches slide into the places of the players and get a player's
+// contract offered ("transfer_manager..cpp 10691"). CM0102Patcher does not know it. Before 2001 it moves
+// with the start year (1997 is 2001 - 4). A third push, at 0x43afed, runs only for a save of an older
+// version of the game; saves of 3.9.68 never reach it, so it stays.
+const LONG_AGO = [0x43ce77, 0x439bbc];   // assess_club_squad, constructor of the lists
+const LONG_AGO_BACK = 4;
+
 // The two texts with the season, kept the same length: window title "01/02" and main menu "2001/02".
 const TITLE_SHORT = 0x5cd33d;
 const TITLE_LONG = 0x68029d;
@@ -129,6 +138,7 @@ function undoYear(buf) {
   if (year !== BASE_YEAR && year >= MIN_YEAR && year <= MAX_YEAR) {
     const rec = new Map();
     writeYear(Uint8Array.from(buf), year, rec);
+    writeLongAgo(Uint8Array.from(buf), year, rec);
     for (const [o, v] of rec) {
       if (buf[o] === v && ORIGINAL_BYTES.has(o) && buf[o] !== ORIGINAL_BYTES.get(o)) { buf[o] = ORIGINAL_BYTES.get(o); undone++; }
     }
@@ -163,6 +173,19 @@ function writeYear(buf, year, rec) {
   w.put(0x1f9dad, [0x30, 0xf4]);
 
   if (year < 2001) writeBefore2001(buf, w, year);
+}
+
+function longAgo(buf) { return LONG_AGO.map(o => u16(buf, o)); }
+// true when the lists' "long ago" is what this tool writes for the start year of the file
+function longAgoRight(buf) {
+  const year = currentYear(buf);
+  return year >= BASE_YEAR || longAgo(buf).every(y => y === year - LONG_AGO_BACK);
+}
+// This tool's own addition to CM0102Patcher's year change, for years before 2001.
+function writeLongAgo(buf, year, rec) {
+  if (year >= BASE_YEAR) return;
+  const w = writer(buf, rec);
+  for (const o of LONG_AGO) w.u16(o, year - LONG_AGO_BACK);
 }
 
 function writeBefore2001(buf, w, year) {
@@ -258,7 +281,7 @@ function inspect(buf) {
   const ok = isV3968(buf);
   if (!ok) return { ok: false };
   const shift = hasDateShift(buf);
-  return { ok: true, year: currentYear(buf), dateShift: shift.any, keepHistory: shift.any && !shift.history, titles: titles(buf), size: buf.length };
+  return { ok: true, year: currentYear(buf), dateShift: shift.any, keepHistory: shift.any && !shift.history, longAgoRight: longAgoRight(buf), titles: titles(buf), size: buf.length };
 }
 
 // Change the start year. Returns the new file contents (the input is not changed).
@@ -272,7 +295,7 @@ function setStartYear(input, year, { titles: doTitles = true, dateShift = false,
   const removed = hasDateShift(buf).any;
   if (removed) removeDateShift(buf);
   const undo = undoYear(buf);
-  if (year !== BASE_YEAR) writeYear(buf, year);
+  if (year !== BASE_YEAR) { writeYear(buf, year); writeLongAgo(buf, year); }
   if (dateShift) {
     if (year < 2001) throw new Error('The date-shift code only works from 2001 on.');
     if (year !== BASE_YEAR) addDateShift(buf, false, keepHistory);
@@ -285,6 +308,6 @@ function setStartYear(input, year, { titles: doTitles = true, dateShift = false,
 
 module.exports = {
   BASE_YEAR, MIN_YEAR, MAX_YEAR, EXE_SIZE, PRISTINE_SHA256, START_YEAR, YEAR_SITES,
-  TITLE_SHORT, TITLE_LONG, isV3968, currentYear, hasDateShift, addDateShift, nationStepCode, removeDateShift, undoYear, writeYear, writeTitles, titles,
+  TITLE_SHORT, TITLE_LONG, isV3968, currentYear, hasDateShift, addDateShift, nationStepCode, removeDateShift, undoYear, writeYear, writeLongAgo, longAgo, longAgoRight, LONG_AGO, writeTitles, titles,
   inspect, setStartYear, PATCHES, NATION_STEP_AT,
 };

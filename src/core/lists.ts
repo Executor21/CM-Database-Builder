@@ -152,7 +152,7 @@ export function listClubs(dir: string, f: { text?: string; nation?: string; divi
 }
 
 // ---------------------------------------------------------------- what the fields with a search box offer
-export type PickKind = "person" | "staffperson" | "club" | "nation" | "comp" | "stadium" | "city" | "natteam" | "continent";
+export type PickKind = "person" | "staffperson" | "club" | "nation" | "comp" | "stadium" | "city" | "natteam" | "continent" | "history";
 export interface Pick { /** what the saving functions expect */ value: string; label: string; info: string; id: number }
 type PickRow = Pick & { key: string; get: () => string };
 let lastPick: { ix: Index; kind: PickKind; text: string; all: PickRow[] } | null = null;
@@ -176,6 +176,9 @@ function pickAll(dir: string, ix: Index, kind: PickKind, text: string): PickRow[
   else if (kind === "natteam") for (let c = 0; c < db.nNat; c++) { const u = c >= db.nNat / 2; add(db.nDom + c, db.clubName(db.nDom + c), () => (u ? "Under 21" : "Senior"), `${db.clubName(db.nDom + c)} ${u ? "(under 21)" : "(senior)"} (#${db.nDom + c})`); }
   else if (kind === "nation") db.nations.forEach((n, i) => add(i, n, () => "", n));
   else if (kind === "comp") { const b = fs.readFileSync(path.join(dir, "club_comp.dat")), n = divisionCounts(db); db.comps.forEach((c, i) => add(i, c, () => [db.nationName(b.readInt32LE(i * S.COMP_SIZE + 93)), n.get(i) ? n.get(i) + " clubs" : ""].filter(Boolean).join(" · "), c)); }
+  else if (kind === "history") for (const [f, z, nat, what] of [["club_comp.dat", S.COMP_SIZE, 93, "Club Competition"], ["nation_comp.dat", S.COMP_SIZE, 93, "National Competition"], ["staff_comp.dat", 101, 87, "Award"]] as const) {   // everything that has a list of winners
+    const p = path.join(dir, f); if (!fs.existsSync(p)) continue; const b = fs.readFileSync(p); for (let i = 0; (i + 1) * z <= b.length; i++) { const n = decodeText(b, i * z + 4, 51); add(i, n, () => [what, db.nationName(b.readInt32LE(i * z + nat))].filter(Boolean).join(" · "), n); }
+  }
   else if (kind === "city") cityNames(dir, db).forEach((c, i) => { const k = c.lastIndexOf(", "); add(i, k > 0 ? c.slice(0, k) : c, () => (k > 0 ? c.slice(k + 2) : ""), `${c} (#${i})`); });
   else if (kind === "stadium") stadiumLabels(dir, db).forEach((s, i) => { const t = s.replace(/ \(#\d+\)$/, ""), k = t.indexOf(" — "); add(i, k > 0 ? t.slice(0, k) : t, () => (k > 0 ? t.slice(k + 3) : ""), s); });
   else if (kind === "continent") { const b = fs.readFileSync(path.join(dir, "continent.dat")); for (let i = 0; i < Math.floor(b.length / 198); i++) add(i, decodeText(b, i * 198 + 4, 27), () => "", decodeText(b, i * 198 + 4, 27)); }

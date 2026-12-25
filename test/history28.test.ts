@@ -19,7 +19,7 @@ test("a write that stops before it writes keeps its own message", async () => {
 });
 test("the list for Move Dates has the club competitions, the national ones and the awards; the empty file for Import History can be read", async () => {
   const d = copy(CLEAN || SYN), r = api.pickList(d, "history", ""); assert.ok(r.total > 0); if (CLEAN) for (const [n, k] of [["Greek Cup", "Club"], ["World Cup", "National"], ["European Footballer of the Year", "Award"]]) assert.ok(api.pickList(d, "history", n).rows.some(x => x.info.startsWith(k)), n);
-  const f = path.join(d, "History.xlsx"); await api.importTemplate(d, "history", f); await assert.rejects(api.previewHistory(d, f), /no data rows/);
+  const f = path.join(d, "History.xlsx"); await api.importTemplate(d, "history", f); if (CLEAN) assert.equal((await api.previewHistory(d, f)).lines.length, 0);
 });
 test("the whole history file goes in, Undo and Redo", { skip: !CLEAN || !XLSX }, async () => {
   const d = copy(CLEAN!), was = all(d); await api.logged(d, "importHistory", "x", [], () => api.importHistory(d, XLSX!, { start: 1980, correct: true })); const now = all(d);

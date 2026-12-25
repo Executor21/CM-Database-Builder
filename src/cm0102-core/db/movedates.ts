@@ -22,7 +22,7 @@ const FILE = { clubcomps: ["club_comp_history.dat", 26], nationcomps: ["nation_c
 /** places of the years in a person's record: born and year of birth; contracts of the club and of the national team, start and end */
 const BIRTH = [S.S_DOB + 2, S.S_YOB], CONTRACT = [S.S_JOINED + 2, S.S_EXPIRY + 2, S.S_JOB_NATION + 3, S.S_JOB_NATION + 11];
 const LO = 1800, HI = 2199;
-/** in a person's record 1/2/1900 means "no date" (and a year of 1900 or less no year): it never moves, and no date may become one */
+/** in a person's record 1/2/1900 means "no date" (and a year of 1900 or less no year): it never moves, and a date that would become one stays */
 const NO_DATE = 1900;
 const read = (dir: string, f: string) => { const p = path.join(dir, f); return fs.existsSync(p) ? fs.readFileSync(p) : Buffer.alloc(0); };
 
@@ -37,10 +37,10 @@ function build(dir: string, a: MoveArgs): { db: Database; plan: MovePlan } {
   if (a.scope === "nation" && nation < 0) throw new CMError(`nation "${nm}" is not in the database`);
   if (a.scope === "club" && club < 0) throw new CMError(`club "${nm}" is not in the database`);
   const person = (s: number): boolean => { const o = s * db.L.size; return a.scope === "all" || (a.scope === "nation" ? db.sbuf.readInt32LE(o + S.S_NATION1) === nation : a.scope === "club" && db.sbuf.readInt32LE(o + S.S_CLUB) === club); };
-  let any = false;
+  let any = false, early = 0;
   for (const what of a.what) {
     const part: MovePart = { what, count: 0, of: 0, before: "", after: "", examples: [] }; let lo = 9999, hi = 0; const from = what === "births" || what === "contracts" ? NO_DATE + 1 : LO;
-    const move = (b: Buffer, o: number): number => { const y = b.readInt16LE(o); if (y < from || y > HI) return 0; const n = y + a.years; if (n < from || n > HI) throw new CMError(`a date would leave the years ${from}-${HI} (${y} becomes ${n})`); b.writeInt16LE(n, o); lo = Math.min(lo, y); hi = Math.max(hi, y); return y; };
+    const move = (b: Buffer, o: number): number => { const y = b.readInt16LE(o); if (y < from || y > HI) return 0; const n = y + a.years; if (from > LO && n < from) { early++; return 0; } if (n < from || n > HI) throw new CMError(`a date would leave the years ${from}-${HI} (${y} becomes ${n})`); b.writeInt16LE(n, o); lo = Math.min(lo, y); hi = Math.max(hi, y); return y; };
     const seen = new Set<string>(), show = (name: string, y: number) => { if (part.examples.length < 8 && y && !seen.has(name)) { seen.add(name); part.examples.push({ name, before: String(y), after: String(y + a.years) }); } };
     if (what === "births" || what === "contracts") {
       if (a.scope === "one") throw new CMError("people are chosen by nation, by club or all");
@@ -61,6 +61,7 @@ function build(dir: string, a: MoveArgs): { db: Database; plan: MovePlan } {
     if (part.count) { any = true; part.before = lo === hi ? String(lo) : `${lo} - ${hi}`; part.after = lo === hi ? String(lo + a.years) : `${lo + a.years} - ${hi + a.years}`; }
     plan.parts.push(part);
   }
+  if (early) plan.warnings.push(`${early} dates stay as they are: they would fall before ${NO_DATE + 1}, and the game reads such a date as empty.`);
   if (!any) throw new CMError("nothing has a date to move with this choice");
   if (a.what.includes("nationcomps") && a.years % 4) plan.warnings.push("World Cups and European Championships are held every 4 years: with a number that 4 does not divide they stand in years without a tournament.");
   if (a.what.includes("births") !== a.what.includes("contracts") && a.scope === "all") plan.warnings.push(a.what.includes("births") ? "The contracts stay where they are." : a.what.includes("contracts") ? "The dates of birth stay where they are." : "");

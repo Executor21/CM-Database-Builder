@@ -41,7 +41,7 @@ export interface HistoryPlan {
 interface FileRow { name: string; year: number; who: string[]; points: number[]; host: string; /** 1 confirmed, 0 not marked, -1 not confirmed or doubtful */ check: number }
 interface FileData { comps: FileRow[]; awards: FileRow[]; marked: boolean; /** rows of a list of known faults (competition|real year): only those are put right when the file has such a list */ faults: Set<string> | null }
 const plain = (s: string) => norm(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ς/g, "σ").trim();
-const HEAD: [string, RegExp][] = [["comp", /^(διοργανωση|competition)\b|^διοργανωση/], ["award", /^(βραβειο|award)/], ["year", /^(ετοσ|year|season)$/], ["w0", /^(1οσ|1st|first|winner)$/], ["w1", /^(2οσ|2nd|second|runner-?\s?up)$/], ["w2", /^(3οσ|3rd|third)$/], ["host", /^(διοργανωτησ|host)$/], ["check", /^(ελεγχοσ|check(ed)?)$/], ["points", /^(βαθμοι|points|votes)$/]];
+const HEAD: [string, RegExp][] = [["comp", /^(διοργανωση|competition)\b|^διοργανωση/], ["award", /^(βραβειο|award)/], ["year", /^(ετοσ|year|season)$/], ["w0", /^(1οσ|1st|first|winner)$/], ["w1", /^(2οσ|2nd|second|runner-?\s?up)$/], ["w2", /^(3οσ|3rd|third)$/], ["host", /^(διοργανωτησ|host)$/], ["check", /^(ελεγχοσ|check(ed)?)$/], ["points", /^(βαθμοι|points|votes)( .*)?$/]];
 function takeSheet(rows: string[][], out: FileData): boolean {
   const h = rows.findIndex(r => r.some(c => c.trim())); if (h < 0) return false;
   const at: Record<string, number> = {}, pts = [-1, -1, -1]; let last = -1;

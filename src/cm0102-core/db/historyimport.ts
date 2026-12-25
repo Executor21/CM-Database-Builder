@@ -34,7 +34,8 @@ export interface HistoryPlan {
   /** clubs and teams of the file that the database does not have, with the number of rows that were left out for them */ missing: { name: string; rows: number; competition: string }[];
   /** competitions and awards of the file that the database does not have */ unknown: string[];
   /** competitions whose rows do not match those of the file: nothing was taken from it */ skipped: string[];
-  /** last holders that the database does not have, and who is the last one instead */ holders: { competition: string; wanted: string; year: number; instead: string }[]; notes: string[];
+  /** last holders that the database does not have, and who is the last one instead */ holders: { competition: string; wanted: string; year: number; instead: string }[];
+  /** clubs without a nation (the game keeps old clubs so) that are the last winners or runners-up now: they get the nation of the competition */ woken: { club: string; nation: string; competition: string }[]; notes: string[];
 }
 
 // ---------------------------------------------------------------- the file
@@ -108,7 +109,7 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
   const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`);
   const db = new Database(dir); if (db.problems.length) throw new CMError("the database has problems: " + db.problems.join("; "));
   if (a.start !== undefined && !(Number.isInteger(a.start) && a.start >= 1900 && a.start <= 2100)) throw new CMError("the start year must be a whole number 1900-2100");
-  const plan: HistoryPlan = { lines: [], added: 0, filled: 0, corrected: 0, removed: 0, people: 0, linked: 0, missing: [], unknown: [], skipped: [], holders: [], notes: [] }, out = new Map<Kind, Buffer>();
+  const plan: HistoryPlan = { lines: [], added: 0, filled: 0, corrected: 0, removed: 0, people: 0, linked: 0, missing: [], unknown: [], skipped: [], holders: [], woken: [], notes: [] }, out = new Map<Kind, Buffer>();
   const cc = read(dir, "club_comp.dat"), nc = read(dir, "nation_comp.dat"), sc = read(dir, "staff_comp.dat"), nClubComp = Math.floor(cc.length / COMP), nNatComp = Math.floor(nc.length / COMP);
   const rowsOf = (kind: Kind): Row[] => { const b = read(dir, FILES[kind]), z = kind === "award" ? SH : CH, l: Row[] = []; for (let i = 0; i + z <= b.length; i += z) l.push({ comp: b.readInt32LE(i + 4), year: b.readUInt16LE(i + 8), buf: Buffer.from(b.subarray(i, i + z)) }); return l; };
   const missing = new Map<string, { name: string; rows: number; competition: string }>(), unknown = new Set<string>();
@@ -244,6 +245,19 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
     // who holds what after that
     const last = new Map<string, Row>(), b = out.get("club")!; for (let i = 0; i + CH <= b.length; i += CH) { const r = { comp: b.readInt32LE(i + 4), year: b.readUInt16LE(i + 8), buf: b.subarray(i, i + CH) }, nm = db.compName(r.comp), o = last.get(nm); if (r.year >= 1800 && (!o || r.year >= o.year)) last.set(nm, r); }
     for (const l of plan.lines) if (l.kind === "club") { l.after = label("club", last.get(l.name)); l.changed = l.before !== l.after; }
+  }
+  // The game takes the last holders into its cups. A club without a nation gets no players there, and the first match stops with "virtual_staff..cpp 195" (Kastoria, Greek Cup 1980)
+  if (out.has("club")) {
+    const b = out.get("club")!, changed = new Set(plan.lines.filter(l => l.kind === "club" && (l.changed || l.removed)).map(l => l.name)), last = new Map<number, number>(), home = new Map<number, Map<number, number>>(), compNat = (c: number) => (c >= 0 && c < nClubComp ? cc.readInt32LE(c * COMP + 93) : -1);
+    for (let i = 0; i + CH <= b.length; i += CH) {
+      const c = b.readInt32LE(i + 4), p = last.get(c), n = compNat(c); if (p === undefined || b.readUInt16LE(p + 8) <= b.readUInt16LE(i + 8)) last.set(c, i);
+      if (n >= 0 && n < db.nations.length) for (const k of [10, 14, 18]) { const w = b.readInt32LE(i + k); if (w < 0 || w >= db.nDom || clubNat(w) >= 0) continue; const m = home.get(w) ?? home.set(w, new Map()).get(w)!; m.set(n, (m.get(n) ?? 0) + 1); }
+    }
+    for (const [c, i] of last) { if (!changed.has(db.compName(c))) continue; for (const k of [10, 14]) {
+      const w = b.readInt32LE(i + k); if (w < 0 || w >= db.nDom || clubNat(w) >= 0) continue; const n = [...(home.get(w) ?? [])].sort((x, y) => y[1] - x[1])[0]?.[0]; if (n === undefined) continue;
+      db.cbuf.writeInt32LE(n, w * S.CLUB_SIZE + S.C_NATION); db.dirty.add("club.dat"); plan.woken.push({ club: db.clubNames[w], nation: db.nations[n], competition: db.compName(c) });
+    } }
+    if (plan.woken.length) plan.notes.push(`${plan.woken.length} old clubs without a nation are last winners or runners-up now and get their nation back, because the game takes them into its cups: ${plan.woken.map(x => `${x.club} (${x.nation})`).join(", ")}.`);
   }
   for (const x of plan.holders) x.instead = plan.lines.find(l => l.name === x.competition && l.kind !== "award")?.after ?? "";
   for (const l of plan.lines) { plan.added += l.added; plan.filled += l.filled; plan.corrected += l.corrected; plan.removed += l.removed; }

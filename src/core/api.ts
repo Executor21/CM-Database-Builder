@@ -16,6 +16,7 @@ export * from "./lists";
 export * from "./bulk";
 export * from "./files";
 export * from "./swapapply";
+export * from "./oldnationsapply";
 import { installGuard } from "./preflight";
 installGuard();
 export * from "./exekeys";

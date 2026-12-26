@@ -40,9 +40,10 @@ export function readExeInfo(dir: string): ExeInfo {
 export function writeExeInfo(dir: string, i: ExeInfo): void { fs.writeFileSync(path.join(dir, EXE_FILE), JSON.stringify(i, null, 1), "utf8"); }
 
 /** From now on the checks know the renamed records by the name the original exe looks for (league sizes, key names, code names). */
-export function useNames(dir: string, extra: RenameEntry[] = []): void {
+export function useNames(dir: string, extra: RenameEntry[] = []): void { useNameList([...readNames(dir), ...extra]); }
+export function useNameList(list: RenameEntry[]): void {
   const m = new Map<string, string>(), gone = new Set<string>();
-  for (const r of [...readNames(dir), ...extra]) { m.set(r.kind + ":" + low(r.to), r.from); gone.add(r.kind + ":" + low(r.from)); }
+  for (const r of list) { m.set(r.kind + ":" + low(r.to), r.from); gone.add(r.kind + ":" + low(r.from)); }
   // a record that still has a name the exe looks for no more (Belgian Third Division A, after Belgium gave its place) is an ordinary record: no rule of the exe holds for it
   CONFIG.originalName = m.size ? (kind, name) => { const k = kind + ":" + low(name); return m.get(k) ?? (gone.has(k) ? `${name} (not used by the game)` : name); } : (_k, name) => name;
 }

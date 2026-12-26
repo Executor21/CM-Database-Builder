@@ -219,6 +219,50 @@
       } });
   }
 
+  // ---------------------------------------------------------------- Old Nations, Clubs Without A Nation
+  A.oldNations = guard(async () => {
+    if (!(await ready())) return; const l = await call("oldNationChoices", st.dir), ticks = [], people = n => T("{0} people", num(n)), clubs = n => T("{0} clubs", num(n));
+    const line = c => {
+      const can = c.state === "ready" || c.state === "named", on = h("input", { type: "checkbox", disabled: !can }), box = (text, checked, info) => { const i = h("input", { type: "checkbox", checked, disabled: true }); return [i, h("label", { class: "nocap", title: info ?? "" }, i, h("span", {}, text, info && h("small", { text: info })))]; };
+      const has = c.key === "east" ? T("Made from {0} German clubs of its cities. Their German players and staff become East Germans.", num(c.clubs)) : c.key === "yugoslavia" ? T("It is in the database already ({0} clubs). The nations that left it can come back.", num(c.clubs)) : c.state === "named" ? T("It has its name already. The nations that belonged to it can still come.") : T("{0} gets the old name. The titles of its national team go to the right one of the two by year.", c.today);
+      const [merge, mergeRow] = box(c.parts.length === 1 ? T("With The Clubs And People Of {0}", c.parts[0].name) : T("With The Clubs And People Of {0} Nations", c.parts.length), c.key === "yugoslavia" || c.state === "named", c.parts.map(p => `${p.name} (${clubs(p.clubs)}, ${people(p.people)})`).join(", ")), [names, namesRow] = box(T("Old Names For {0} Competitions And Awards", c.names.length), true), [league, leagueRow] = box(T("With A League: It Takes The Place Of {0}", c.place), false, T("{0} has no league in the game after that.", c.place));
+      const must = c.parts.some(p => p.name === c.place), subs = [c.parts.length && [merge, mergeRow], c.names.length && [names, namesRow], c.place && !must && [league, leagueRow]].filter(Boolean), only = c.state === "named" || c.key === "yugoslavia";
+      const sync = () => subs.forEach(([i]) => { i.disabled = !on.checked || (i === merge && only); }); on.onchange = () => { sync(); d.say(""); };
+      ticks.push({ c, on, args: () => ({ key: c.key, merge: merge.checked && c.parts.length > 0, rename: names.checked, league: must || league.checked }) });
+      return h("div", { class: "oldnation" + (can ? "" : " off") }, h("label", { class: "nocap oldhead" }, on, h("b", { text: c.name }), c.today ? h("em", { text: T("Now: {0}", c.today) }) : null), h("p", { class: "note", text: can ? has : say(c.why) }), subs.length ? h("div", { class: "oldsubs" }, ...subs.map(s => s[1])) : null, must && can ? h("p", { class: "note", text: T("It plays in the league that {0} has now.", c.place) }) : null);
+    };
+    const d = dialog({ title: "Old Nations", big: true, ok: "Show What Changes…", text: T("Tick the nations that should be back as they were. You see everything first. Nothing changes until you say so, and Undo brings all of it back in one step."), body: h("div", { class: "oldnations" }, ...l.map(line)),
+      run: async () => { const list = ticks.filter(t => t.on.checked).map(t => t.args()); if (!list.length) throw new Error(T("Tick at least one nation.")); const p = await call("previewOldNations", st.dir, list); setTimeout(() => oldPlan(list, p.reports)); return true; } });
+  });
+  function oldPlan(list, reports) {
+    const names = new Map();
+    const side = (r, k) => {
+      const own = r.renames.filter(x => x.kind !== "nation"), inputs = own.map(x => { const i = h("input", { value: x.to, maxLength: 50 }); names.set(i, [k, x]); return [h("label", { class: "nocap", text: x.from }), i]; }).flat();
+      const facts = [r.parts.length ? T("Come to it: {0}", r.parts.join(", ")) : "", r.clubs ? T("{0} clubs, {1} people and {2} cities change nation.", num(r.clubs), num(r.people), num(r.cities)) : "", r.titles ? T("{0} places in the history of the national teams belong to it.", num(r.titles)) : "", r.place ? T("League System Of {0}", r.place) : T("Without A League")].filter(Boolean);
+      return h("div", { class: "swapside" }, h("h2", { text: r.nation }), h("div", { class: "card" }, ...facts.map(f => h("p", { class: "note", text: f })), own.length ? h("details", { open: list.length === 1 }, h("summary", { text: T("Competitions And Awards With New Names ({0})", own.length) }), h("div", { class: "swapnames" }, ...inputs)) : null, r.joined.length ? h("details", {}, h("summary", { text: T("Clubs That Come To It ({0})", num(r.joined.length)) }), h("p", { class: "note", text: r.joined.join(", ") })) : null),
+        warnText(r.notes), r.divisions.length ? h("div", { class: "swapcols" }, ...r.divisions.map(d => clubList(d.name, d.clubs))) : null);
+    };
+    dialog({ title: "Old Nations", big: true, ok: "Make The Change", text: T("After this the database needs its own game exe: with the original one it does not start. Make it once, when all your changes are done (Tools > Make Game Exe)."), body: h("div", { class: "swapbox" }, ...reports.map(side)),
+      run: async () => {
+        const args = list.map(a => ({ ...a, names: {} })); for (const [i, [k, x]] of names) { const v = i.value.trim(); if (!v) throw new Error(T("The name cannot be empty.")); if (v !== x.to) args[k].names[x.from] = v; }
+        await APP.write(reports.map(r => r.nation).join(", "), "oldNationsApply", args); APP.forget(); await APP.refresh(); msg(T("The old nations are in the database."));
+        setTimeout(async () => { if ((await ask("The Old Nations Are Ready", T("In the database: {0}. The game needs a new exe for them.", reports.map(r => r.nation).join(", ")), ["Make Game Exe…", "Later"])) === 0) A.newExe(); }); return true;
+      } });
+  }
+  A.oldClubs = guard(async () => {
+    if (!(await ready())) return; const all = await call("clubsWithoutNation", st.dir); if (!all.length) return dialog({ title: "Clubs Without A Nation", text: T("Every club of this database has a nation.") });
+    const WHY = { titles: "Its Titles", stadium: "Its Stadium", people: "Its Players", "": "" }, marks = new Set(), chosen = new Map(), box = h("div", { class: "oldclubs" }), q = h("input", { placeholder: T("Search…"), spellcheck: false }), kind = h("select", {}, ...[["titles", T("With Titles")], ["known", T("With A Suggested Nation")], ["all", T("All")]].map(([v, t]) => h("option", { value: v, text: t }))), nation = UI.pick("nation", "", { placeholder: T("The Suggested One") }), foot = h("p", { class: "note" });
+    const plain = s => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase(), key = new Map(all.map(c => [c, plain(c.name + " " + c.nation)])), of = c => chosen.get(c) ?? c.nation, count = () => { foot.textContent = T("{0} of {1} clubs ticked", num(marks.size), num(all.length)); };
+    const draw = () => { const t = plain(q.value.trim()), rows = all.filter(c => (t ? key.get(c).includes(t) : kind.value === "all" || (kind.value === "titles" ? c.titles > 0 : !!c.nation))); box.replaceChildren(UI.table([{ label: "Club", get: c => c.name }, { label: "Nation", get: c => of(c) || "-" }, { label: "What Says So", get: c => (chosen.has(c) ? T("You") : T(WHY[c.why])) }, { label: "Titles", get: c => c.titles || "", right: true }, { label: "Last", get: c => c.last }, { label: "Similar Club", get: c => c.like }], rows, { marks, onmark: count })); count(); };
+    let timer = null; q.oninput = () => { clearTimeout(timer); timer = setTimeout(draw, 150); }; kind.onchange = draw;
+    const d = dialog({ title: "Clubs Without A Nation", big: true, ok: "Give Them Their Nation", text: T("The database keeps old clubs only for its lists of winners and careers. With a nation they play again: in friendly matches, in the transfer market and, as holders of a title, in the cups. They get no division, because most leagues need a fixed number of clubs."),
+      body: h("div", { class: "swapbox" }, h("div", { class: "oldbar" }, q, kind, h("span", { text: T("Nation For The Ticked Clubs") }), nation, h("button", { text: T("Set"), onclick: () => { const v = nation.input.dataset.value; if (!marks.size) return d.say(T("Tick at least one club."), true); marks.forEach(c => (v ? chosen.set(c, v) : chosen.delete(c))); d.say(""); draw(); } })), box, foot),
+      run: async () => {
+        if (!marks.size) throw new Error(T("Tick at least one club.")); const none = [...marks].filter(c => !of(c)); if (none.length) throw new Error(T("Choose a nation for: {0}", none.slice(0, 8).map(c => c.name).join(", ") + (none.length > 8 ? "…" : "")));
+        const list = [...marks].map(c => ({ club: c.id, nation: of(c) })), r = await APP.write(marks.size === 1 ? [...marks][0].name : T("{0} clubs", marks.size), "wakeClubs", list); await APP.refresh(); msg(r.notes.map(say).join(" ") + " " + T("To give the new clubs players and staff of their own: Tools > Fill Clubs With People.")); return true;
+      } }); draw(); q.focus();
+  });
+
   // ---------------------------------------------------------------- Import History, Move Dates
   const more = (title, l) => (l.length ? h("details", {}, h("summary", { text: `${T(title)} (${num(l.length)})` }), h("p", { class: "note", text: l.join(", ") })) : null);
   A.importHistory = guard(async () => {
@@ -264,7 +308,7 @@
   // ---------------------------------------------------------------- the game exe
   A.newExe = guard(async () => {
     if (!(await ready())) return; const s = await call("exeSettings", st.dir), KN = { nation: "Nation", club: "Club", comp: "Competition", award: "Award", colour: "Colour", continent: "Continent" };
-    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T("Swap"), b: say(p.note), c: "" }))];
+    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(/^swap/.test(p.id) ? "Swap" : "European Cups"), b: say(p.note), c: "" }))];
     dialog({ title: "Make Game Exe", big: list.length > 0, text: T(list.length ? "The game looks for nations, clubs and competitions by name. The new exe is the original one with all the names below changed, next to the Data folder. The original cm0102.exe does not change." : "No name that the game looks for is changed: this database plays with the original cm0102.exe."),
       body: list.length ? UI.table([{ label: "What", get: r => r.a }, { label: "Original Name", get: r => r.b }, { label: "New Name", get: r => r.c }], list) : null, fields: [{ key: "exe", label: "Name Of The New Exe", value: s.exe || "My Game.exe" }, { key: "base", label: "Original cm0102.exe (3.9.68)", type: "path", filters: EXE, value: s.base }], ok: "Make Exe",
       run: async v => { const r = await callAs("", "makeExe", st.dir, v.exe, v.base || undefined); await APP.state(); return [T("Ready: {0}", r.file), T("Patches and another start year go on this exe afterwards, with CM Patch Manager and CM Start Year."), notes(r.notes.filter(n => !/^\w+ ".*" (?:→|->) ".*"/.test(n)))].filter(Boolean).join("\n"); } });

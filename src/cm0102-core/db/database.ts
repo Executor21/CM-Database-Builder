@@ -468,6 +468,17 @@ export class Database {
       seen.add(t); this.addName(kind, t, nation, this.names[kind].readInt8(i * S.NAME_SIZE + 59));
     }
   }
+  /** Gives a nation without names of its own the first and second names of another one, with their weights, in one run (East Germany gets those of Germany),
+   *  so that the game can name its new players. People keep their name rows. Returns the number of new rows. */
+  copyNationNames(from: number, to: number): number {
+    let n = 0;
+    for (const kind of ["first", "second"] as S.NameKind[]) {
+      const runs = this.nameRuns(kind), src = runs.get(from)?.slice(-1)[0]; if (!src || (runs.get(to)?.slice(-1)[0]?.length ?? 0) > src.length / 2) continue;
+      for (const r of runs.get(to) ?? []) for (const i of r) this.writeNameNation(kind, i, -1);
+      const rows = this.names[kind].length; this.copyNames(kind, to, src); n += (this.names[kind].length - rows) / S.NAME_SIZE;
+    }
+    return n;
+  }
   /** Before many people are added: a nation that has no names yet, or fewer than it gets now (a new nation), gets them in one run. */
   reserveNames(want: { kind: S.NameKind; text: string; nation: number }[]): void {
     for (const kind of ["first", "second", "common"] as S.NameKind[]) {

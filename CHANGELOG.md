@@ -1,5 +1,18 @@
 # Changelog
 
+## 2.9
+- **New, Old Nations (Tools):** Soviet Union, West Germany, East Germany, Czechoslovakia, Yugoslavia and Zaire come back with one click each, or all together. Everything is shown first, and Undo brings it all back in one step.
+  - Russia becomes the Soviet Union, Germany West Germany, the Czech Republic Czechoslovakia and DR Congo Zaire. The titles of the national teams go by year: the World Cup of 1974 belongs to West Germany, the European Championship of 1996 to Germany.
+  - If you want, the clubs, players, staff, cities and competitions of the nations of today come along: Ukraine, Georgia and twelve more to the Soviet Union, Slovakia to Czechoslovakia, Croatia, Slovenia, Serbia and the others to Yugoslavia. The best clubs of all of them play in the first division.
+  - East Germany is made from the German clubs of its cities.
+  - Competitions and awards can get old names (Soviet Top League, German Oberliga, Czechoslovak Cup).
+  - Nations without a league can get one: Czechoslovakia takes the place of South Korea, Yugoslavia of Croatia and East Germany of Finland.
+  - The European cups fill up although fewer nations have clubs: the new game exe gives the others more places. Without this the new game stopped with "comp_stats..cpp 1664".
+  - Databases whose leagues have other names than the game's (Saturn, CM 84-85) need Adapt To CM0102 in CM Database Tool first; a message says so.
+- **New, Clubs Without A Nation (Tools):** old clubs that the database keeps only for its lists of winners (Kastoria, Belfast Celtic, Drumcondra; 1,579 in 3.9.68). The program suggests their nation from their titles, stadium or players, and gives it to those you tick. They get no division.
+- **Clubs, new filter:** Only Clubs Without A Nation.
+- Shared library cm0102-core 2.2.
+
 ## 2.8
 - **New, Import History (Tools):** winners, second and third places of competitions and awards from an Excel or CSV file. Empty places are filled in, missing seasons are added and wrong winners can be corrected. Everything is shown first, with the last holder of each competition before and after, and Undo brings it back.
   - The newest winners stay as they are, because the Super Cups and the European cups take their clubs from them. With the year in which the game starts (for example 1980) everything after the last season before it goes.

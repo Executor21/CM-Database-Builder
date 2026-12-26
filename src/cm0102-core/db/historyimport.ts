@@ -15,6 +15,7 @@ import { CMError, norm, loose } from "./binary";
 import { Database, readJournal } from "./database";
 import { decodeText, canEncodeCp } from "./text";
 import { readTable } from "./tableio";
+import { wakeClub } from "./oldclubs";
 import { fixHistoryWinners, historyKeyProblems } from "./loadchecks";
 import * as S from "./schema";
 
@@ -255,7 +256,7 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
     }
     for (const [c, i] of last) { if (!changed.has(db.compName(c))) continue; for (const k of [10, 14]) {
       const w = b.readInt32LE(i + k); if (w < 0 || w >= db.nDom || clubNat(w) >= 0) continue; const n = [...(home.get(w) ?? [])].sort((x, y) => y[1] - x[1])[0]?.[0]; if (n === undefined) continue;
-      db.cbuf.writeInt32LE(n, w * S.CLUB_SIZE + S.C_NATION); db.dirty.add("club.dat"); plan.woken.push({ club: db.clubNames[w], nation: db.nations[n], competition: db.compName(c) });
+      wakeClub(db, w, n); plan.woken.push({ club: db.clubNames[w], nation: db.nations[n], competition: db.compName(c) });
     } }
     if (plan.woken.length) plan.notes.push(`${plan.woken.length} old clubs without a nation are last winners or runners-up now and get their nation back, because the game takes them into its cups: ${plan.woken.map(x => `${x.club} (${x.nation})`).join(", ")}.`);
   }

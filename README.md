@@ -10,6 +10,8 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 - **Move Dates**: the years of competitions, awards, births, contracts and careers, for the whole database, a nation, a club or one competition.
 - **Rename safely** nations, clubs, competitions and awards. The names are collected and one game exe is made at the end, from the original cm0102.exe.
 - **Swap League / Nation**: a nation takes the place of another one in the leagues that the game plays, two nations change places, or two divisions change their clubs. The clubs, competitions, awards and the exe change together.
+- **Old Nations**: Soviet Union, West Germany, East Germany, Czechoslovakia, Yugoslavia and Zaire with one click, with their clubs, people, titles, competitions and league.
+- **Clubs Without A Nation**: old clubs that stand only in the lists of winners get their nation back and play again.
 - **Undo, Redo and Restore Backup**: every change makes a backup first.
 - English and Greek.
 

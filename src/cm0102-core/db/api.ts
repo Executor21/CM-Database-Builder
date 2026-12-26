@@ -308,3 +308,6 @@ export * from "./adapt";
 export * from "./historyimport";
 export * from "./historytemplate";
 export * from "./movedates";
+export * from "./oldnations";
+export * from "./oldclubs";
+export * from "./europlaces";

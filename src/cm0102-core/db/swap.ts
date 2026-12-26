@@ -30,6 +30,7 @@ export interface NationSwapArgs {
   /** the nation that has the place now (name in the database) */ slot: string;
   /** the nation that takes it (name in the database); when it has a place too, the two change places */ nation: string;
   /** other names for the competitions and awards: name the original exe looks for -> name in the database */ names?: Record<string, string>;
+  /** the clubs of the new nation, best first (Old Nations: clubs of several nations came together); the others follow by division and reputation */ order?: number[];
   /** set by Adapt To CM0102 (places.ts), which has just made the database */ adapt?: SwapFromAdapt;
 }
 /** Adapt To CM0102 knows more than the database: the source it was made from, and the changes that its exe gets */
@@ -353,11 +354,11 @@ function* clubNameSource(w: Work, nation: number): Generator<string> {
 
 interface Placed { club: number; div: number; res: number; /** last season, when it is not the same division in this order */ last?: number; pos?: number }
 
-function planClubs(w: Work, s: Side, map: Map<string, number>, side: SwapSide, adapt?: SwapFromAdapt): void {
+function planClubs(w: Work, s: Side, map: Map<string, number>, side: SwapSide, adapt?: SwapFromAdapt, order?: number[]): void {
   const { db } = w, own = ownCompetitions(w, s.newNation), slot = s.slot;
   // best clubs first: by their division now, then by reputation; reserve sides last
   const level = (c: number) => { const d = w.c32(c, S.C_DIV), i = own.leagues.indexOf(d); return i >= 0 ? i : own.leagues.length; };
-  const rank = new Map((adapt?.order ?? []).map((c, i) => [c, i] as [number, number])), at0 = (c: number) => rank.get(c) ?? rank.size;
+  const rank = new Map((adapt?.order ?? order ?? []).map((c, i) => [c, i] as [number, number])), at0 = (c: number) => rank.get(c) ?? rank.size;
   const clubs = w.clubsOf(s.newNation).sort((a, b) => at0(a) - at0(b) || Number(isReserveSide(db.clubNames[a])) - Number(isReserveSide(db.clubNames[b])) || level(a) - level(b) || w.rep(b) - w.rep(a) || a - b);
   const old = clubs.map(c => w.rep(c)), names = clubNameSource(w, s.newNation), tpl = clubs.length ? clubs[clubs.length - 1] : w.clubsOf(s.oldNation).sort((a, b) => w.rep(a) - w.rep(b))[0];
   const worst = Math.max(1, Math.min(...old.filter(r => r > 0), 1000));
@@ -424,7 +425,7 @@ function plan(dir: string, a: NationSwapArgs): { w: Work; p: NationSwapPreview }
     const side: SwapSide = { slot: w.db.nations[s.oldNation], nation: w.db.nations[s.newNation], place: w.log.current("nation", s.slotKey), competitions: [], awards: [], divisions: [], newClubs: [], without: 0 };
     p.sides.push(side); maps.push(planComps(w, s, names, side.competitions, p.renames, a.adapt)); planAwards(w, s, names, side.awards, p.renames);
   }
-  sides.forEach((s, i) => planClubs(w, s, maps[i], p.sides[i], a.adapt));
+  sides.forEach((s, i) => planClubs(w, s, maps[i], p.sides[i], a.adapt, i === 0 ? a.order : undefined));
   // the exe changes of all places, as they are after this swap
   const holders = new Map(w.log.holders), shown = (key: string) => { const n = rowOf(w, key); return n < 0 ? key : w.db.nations[n]; };
   for (const s of sides) holders.set(s.slotKey, s.newKey);
@@ -510,6 +511,35 @@ export function checkSwap(dir: string, p: NationSwapPreview, adapt?: SwapFromAda
   for (let i = 0; i < w.nc.length / CO; i++) if (w.nc.readInt32LE(i * CO) !== w.nComp + i) { out.push("the competitions of national teams have wrong ids"); break; }
   for (let i = 0; i < db.nNat; i++) if (db.ncbuf.readInt32LE(i * CLUB) !== db.nDom + i) { out.push("the national teams have wrong ids"); break; }
   return out;
+}
+
+// ---------------------------------------------------------------- the league of a nation is dealt again (Old Nations: clubs came or went)
+/** whose place a nation has: the nation of the original game, "" = it has no league that the program knows */
+export function placeOfNation(dir: string, nation: string): string { const w = new Work(dir), k = low(w.log.original("nation", nation)); return [...w.log.holders].find(([, x]) => x === k)?.[0] ?? ""; }
+/** All clubs of a nation, best first, when `joined` have just come to it. The others keep the order of their divisions; a new one goes in front of the first
+ *  club that is weaker than it and has only weaker ones behind it. */
+export function orderWith(dir: string, nation: string, joined: number[]): number[] {
+  const w = new Work(dir), nat = w.nationId(nation), own = ownCompetitions(w, nat).leagues, fresh = new Set(joined), rs = (c: number) => Number(isReserveSide(w.db.clubNames[c]) || (fresh.has(c) && /-[23]\b/.test(w.db.clubNames[c])));   // "Shakhtar-2 Donetsk"
+  const level = (c: number) => { const i = own.indexOf(w.c32(c, S.C_DIV)); return i < 0 ? own.length : i; }, all = w.clubsOf(nat);
+  const old = all.filter(c => !fresh.has(c)).sort((a, b) => rs(a) - rs(b) || level(a) - level(b) || w.rep(b) - w.rep(a) || a - b), nw = all.filter(c => fresh.has(c)).sort((a, b) => rs(a) - rs(b) || w.rep(b) - w.rep(a) || a - b);
+  const best: number[] = []; let m = -1; for (let i = old.length - 1; i >= 0; i--) { if (!rs(old[i])) m = Math.max(m, w.rep(old[i])); best[i] = m; }
+  const out: number[] = []; let k = 0;
+  old.forEach((c, i) => { while (k < nw.length && !rs(nw[k]) && (rs(c) || w.rep(nw[k]) > best[i])) out.push(nw[k++]); out.push(c); });
+  return [...out, ...nw.slice(k)];
+}
+/** Deals the clubs of a nation into the divisions of its league again, with the sizes that the league code needs. Competitions, awards and the exe stay as they are. */
+export function redealLeague(dir: string, nation: string, order: number[]): { divisions: { name: string; clubs: string[] }[]; without: number; backup: string } {
+  const w = new Work(dir), nat = w.nationId(nation), key = low(w.log.original("nation", nation)), slotKey = [...w.log.holders].find(([, k]) => k === key)?.[0];
+  if (!slotKey) throw new CMError(`${nation} has no league in the game, so it has no place to give`);
+  const bad = missing(w, slotKey, nat); if (bad) throw new CMError(`${bad}: make the database fit the game first (Adapt To CM0102 in CM Database Tool)`);
+  const slot = SLOTS[slotKey], map = new Map(slot.comps.map(([n, alt]) => [n, w.findComp([w.log.current("comp", n), n, ...alt])] as [string, number]));
+  const s: Side = { slotKey, slot, oldNation: nat, newNation: nat, newKey: key, home: low(slotKey) === key }, side: SwapSide = { slot: nation, nation, place: slotKey, competitions: [], awards: [], divisions: [], newClubs: [], without: 0 };
+  planClubs(w, s, map, side, undefined, order);
+  if (side.newClubs.length) throw new CMError(`${nation} has too few clubs for its league: ${side.newClubs.length} are missing`);
+  w.db.dirty.add("club.dat"); const backup = w.db.save() ?? "", c = new Work(dir), short: string[] = [];
+  for (const [d, r, n] of slot.shape) { const id = map.get(d)!, res = r ? map.get(r) ?? w.findComp([w.log.current("comp", r), r]) : -1; let k = 0; for (let i = 0; i < c.db.nDom; i++) if (c.c32(i, S.C_DIV) === id && (res < 0 || c.c32(i, S.C_RESDIV) === res)) k++; if (k !== n) short.push(`${w.compName(id)} has ${k} clubs instead of ${n}`); }
+  if (short.length) throw new CMError(`verification failed (${short[0]}) - restore the backup ${backup}!`);
+  return { divisions: side.divisions, without: side.without, backup };
 }
 
 // ---------------------------------------------------------------- two divisions of one nation

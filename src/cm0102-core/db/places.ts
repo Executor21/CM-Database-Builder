@@ -25,6 +25,9 @@ const PLACES: OldPlace[] = [
     names: { "Northern Irish League Premier Division": "Bulgarian A Group", "Northern Irish League First Division": "Bulgarian B Group", "Northern Irish League Lower Division": "Bulgarian Lower Division", "Northern Irish Cup": "Bulgarian Cup", "Northern Irish Charity Shield": "Bulgarian Super Cup" } },
 ];
 
+/** the place that suits an old nation, and the names of its competitions there (Old Nations of CM Database Builder) */
+export function placeFor(nation: string): { slot: string; names: Record<string, string> } | null { const p = PLACES.find(x => low(x.nation) === low(nation)); return p ? { slot: p.slot, names: { ...p.names } } : null; }
+
 export interface PlaceChoice { nation: string; /** whose place it takes */ slot: string; /** clubs with 11 or more people */ clubs: number; slotClubs: number; /** chosen unless the user says no: the nation that loses its place has fewer than 10 squads and this one at least 10 */ on: boolean }
 const people = (b: Buffer, o: number): number => { let n = 0; for (let j = 0; j < 50; j++) if (b.readInt32LE(o + 215 + 4 * j) >= 0) n++; return n; };
 const rowOf = (b: Buffer, size: number, name: string): number => { for (let o = 0; o + size <= b.length; o += size) if (low(decodeText(b, o + 4, 51)) === low(name)) return o / size; return -1; };

@@ -135,7 +135,7 @@ export async function exportList(dir: string, kind: "players" | "nonplayers" | "
   else { const want = new Set(ids), key = kind === "nations" ? "nation_id" : "comp_id"; cols = [key, "name"]; rows = buildRows(db, kind).filter(r => want.has(Number(r[key]))); }
   await writeTable(file, cols, rows); return { rows: rows.length };
 }
-export function listClubs(dir: string, f: { text?: string; nation?: string; division?: string; empty?: boolean; conds?: EdCond[] }): { id: number; name: string; info: string }[] {
+export function listClubs(dir: string, f: { text?: string; nation?: string; division?: string; empty?: boolean; lost?: boolean; conds?: EdCond[] }): { id: number; name: string; info: string }[] {
   const ix = indexOf(dir), { db } = ix, q = norm(f.text ?? "").trim(), qid = /^#?\d+$/.test(q) ? Number(q.replace("#", "")) : -1;
   const nat = f.nation?.trim() ? db.nationId.get(norm(f.nation)) : -1, div = f.division?.trim() ? db.comps.findIndex(c => norm(c) === norm(f.division!)) : -2;
   if (nat === undefined) throw new CMError(`nation "${f.nation}" is not in the database`); if (div === -1) throw new CMError(`division "${f.division}" is not in the database`);
@@ -144,7 +144,7 @@ export function listClubs(dir: string, f: { text?: string; nation?: string; divi
   for (let c = 0; c < db.nDom; c++) {
     const n = db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_NATION), key = norm(db.clubNames[c]);
     if (q && c !== qid && !key.includes(q) && !norm(db.clubShort[c]).includes(q)) continue;
-    if (nat >= 0 && n !== nat) continue; if (div >= 0 && ix.div[c] !== div) continue; if (f.empty && busy.has(c)) continue;
+    if (f.lost && n >= 0 && n < db.nations.length) continue; if (nat >= 0 && n !== nat) continue; if (div >= 0 && ix.div[c] !== div) continue; if (f.empty && busy.has(c)) continue;
     if (f.conds?.length) { const r = clubRow(db, c); if (!f.conds.every(x => condOk(r, x))) continue; }
     out.push({ id: c, name: db.clubNames[c], key, info: [db.nationName(n), db.compName(ix.div[c])].filter(Boolean).join(" · ") });
   }

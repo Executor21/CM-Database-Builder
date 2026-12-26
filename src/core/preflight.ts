@@ -10,6 +10,7 @@ import { Database } from "../cm0102-core/db/database";
 import { decodeText } from "../cm0102-core/db/text";
 import { euroNations, filterEuroCfg } from "../cm0102-core/db/eurocfg";
 import * as S from "../cm0102-core/db/schema";
+import { RenameEntry, useNames, useNameList } from "./names";
 import { historyKeyProblems, nationalTeamProblems, nationNoClubsProblems, coachSlotProblems } from "../cm0102-core/db/loadchecks";
 
 const NATION = S.NATION_SIZE;
@@ -17,6 +18,9 @@ const NATION = S.NATION_SIZE;
 export interface Issues { block: string[]; warn: string[]; /** euro.cfg lines the game cannot find */ euro: string[] }
 const readOpt = (dir: string, f: string): Buffer | null => { const p = path.join(dir, f); return fs.existsSync(p) ? fs.readFileSync(p) : null; };
 
+let namesPending: RenameEntry[] | null = null;
+/** the names of the files that are on the disk now, when a write gives several records new names at once: the state before is judged with them */
+export function setNamesPending(old: RenameEntry[] | null): void { namesPending = old; }
 let euroPending: string | null = null;
 /** the euro.cfg text that is written right after this save (a nation gets a new name) */
 export function setEuroPending(text: string | null): void { euroPending = text; }
@@ -54,7 +58,7 @@ export function installGuard(): void {
     let base = baseline.get(dir);
     if (!base || base.key !== k) {
       let b = new Set<string>();
-      try { const keep = euroPending; euroPending = null; try { b = problemsOf(new Database(dir)); } finally { euroPending = keep; } } catch { /* the folder cannot be read: nothing to compare with */ }
+      try { const keep = euroPending; euroPending = null; if (namesPending) useNameList(namesPending); try { b = problemsOf(new Database(dir)); } finally { euroPending = keep; if (namesPending) useNames(dir); } } catch { /* the folder cannot be read: nothing to compare with */ }
       base = { key: k, block: b }; baseline.set(dir, base);
     }
     const now = [...problemsOf(db)], fresh = now.filter(x => !base!.block.has(x));

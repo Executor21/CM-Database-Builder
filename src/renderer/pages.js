@@ -111,7 +111,7 @@
   K.clubs = {
     title: "Club", two: true, add: true, addLabel: "New Club…", del: true, conditions: true, none: "Nothing matches.",
     list: f => call("listClubs", st.dir, f), get: id => call("edClubGet", st.dir, id), nameOf: p => p.row.long_name, infoOf: p => [p.row.nation, p.row.division, T("Id {0}", p.club_id)].filter(Boolean).join(" · "),
-    filters: () => [{ key: "nation", type: "pick", kind: "nation", label: "Nation" }, { key: "division", type: "pick", kind: "comp", label: "Division" }, { key: "empty", type: "check", label: "Only Clubs Without Players" }],
+    filters: () => [{ key: "nation", type: "pick", kind: "nation", label: "Nation" }, { key: "division", type: "pick", kind: "comp", label: "Division" }, { key: "empty", type: "check", label: "Only Clubs Without Players" }, { key: "lost", type: "check", label: "Only Clubs Without A Nation" }],
     pages: p => [
       { label: "Details", draw(_, F) {
         const r = p.row, c = F.card("Club"); c.text("long_name", "Name", r.long_name, { max: 50 }); c.text("short_name", "Short Name", r.short_name, { max: 25 }); c.pick("nation", "Nation", "nation", r.nation); c.num("reputation", "Reputation (0-20)", r.reputation, 0, 20);

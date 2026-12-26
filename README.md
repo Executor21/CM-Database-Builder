@@ -2,6 +2,8 @@
 
 Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 Bosman Edition, on Windows. Every limit of the game that would stop it is checked before anything is saved.
 
+- **Home**: "What Do You Want To Do?" shows every job as a card with one line of explanation and a search box, and the five steps from the database to the game, with what is done and what is next. Each tab has its tips, difficult fields have a "?", and the windows show their steps.
+- **Copy The Game**: the whole game in a new folder, to change and play without touching the first one.
 - **Edit** people, clubs, nations, stadiums, cities, continents, awards, competitions, referees, colours, names, config files and weather. Fields that point to something else are chosen from a list with a search box; every record shows its id. A player opens from the squad of his club.
 - **Find** by name or id, with filters (nation, club, division, position, age, ability, contract) and conditions on any field.
 - **Many at once**: select people to change, delete or export; copy and paste attributes; fill a club, a division or a whole nation with players and staff.
@@ -51,7 +53,7 @@ The rules of leagues and cups are in the game exe, not in the database. Both win
 
 ## Time Machine
 
-Tools > Time Machine, on the original database. Choose the season, look at what changes, make the change, then Make Game Exe and a new game with that exe. The data of a season stand in one file (`src/core/seasons/1980.json`), so that other seasons can follow without new code.
+Game World > Time Machine, on the original database. Choose the season, look at what changes, make the change, then Make Game Exe and a new game with that exe. The data of a season stand in one file (`src/core/seasons/1980.json`), so that other seasons can follow without new code.
 
 It was played with the code of the game (not on Windows): England alone for four seasons, with the World Cup of 1982, and all six nations together, with the right clubs, promotion and relegation in every league.
 

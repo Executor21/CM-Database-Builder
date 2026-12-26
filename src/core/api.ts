@@ -20,6 +20,7 @@ export * from "./oldnationsapply";
 export * from "./sizesapply";
 export * from "./compsapply";
 export * from "./timemachine";
+export * from "./copygame";
 import { installGuard } from "./preflight";
 installGuard();
 export * from "./exekeys";

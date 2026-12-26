@@ -90,6 +90,7 @@
   UI.dialogOpen = () => stack.length > 0;
   /** o: title, text, fields, onchange(values, inputs), ok (label), run(values, d), danger, big, body (element), buttons [{label, run, left}], close (label), onclose */
   UI.dialog = o => {
+    UI.closeTip?.();
     const inputs = {}, form = h("div", { class: "dlgform" }), was = document.activeElement;
     for (const f of o.fields ?? []) {
       let el;
@@ -112,7 +113,7 @@
     if (okBtn) okBtn.onclick = () => d.work(async () => { const r = await o.run(values(), d); if (r === true) setTimeout(() => d.close()); else if (closeBtn.textContent === T("Cancel")) closeBtn.textContent = T("Close"); return r === true ? undefined : r; });
     closeBtn.onclick = () => d.close();
     const left = (o.buttons ?? []).map(b => h("button", { text: T(b.label), onclick: () => d.work(() => b.run(values(), d)) }));
-    const box = d.box = h("div", { class: "dlg" + (o.big ? " big" : ""), role: "dialog" }, h("div", { class: "dlghead", text: T(o.title) }), h("div", { class: "dlgbody" }, o.text && h("div", { class: "dlgtext", text: o.text }), o.fields?.length ? form : null, o.body, bar, msg), h("div", { class: "dlgbtns" }, left.length ? h("div", { class: "left" }, ...left) : null, okBtn, closeBtn));
+    const box = d.box = h("div", { class: "dlg" + (o.big ? " big" : ""), role: "dialog" }, h("div", { class: "dlghead", text: T(o.title) }), h("div", { class: "dlgbody" }, o.flow && UI.flow(...o.flow), o.text && h("div", { class: "dlgtext", text: o.text }), o.more && h("details", { class: "dlgmore" }, h("summary", { text: T("How It Works") }), ...o.more.split("\n").map(t => h("p", { class: "note", text: t }))), o.fields?.length ? form : null, o.body, bar, msg), h("div", { class: "dlgbtns" }, left.length ? h("div", { class: "left" }, ...left) : null, okBtn, closeBtn));
     const back = h("div", { class: "back" }, box); document.body.append(back); stack.push(d); refresh();
     box.addEventListener("keydown", e => { if (e.key === "Enter" && okBtn && !/BUTTON|TEXTAREA/.test(e.target.tagName) && !e.target.classList.contains("pickin")) { e.preventDefault(); if (!okBtn.disabled) okBtn.click(); } });
     (box.querySelector("input:not([type=checkbox]),select") ?? okBtn ?? closeBtn).focus(); return d;
@@ -120,9 +121,9 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape" && stack.length && !pop) { e.preventDefault(); stack[stack.length - 1].close(); } });
   document.addEventListener("scroll", e => { if (pop && !pop.box.contains(e.target)) UI.closePop(); }, true);
   /** a question with buttons; the answer is the index of the button (-1: closed) */
-  UI.ask = (title, text, buttons, danger = -1) => new Promise(res => {
+  UI.ask = (title, text, buttons, danger = -1, flow = null) => new Promise(res => {
     let done = false; const end = i => { if (!done) { done = true; res(i); } };
-    const d = UI.dialog({ title, text, close: buttons[buttons.length - 1], onclose: () => end(-1) });
+    const d = UI.dialog({ title, text, flow, close: buttons[buttons.length - 1], onclose: () => end(-1) });
     const place = d.box.querySelector(".dlgbtns"); buttons.slice(0, -1).reverse().forEach((b, k) => { const i = buttons.length - 2 - k; place.prepend(h("button", { text: T(b), class: i === danger ? "danger" : i === 0 && danger < 0 ? "primary" : "", onclick: () => { end(i); d.close(); } })); });
     place.querySelector("button").focus();
   });

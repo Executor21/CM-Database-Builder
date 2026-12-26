@@ -3,9 +3,10 @@
   "use strict";
   const UI = window.UI, { T, h, $, call, callAs, num, say } = UI;
   const APP = window.APP = { kinds: {}, acts: {} };
-  const TABS = [["staff", "Staff"], ["clubs", "Clubs"], ["nation", "Nations"], null, ["stadia", "Stadiums"], ["cities", "Cities"], ["cont", "Continents"], null, ["stcmp", "Awards"], ["clcmp", "Club Comps"], ["intcmp", "Int. Comps"], null,
-    ["refs", "Referees"], ["colour", "Colours"], null, ["first", "First Names"], ["second", "Second Names"], ["cmn", "Common Names"], null, ["cfg", "Config"], ["weath", "Weather"]];
-  APP.tabs = TABS.filter(Boolean).map(t => t[0]);
+  const TABS = [["staff", "Staff"], ["clubs", "Clubs"], ["nation", "Nations"], null, ["stadia", "Stadiums"], ["cities", "Cities"], null, ["clcmp", "Club Competitions"], ["intcmp", "International Competitions"], ["stcmp", "Awards"], null];
+  /** the tabs that few changes need: one button opens them as a list, with what each one is for */
+  const MORE = [["refs", "Referees", "Names, ability and cities of the referees"], ["colour", "Colours", "The colours of kits"], ["cont", "Continents", "Names and federations"], ["first", "First Names", "Names for the players that the game makes"], ["second", "Second Names", "Names for the players that the game makes"], ["cmn", "Common Names", "The names that are shown instead of the full ones"], ["weath", "Weather", "The climate of each region"], ["cfg", "Config", "Text files: European cups, injuries, loans, commentary"]];
+  APP.tabs = [...TABS.filter(Boolean), ...MORE].map(t => t[0]); APP.more = MORE;
   const st = APP.st = { dir: "", tab: "staff", staffKind: "players", filters: {}, total: 0, rows: [], id: null, index: -1, rec: null, forms: {}, sub: {}, sel: new Set(), anchor: -1, gen: 0, open: {}, copied: null, state: null };
   UI.dir = () => st.dir;
   const store = { get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }, set(k, v) { localStorage.setItem(k, JSON.stringify(v)); } };
@@ -22,12 +23,18 @@
   APP.needDb = () => { if (!st.dir) APP.msg(T("Open or create a database first."), true); return !!st.dir; };
 
   // ---------------------------------------------------------------- tabs
-  function bar() {
-    const b = $("bar"); b.textContent = ""; let g = h("div", { class: "grp" });
-    for (const t of TABS) { if (!t) { b.append(g); g = h("div", { class: "grp" }); continue; } g.append(h("button", { class: t[0] === st.tab ? "on" : "", role: "tab", text: T(t[1]), onclick: () => APP.goTab(t[0]) })); }
-    b.append(g);
+  let menu = null; const closeMenu = () => { menu?.remove(); menu = null; };
+  document.addEventListener("mousedown", e => { if (menu && !menu.contains(e.target) && !e.target.closest?.("#more")) closeMenu(); }); document.addEventListener("keydown", e => { if (e.key === "Escape") closeMenu(); });
+  function moreTabs(e) {
+    if (menu) return closeMenu(); const r = e.currentTarget.getBoundingClientRect(); menu = h("div", { class: "moremenu", role: "menu" }, ...MORE.map(([id, l, what]) => h("button", { role: "menuitem", class: id === st.tab && !st.home ? "on" : "", onclick: () => { closeMenu(); APP.goTab(id).catch(fail); } }, h("b", { text: T(l) }), h("span", { class: "nocap", text: T(what) }))));
+    document.body.append(menu); menu.style.top = r.bottom + 4 + "px"; menu.style.left = Math.max(6, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + "px"; menu.querySelector("button").focus();
   }
-  APP.goTab = async (id, noAsk) => { if (id === st.tab && st.id !== null) return true; if (!noAsk && !(await APP.leave())) return false; if (id !== st.tab) remember(); st.tab = id; st.sel.clear(); bar(); head(); await load(); return true; };
+  const bar = APP.bar = () => {
+    const b = $("bar"), far = MORE.find(t => t[0] === st.tab); closeMenu(); b.textContent = ""; let g = h("div", { class: "grp" }, h("button", { class: "homebtn" + (st.home ? " on" : ""), text: T("Home"), title: T("What Do You Want To Do?") + " (F1)", onclick: () => APP.acts.home() })); b.append(g); if (!st.dir) return; g = h("div", { class: "grp" });
+    for (const t of TABS) { if (!t) { b.append(g); g = h("div", { class: "grp" }); continue; } g.append(h("button", { class: t[0] === st.tab && !st.home ? "on" : "", role: "tab", text: T(t[1]), onclick: () => APP.goTab(t[0]).catch(fail) })); }
+    g.append(h("button", { id: "more", class: far && !st.home ? "on" : "", text: (far && !st.home ? T(far[1]) : T("More")) + " ▾", onclick: moreTabs })); b.append(g);
+  };
+  APP.goTab = async (id, noAsk) => { if (st.home) APP.home(false); APP.guide = undefined; if (id === st.tab && st.id !== null) { APP.tips(); return true; } if (!noAsk && !(await APP.leave())) return false; if (id !== st.tab) remember(); st.tab = id; st.sel.clear(); bar(); head(); APP.tips(); await load(); return true; };
 
   // ---------------------------------------------------------------- the list
   const twoLines = () => st.dir && (kind().two ?? false), rowH = () => (twoLines() ? 38 : 26), PAGE = 200;
@@ -48,7 +55,7 @@
     if (!st.total) { st.id = null; st.rec = null; clear(); draw(); return; }
     st.anchor = st.index; center(); draw(); await open(st.rows[st.index].id);
   }
-  APP.reload = load;
+  APP.reload = load; APP.draw = draw;
   function keep(r) { r.rows.forEach((x, i) => { st.rows[r.offset + i] = x; }); }
   function center() { const l = $("list"), y = st.index * rowH(); if (y < l.scrollTop || y > l.scrollTop + l.clientHeight - rowH()) l.scrollTop = Math.max(0, y - l.clientHeight / 2); }
   function draw() {
@@ -128,7 +135,7 @@
   $("kindsel").addEventListener("change", async e => { const v = e.target.value; if (!(await APP.leave())) { e.target.value = st.staffKind; return; } st.staffKind = v; st.sel.clear(); st.open.staff = undefined; if (filter().position || filter().side) { filter().position = filter().side = ""; } head(); load().catch(fail); });
 
   // ---------------------------------------------------------------- the open record
-  function clear() { st.rec = null; st.forms = {}; $("title").textContent = st.dir ? T(kind().title) : "CM Database Builder"; $("subtitle").textContent = ""; $("subs").replaceChildren(); $("headbtns").replaceChildren(); $("form").replaceChildren(); $("savebar").classList.add("hide"); if (!st.dir) APP.welcome?.(); nav(); }
+  function clear() { st.rec = null; st.forms = {}; $("title").textContent = st.dir ? T(kind().title) : "CM Database Builder"; $("subtitle").textContent = ""; $("subs").replaceChildren(); $("headbtns").replaceChildren(); $("form").replaceChildren(); $("savebar").classList.add("hide"); APP.tips(); nav(); }
   APP.clear = clear;
   async function open(id) {
     st.id = id; st.open[st.tab] = id; draw(); const tab = st.tab, gen = st.gen;
@@ -153,7 +160,7 @@
     card(title, o = {}) {
       const body = h("div", { class: "fields" + (o.nums ? " nums" : "") }), c = h("section", { class: "card" + (o.wide ? " wide" : "") }, title && h("h3", {}, T(title), o.small && h("small", { text: o.small })), body);
       this.cards.push(c); if (st.shown === this) $("form").append(c);
-      const F = this, put = (label, el, note) => { if (o.nums) body.append(h("div", { class: "num" }, h("label", { text: T(label), title: note ?? T(label) }), el)); else body.append(h("label", { text: T(label), title: note ?? "" }), el); return el; };
+      const F = this, put = (label, el, note) => { const q = UI.help(label), l = h("label", { title: q ? "" : note ?? (o.nums ? T(label) : "") }, h("span", { text: T(label) }), q); if (o.nums) body.append(h("div", { class: "num" }, l, el)); else body.append(l, el); return el; };
       const reg = (key, input, o2 = {}) => { const f = { key, input, orig: UI.valueOf(input), get: () => UI.valueOf(input), what: o2.what }; F.fields.push(f); const on = () => { input.classList.toggle("changed", f.get() !== f.orig); if (o2.lo !== undefined) { const v = input.value.trim(), n = Number(v); input.classList.toggle("bad", v === "" || !Number.isInteger(n) || n < o2.lo || n > o2.hi); } o2.on?.(f.get()); dirty(); }; input.addEventListener("input", on); input.addEventListener("change", on); f.on = on; return input; };
       return { el: c, body,
         text: (key, label, value, x = {}) => put(label, reg(key, h("input", { value: value ?? "", placeholder: x.placeholder ?? "", maxLength: x.max ?? 200 }), x), x.note),
@@ -206,9 +213,9 @@
   function nav() { $("back").disabled = !past.length; $("fwd").disabled = !next.length; $("back").title = T("Back") + " (Alt+Left)"; $("fwd").title = T("Forward") + " (Alt+Right)"; }
   APP.forget = () => { past.length = 0; next.length = 0; };
   APP.go = async (tab, id, sub, quiet) => {
-    if (!(await APP.leave())) return false; if (!quiet) remember(); st.sel.clear();
+    if (!(await APP.leave())) return false; if (st.home) APP.home(false); if (!quiet) remember(); st.sel.clear(); if (tab !== st.tab) APP.guide = undefined;
     if (tab === "staff") { const p = await call("edGet", st.dir, id); if (!(st.staffKind === "players" ? p.isPlayer : p.isNonPlayer)) st.staffKind = p.isPlayer ? "players" : "nonplayers"; }
-    st.tab = tab; if (sub !== undefined) st.sub[tab] = sub; bar(); head(); await load(id);
+    st.tab = tab; if (sub !== undefined) st.sub[tab] = sub; bar(); head(); APP.tips(); await load(id);
     if (st.id !== id) { st.filters[tab] = {}; head(); await load(id); } $("list").focus({ preventScroll: true }); return st.id === id;
   };
   const step = (from, to) => async () => { const x = from[from.length - 1]; if (!x || !(await APP.leave())) return; from.pop(); if (st.id !== null) to.push(here()); await APP.go(x.tab, x.id, x.sub, true).catch(fail); nav(); };
@@ -220,8 +227,8 @@
   // ---------------------------------------------------------------- the open database
   APP.state = async () => {
     const recent = store.get("recent", []); let s = null; if (st.dir) try { s = await call("appState", st.dir); } catch { /* shown by the list */ }
-    st.state = s; window.cm.menuState({ lang: UI.lang, recent, undo: s?.undo ?? "", redo: s?.redo ?? "" }); $("where").textContent = st.dir; $("where").title = st.dir;
-    const b = $("exebtn"); b.classList.toggle("hide", !s?.pending); if (s?.pending) b.textContent = !s.names ? T("The Game Exe Is Out Of Date…") : s.names === 1 ? T("1 Change Waits For The Game Exe…") : T("{0} Changes Wait For The Game Exe…", s.names); return s;
+    st.state = s; window.cm.menuState({ lang: UI.lang, recent, undo: s?.undo ?? "", redo: s?.redo ?? "", tips: store.get("tips", true) }); APP.homeState(); $("where").textContent = st.dir; $("where").title = st.dir;
+    const b = $("exebtn"); b.classList.toggle("hide", !s?.pending); if (s?.pending) b.textContent = !s.names ? T("The Game Exe Is Out Of Date…") : s.names === 1 ? T("1 Change Waits For The Game Exe…") : T("{0} Changes Wait For The Game Exe…", s.names); b.title = T("Press it when all your changes are ready."); return s;
   };
   $("exebtn").onclick = () => APP.acts.newExe();
   APP.openDb = async dir => {
@@ -230,10 +237,10 @@
     try { await call("staffPage", dir, { kind: "players" }, 0, 1); }
     catch (e) { const s = await call("appState", dir).catch(() => null); if (!s?.interrupted) { APP.msg(T("This folder cannot be opened as a database: {0}", say(e.message)), true); store.set("recent", store.get("recent", []).filter(x => x !== dir)); APP.state(); return false; } }
     Object.assign(st, { dir, id: null, rec: null, forms: {}, filters: {}, open: {} }); st.sel.clear(); APP.forget(); store.set("recent", [dir, ...store.get("recent", []).filter(x => x !== dir)].slice(0, 8)); document.title = dir + " - CM Database Builder"; APP.msg("");
-    APP.conts = (await call("edContList", dir).catch(() => [])).map(c => [String(c.cont_id), c.name]); const s = await APP.state(); bar(); head(); if (s?.interrupted) await APP.acts.interrupted(s.interrupted); await load(); return true;
+    APP.conts = (await call("edContList", dir).catch(() => [])).map(c => [String(c.cont_id), c.name]); const s = await APP.state(); APP.guide = undefined; APP.home(store.get("homeFirst", true)); head(); if (s?.interrupted) await APP.acts.interrupted(s.interrupted); await load(); return true;
   };
-  APP.setLang = async l => { if (!(await APP.leave())) return; UI.lang = l; localStorage.setItem("lang", l); document.documentElement.lang = l; bar(); head(); await APP.state(); if (st.rec) { st.forms = {}; page(); draw(); } else { clear(); draw(); } };
-  APP.start = async () => { document.documentElement.lang = UI.lang; bar(); head(); clear(); await APP.state(); const d = await window.cm.initialDir(); if (d) await APP.openDb(d); };
+  APP.setLang = async l => { if (!(await APP.leave())) return; UI.lang = l; localStorage.setItem("lang", l); document.documentElement.lang = l; bar(); head(); APP.tips(); await APP.state(); if (st.rec) { st.forms = {}; page(); draw(); } else { clear(); draw(); } };
+  APP.start = async () => { document.documentElement.lang = UI.lang; APP.home(); head(); clear(); await APP.state(); const d = await window.cm.initialDir(); if (d) await APP.openDb(d); };
 
   // ---------------------------------------------------------------- keys
   let typed = "", typedTimer = null;
@@ -241,7 +248,7 @@
     if (UI.dialogOpen()) return; const t = e.target, text = /INPUT|TEXTAREA|SELECT/.test(t.tagName), ctrl = e.ctrlKey && !e.altKey, key = e.key.toLowerCase();
     if (text && !t.readOnly) return;
     if (ctrl && key === "z") { e.preventDefault(); return e.shiftKey ? APP.acts.redo() : APP.acts.undo(); } if (ctrl && key === "y") { e.preventDefault(); return APP.acts.redo(); }
-    if (text || e.altKey || e.metaKey || !st.dir) return;
+    if (text || e.altKey || e.metaKey || !st.dir || st.home) return;
     if (ctrl && key === "a") { e.preventDefault(); return APP.selectAll().catch(fail); } if (ctrl) return;
     if (e.key === "Delete") { e.preventDefault(); return APP.acts.deleteItem(); } if (e.key === "Escape" && st.sel.size) { st.sel.clear(); return draw(); }
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: 15, PageUp: -15, Home: -1e9, End: 1e9 }[e.key];

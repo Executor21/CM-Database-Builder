@@ -2,6 +2,7 @@
 // text files that belong to the change (euro.cfg, player_setup.cfg, pundit.cfg, the list of changed names) into the same backup.
 // A backup folder holds each changed file as it was BEFORE the change. So the database as it was before change X is, for every file, the copy in the
 // oldest backup from X on that has the file; a file that is in none of them has not changed since.
+import { gameFolder, type GameFolder } from "./copygame";
 import * as fs from "fs";
 import * as path from "path";
 import { CMError } from "../cm0102-core/db/binary";
@@ -22,7 +23,7 @@ export const WRITERS: Record<string, string> = {
   importHistory: "Import History", moveDates: "Move Dates", timeMachineApply: "Time Machine", placesApply: "Promotion And Relegation", cupsApply: "Cups",
 };
 /** writes that are not changes of the open database (nothing to undo), or that log themselves */
-export const OTHER_WRITERS = new Set(["createBlank", "newDatabase", "saveDatabaseAs", "makeExe", "undo", "redo", "restoreTo", "restoreInterrupted", "deleteOldBackups", "exportList", "importTemplate"]);
+export const OTHER_WRITERS = new Set(["createBlank", "newDatabase", "saveDatabaseAs", "copyGame", "makeExe", "undo", "redo", "restoreTo", "restoreInterrupted", "deleteOldBackups", "exportList", "importTemplate"]);
 
 const order = (a: string, b: string) => { const p = (s: string) => { const m = /^(\d+_\d+)(?:_(\d+))?/.exec(s); return m ? [m[1], Number(m[2] ?? 0)] as [string, number] : [s, 0] as [string, number]; }; const [x, i] = p(a), [y, j] = p(b); return x < y ? -1 : x > y ? 1 : i - j; };
 const names = (dir: string) => listBackups(dir).map(b => b.name).sort(order);
@@ -136,6 +137,6 @@ export function backupList(dir: string): { list: { name: string; when: string; w
 export function deleteOldBackups(dir: string, keep: number): { deleted: number; freedBytes: number; kept: number } { noJournal(dir); return pruneBackups(dir, keep); }
 
 /** what the status bar and the Edit menu show */
-export function appState(dir: string): { undo: string; redo: string; interrupted: { backup: string; started: string } | null; names: number; pending: boolean; exe: string } {
-  const n = namesStatus(dir); return { ...undoState(dir), names: n.renames.length + n.patches.length, pending: n.pending, exe: n.exe };
+export function appState(dir: string): { undo: string; redo: string; interrupted: { backup: string; started: string } | null; names: number; pending: boolean; exe: string; game: GameFolder } {
+  const n = namesStatus(dir); return { ...undoState(dir), names: n.renames.length + n.patches.length, pending: n.pending, exe: n.exists ? n.exe : "", game: gameFolder(dir) };
 }

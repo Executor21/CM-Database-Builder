@@ -10,11 +10,11 @@ let closeAnyway = false;
 
 // ---------------------------------------------------------------- menu bar
 // Built here, in the language that the page reports (menu:state); every item sends an action to the page.
-interface MenuState { lang: "el" | "en"; recent: string[]; undo: string; redo: string }
-let menuState: MenuState = { lang: "en", recent: [], undo: "", redo: "" };
+interface MenuState { lang: "el" | "en"; recent: string[]; undo: string; redo: string; tips: boolean }
+let menuState: MenuState = { lang: "en", recent: [], undo: "", redo: "", tips: true };
 const send = (action: string) => { if (win && !win.isDestroyed()) win.webContents.send("menu", action); };
 const EL: Record<string, string> = {
-  "&File": "&Αρχείο", "&New Database…": "&Νέα Βάση…", "&Open Database…": "Ά&νοιγμα Βάσης…", "Open &Recent": "&Πρόσφατες Βάσεις", "No Recent Databases": "Καμία Πρόσφατη Βάση", "&Save Changes": "Απο&θήκευση Αλλαγών", "Save Database &As…": "Αποθήκευση Βάσης &Ως…", "&Reload": "&Ξαναφόρτωμα", "Show Database &Folder": "Άνοιγμα &Φακέλου Βάσης", "E&xit": "Έ&ξοδος",
+  "&File": "&Αρχείο", "&New Database…": "&Νέα Βάση…", "&Open Database…": "Ά&νοιγμα Βάσης…", "Open &Recent": "&Πρόσφατες Βάσεις", "No Recent Databases": "Καμία Πρόσφατη Βάση", "&Save Changes": "Απο&θήκευση Αλλαγών", "Save Database &As…": "Αποθήκευση Βάσης &Ως…", "&Reload": "&Ξαναφόρτωμα", "Show Database &Folder": "Άνοιγμα &Φακέλου Βάσης", "E&xit": "Έ&ξοδος", "&Home": "Αρ&χική Σελίδα", "&Copy The Game…": "Αντιγραφή &Του Παιχνιδιού…", "&Game World": "&Κόσμος Του Παιχνιδιού", "&What Do You Want To Do?": "&Τι Θέλεις Να Κάνεις;", "Show &Tips": "Εμφάνιση &Οδηγιών",
   "&Edit": "&Επεξεργασία", "&Undo": "&Αναίρεση", "R&edo": "&Επανάληψη", "Restore &Backup…": "Επαναφορά Α&ντιγράφου…", "&New Item…": "&Νέα Εγγραφή…", "&Delete Item…": "&Διαγραφή…", "Change &Many People…": "Αλλαγή &Πολλών Ατόμων…", "&Copy Attributes": "Αντιγραφή &Χαρακτηριστικών", "&Paste Attributes…": "Επι&κόλληση Χαρακτηριστικών…", "&Rename Nation…": "Μετονομασία &Χώρας…",
   "&Search": "Α&ναζήτηση", "&Find": "&Εύρεση", "Fi&lter": "&Φίλτρα", "&More Conditions…": "Περισσότερες &Συνθήκες…", "&Clear Filter": "&Καθαρισμός Φίλτρων", "&Back": "&Πίσω", "F&orward": "&Μπροστά",
   "&Tools": "Ε&ργαλεία", "&Leagues…": "&Λίγκες…", "&Swap League Or Nation…": "Αντα&λλαγή Λίγκας Ή Χώρας…", "&Time Machine…": "&Μηχανή Του Χρόνου…", "League Si&zes…": "&Μεγέθη Πρωταθλημάτων…", "P&romotion And Relegation…": "Άνοδος &Και Υποβιβασμός…", "C&ups…": "Κύπελ&λα…", "&Old Nations…": "Παλιές &Χώρες…", "&Clubs Without A Nation…": "&Ομάδες Χωρίς Χώρα…", "Import &History…": "Εισαγωγή &Ιστορικού…", "Move &Dates…": "&Μετακίνηση Ημερομηνιών…", "&Fill Clubs With People…": "&Γέμισμα Ομάδων Με Άτομα…", "Generate &Players…": "Δημιουργία &Παικτών…", "Generate &Staff…": "Δημιουργία Π&ροσωπικού…", "&Import From Excel / CSV…": "&Εισαγωγή Από Excel / CSV…", "&Make Import File…": "Έτοιμο Αρχείο Για Εισα&γωγή…", "E&xport List…": "Ε&ξαγωγή Λίστας…", "Make &Game Exe…": "Δημιουργία E&xe Παιχνιδιού…", "&Validate Database…": "Έλε&γχος Βάσης…",
@@ -29,18 +29,19 @@ function buildMenu(): void {
   const tabs: [string, string, string][] = [["Staff", "staff", "1"], ["Clubs", "clubs", "2"], ["Nations", "nation", "3"], ["Stadiums", "stadia", "4"], ["Cities", "cities", "5"], ["Continents", "cont", "6"], ["Staff Competitions", "stcmp", "7"], ["Club Competitions", "clcmp", "8"], ["International Competitions", "intcmp", "9"], ["Referees", "refs", "0"], ["Colours", "colour", "A"], ["First Names", "first", "B"], ["Second Names", "second", "C"], ["Common Names", "cmn", "D"], ["Configuration Files", "cfg", "E"], ["Weather", "weath", "F"]];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: L("&File"), submenu: [
-      it("&New Database…", "new", "CmdOrCtrl+N"), it("&Open Database…", "open", "CmdOrCtrl+O"),
+      it("&Home", "home", "F1"), sep, it("&New Database…", "new", "CmdOrCtrl+N"), it("&Open Database…", "open", "CmdOrCtrl+O"),
       { label: L("Open &Recent"), submenu: menuState.recent.length ? menuState.recent.map(r => ({ label: r.replace(/&/g, "&&"), click: () => send("recent:" + r) })) : [{ label: L("No Recent Databases"), enabled: false }] },
-      sep, it("&Save Changes", "save", "CmdOrCtrl+S"), it("Save Database &As…", "saveAs", "CmdOrCtrl+Shift+S"), sep, it("&Reload", "reload", "F5"), it("Show Database &Folder", "openFolder"), sep,
+      sep, it("&Save Changes", "save", "CmdOrCtrl+S"), it("Save Database &As…", "saveAs", "CmdOrCtrl+Shift+S"), it("&Copy The Game…", "copyGame"), sep, it("&Reload", "reload", "F5"), it("Show Database &Folder", "openFolder"), sep,
       { label: L("E&xit"), click: () => { if (win && !win.isDestroyed()) win.close(); } } ] },
     { label: L("&Edit"), submenu: [
       { ...it("&Undo", "undo", "CmdOrCtrl+Z", own), label: L("&Undo") + (menuState.undo ? ": " + menuState.undo.replace(/&/g, "&&").slice(0, 60) : ""), enabled: !!menuState.undo }, { ...it("R&edo", "redo", "CmdOrCtrl+Y", own), label: L("R&edo") + (menuState.redo ? ": " + menuState.redo.replace(/&/g, "&&").slice(0, 60) : ""), enabled: !!menuState.redo }, it("Restore &Backup…", "restore"), sep,
       it("&New Item…", "newItem", "CmdOrCtrl+Shift+N"), it("&Delete Item…", "deleteItem", "Delete", own), sep, it("Change &Many People…", "bulk", "CmdOrCtrl+M"), it("&Copy Attributes", "copyAttr", "CmdOrCtrl+Shift+C"), it("&Paste Attributes…", "pasteAttr", "CmdOrCtrl+Shift+V"), sep, it("&Rename Nation…", "renameNation") ] },
     { label: L("&Search"), submenu: [it("&Find", "find", "CmdOrCtrl+F"), it("Fi&lter", "filter", "CmdOrCtrl+L"), it("&More Conditions…", "conditions", "CmdOrCtrl+Shift+F"), it("&Clear Filter", "resetFilter", "CmdOrCtrl+Q"), sep, it("&Back", "back", "Alt+Left"), it("F&orward", "forward", "Alt+Right")] },
-    { label: L("&Tools"), submenu: [it("&Leagues…", "leagues", "F6"), it("&Swap League Or Nation…", "swap"), it("&Old Nations…", "oldNations"), it("League Si&zes…", "leagueSizes"), it("P&romotion And Relegation…", "promotion"), it("C&ups…", "cups"), it("&Time Machine…", "timeMachine"), it("&Clubs Without A Nation…", "oldClubs"), sep, it("&Fill Clubs With People…", "fill"), it("Generate &Players…", "genPlayers"), it("Generate &Staff…", "genStaff"), sep, it("Move &Dates…", "moveDates"), sep, it("&Import From Excel / CSV…", "import", "CmdOrCtrl+I"), it("Import &History…", "importHistory"), it("&Make Import File…", "template"), it("E&xport List…", "export", "CmdOrCtrl+E"), sep, it("&Validate Database…", "check", "F7"), it("Make &Game Exe…", "newExe", "F9")] },
+    { label: L("&Tools"), submenu: [it("&Leagues…", "leagues", "F6"), sep, it("&Fill Clubs With People…", "fill"), it("Generate &Players…", "genPlayers"), it("Generate &Staff…", "genStaff"), sep, it("&Import From Excel / CSV…", "import", "CmdOrCtrl+I"), it("Import &History…", "importHistory"), it("&Make Import File…", "template"), it("E&xport List…", "export", "CmdOrCtrl+E"), sep, it("&Validate Database…", "check", "F7"), it("Make &Game Exe…", "newExe", "F9")] },
+    { label: L("&Game World"), submenu: [it("&Swap League Or Nation…", "swap"), it("League Si&zes…", "leagueSizes"), it("P&romotion And Relegation…", "promotion"), it("C&ups…", "cups"), sep, it("&Time Machine…", "timeMachine"), it("&Old Nations…", "oldNations"), it("&Clubs Without A Nation…", "oldClubs"), it("Move &Dates…", "moveDates")] },
     { label: L("&View"), submenu: [it("&Next Tab", "nextTab", "Ctrl+Tab"), it("&Previous Tab", "prevTab", "Ctrl+Shift+Tab"), sep, ...tabs.map(([l, id, k]) => it(l, "tab:" + id, "Ctrl+Alt+" + k)), sep, { role: "zoomIn", label: L("Zoom &In") }, { role: "zoomOut", label: L("Zoom &Out") }, { role: "resetZoom", label: L("&Actual Size") }, sep,
       { label: L("&Language"), submenu: [{ label: "English", type: "radio", checked: menuState.lang === "en", click: () => send("lang:en") }, { label: "Ελληνικά", type: "radio", checked: menuState.lang === "el", click: () => send("lang:el") }] }] },
-    { label: L("&Help"), submenu: [it("&Keyboard Shortcuts", "keys", "F1"), it("&About CM Database Builder", "about")] },
+    { label: L("&Help"), submenu: [it("&What Do You Want To Do?", "home"), { label: L("Show &Tips"), type: "checkbox", checked: menuState.tips, click: () => send("tips") }, sep, it("&Keyboard Shortcuts", "keys"), it("&About CM Database Builder", "about")] },
   ]));
 }
 
@@ -204,7 +205,7 @@ app.whenReady().then(() => {
   });
   ipcMain.handle("app:version", () => app.getVersion().replace(/\.0$/, ""));
   ipcMain.on("menu:state", (_e, st: Partial<MenuState>) => {
-    menuState = { lang: st?.lang === "el" ? "el" : "en", recent: (st?.recent ?? []).map(String).slice(0, 8), undo: String(st?.undo ?? ""), redo: String(st?.redo ?? "") }; buildMenu();
+    menuState = { lang: st?.lang === "el" ? "el" : "en", recent: (st?.recent ?? []).map(String).slice(0, 8), undo: String(st?.undo ?? ""), redo: String(st?.redo ?? ""), tips: st?.tips !== false }; buildMenu();
   });
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

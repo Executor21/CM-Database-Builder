@@ -1,5 +1,18 @@
 # Changelog
 
+## 3.4
+The program is easier to use. Every function is still there.
+- **New, Home (F1):** the page "What Do You Want To Do?". Every job is a card with one line of explanation, and a search box finds it. A mark shows which ones need a new game exe. At the top stand the five steps from the database to the game: open, change, validate, make the exe when it is needed, play. You see what is done, what is next, and the button for it. The page opens with each database; a tick at its end switches that off.
+- **New, tips:** each tab says in three short lines how it is used. Hide them with one click, and Help > Show Tips brings them back.
+- **New, "?" next to difficult fields:** what the number means and which values are good.
+- **New, Copy The Game (File, Home):** copies the whole game to a new folder and opens the database of the copy, so that your game stays as it is. Saved games, backups and game.cfg stay out.
+- **New, How To Play:** after Make Game Exe you see which exe to start and that a new game is needed, with a button that shows the exe in its folder.
+- The windows of the big changes show their steps (Choose, See What Changes, Make Game Exe, Start A New Game). Their texts are short, and the rest is under How It Works.
+- After such a change you choose Make Game Exe or More Changes First. One exe at the end has them all.
+- **Menus:** Tools was too long. Swap League Or Nation, League Sizes, Promotion And Relegation, Cups, Time Machine, Old Nations, Clubs Without A Nation and Move Dates are in the new menu Game World.
+- **Tabs:** the ones that are needed often stand in the bar. Referees, Colours, Continents, the three lists of names, Weather and Config are under More, with a line about each.
+- Add A Club, Nation Or Person on Home opens the right window at once.
+
 ## 3.3
 - **Swap League Or Nation and Time Machine, corrected:** when new clubs were made, the national teams got new numbers but their rivals, the favourite and disliked clubs of people and the club history kept the old ones. A national team could end up with a club of another nation as its rival. The database of the game itself has no such links, databases of other years have many (October 2026: 1,274, CM 70-71: 276). **A database that was swapped with an older version keeps the wrong ones:** make it again from the original.
 - **Add Nation, corrected:** the rivals of the under-21 teams follow too.

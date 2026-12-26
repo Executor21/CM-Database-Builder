@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.8
+- **New season in the Time Machine, 1984-85:** choose 1977-78, 1980-81 or 1984-85. England with 22, 22, 24 and 24 clubs and 22 in the Alliance Premier League, Greece with 16 and 20, Italy with 16 and 20, West Germany with 18 and 20, the Soviet Union with 18 and 22, Yugoslavia with 18 and two second leagues of 18. The third level comes too: two groups of the Oberliga in West Germany and, for the first time, both groups of Serie C1 in Italy, with 18 clubs each. Clubs, last tables, winners, European cups, names and dates are those of the summer of 1984.
+- **Real players of 1984-85** from the old databases that you have. With CM 84-85 among them, all clubs of these divisions have 11 real players or more: the five of England, the first two of Italy, West Germany and the Soviet Union, Serie C1, all three of Yugoslavia and the first of Greece. In the second division of Greece 13 of 20, in the two groups of the Oberliga 31 of 36.
+- **The exe of 1984-85:** three points for a win in England (since 1981) and two in the other five nations. World Cup of 1986 in Mexico, European Championship of 1988 in West Germany, World Cup of 1990 in Italy and the ones after them.
+- Clubs that got the players of another club, or none, because of a similar name (Dinamo Vinkovci, Veroia, VfR Mannheim) have their own now.
+- The Olympic Games and the Asian Cup of the first year are not in the history already: the game plays them itself. This goes for 1980-81 too.
+
 ## 3.7
 - **New season in the Time Machine, 1977-78:** choose 1977-78 or 1980-81. England with 22, 22, 24 and 24 clubs, Greece with 18 and 20, Italy with 16 and 20, West Germany with 18 and 18, the Soviet Union with 16 and 20, Yugoslavia with 18 and two groups of 18. Clubs, last tables, winners, European cups, names and dates are those of the summer of 1977.
 - **Real players of 1977-78** from the old databases that you have. With CM 77-78 among them: all clubs of the first divisions of England, Italy, West Germany and the Soviet Union have 11 real players or more, 16 of 18 in Greece and 17 of 18 in Yugoslavia. In the second divisions 19 of 22 in England, 19 of 20 in Italy, 18 of 18 in West Germany, 20 of 20 in the Soviet Union, but only 7 of 20 in Greece.

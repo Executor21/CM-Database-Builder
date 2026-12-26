@@ -16,7 +16,7 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 - **League Sizes**: England, Germany, Greece, Italy, Russia (Soviet Union) and Croatia (Yugoslavia) with the numbers of clubs of the early 1980s, with the clubs moved, the dates, the cups and the exe.
 - **Promotion And Relegation**: other numbers of clubs up and down in 20 nations, or no play-offs.
 - **Cups**: how each round of 51 cups is played, prize money, draw, number of clubs, small cups left out.
-- **Time Machine**: the whole database goes back to season 1977-78 or 1980-81: nations, clubs with their old names in their divisions, leagues, awards, winners, European cups, dates and the exe with its start year, for England, Greece, Italy, West Germany, the Soviet Union and Yugoslavia.
+- **Time Machine**: the whole database goes back to season 1977-78, 1980-81 or 1984-85: nations, clubs with their old names in their divisions, leagues, awards, winners, European cups, dates and the exe with its start year, for England, Greece, Italy, West Germany, the Soviet Union and Yugoslavia.
 - **Clubs Without A Nation**: old clubs that stand only in the lists of winners get their nation back and play again.
 - **Undo, Redo and Restore Backup**: every change makes a backup first.
 - English and Greek, light and dark theme (View menu).
@@ -53,9 +53,9 @@ The rules of leagues and cups are in the game exe, not in the database. Both win
 
 ## Time Machine
 
-Game World > Time Machine, on the original database. Choose the season, look at what changes, make the change, then Make Game Exe and a new game with that exe. The data of a season stand in one file (`src/core/seasons/1977.json`, `1980.json`), so that other seasons can follow. A season can bring its own division sizes (`extraSizes`): 1977-78 has 20 clubs in the Soviet First League and 18 in both groups of the Yugoslav Second League.
+Game World > Time Machine, on the original database. Choose the season, look at what changes, make the change, then Make Game Exe and a new game with that exe. The data of a season stand in one file (`src/core/seasons/1977.json`, `1980.json`, `1984.json`), so that other seasons can follow. A season can bring its own division sizes (`extraSizes`): 1977-78 has 20 clubs in the Soviet First League and 18 in both groups of the Yugoslav Second League. 1984-85 has 22 in England's first and second division, 16 and 20 in Greece, 18 and 22 in the Soviet Union and 18 in both second leagues of Yugoslavia, and it is the first with the third level of Italy (Serie C1, two groups of 18).
 
-Both seasons were played with the code of the game. 1980-81: England alone for four seasons, with the World Cup of 1982, and all six nations together. 1977-78: England alone for five seasons, with the World Cups of 1978 and 1982 and the European Championship of 1980, England with its Non-League division for two, the Soviet Union and Yugoslavia for two and a half, and all six nations together for two. Every league had the right clubs, promotion and relegation.
+All seasons were played with the code of the game. 1984-85: England alone for five seasons, with the World Cup of 1986 and the European Championship of 1988, England with its Alliance Premier League for two, the Soviet Union and Yugoslavia for two and a half, and all six nations together for two. 1980-81: England alone for four seasons, with the World Cup of 1982, and all six nations together. 1977-78: England alone for five seasons, with the World Cups of 1978 and 1982 and the European Championship of 1980, England with its Non-League division for two, the Soviet Union and Yugoslavia for two and a half, and all six nations together for two. Every league had the right clubs, promotion and relegation.
 
 For 1977-78 three things of the game had to change, and the season file has them: the game reads no fixtures of a season before 1980, it fills a World Cup without qualifiers with the first nations of the alphabet, and the qualifiers of Europe and South America wait for 2004.
 
@@ -74,7 +74,7 @@ The database and exe code is the shared library cm0102-core (`src/cm0102-core`).
 - League sizes: Cam F, bruebous and Saturn (champman0102 forum) showed that they can be changed. Causes of faults in the cups: maxevans60 (CM 01/02 Bosman Edition). The code, the tables and the dates are our own.
 - Promotion, relegation and cups: the function map and the source of CM 01/02 Bosman Edition by maxevans60 showed what the league and cup code reads. The loop, the tables and the numbers are our own.
 - Old databases that the Time Machine can read: Cam F, bruebous, guidocimm, Simon Treanor (CM 89-90) and the other makers of the champman0102 forum. The squads are their work.
-- Clubs, tables and winners of 1977 and 1980: English Wikipedia and its contributors (CC BY-SA 4.0). Second leagues of Yugoslavia 1977-78: RSSSF (rsssf.org), Rec.Sport.Soccer Statistics Foundation. National teams: martj42/international_results (CC0).
+- Clubs, tables and winners of 1977, 1980 and 1984: English Wikipedia and its contributors (CC BY-SA 4.0). Second leagues of Yugoslavia 1977-78 and 1984-85, Greece, Soviet Union 1984: RSSSF (rsssf.org), Rec.Sport.Soccer Statistics Foundation. National teams: martj42/international_results (CC0).
 - What the league code reads: CM0102 Rust by Lucas Pacheco and contributors (MIT) and the function map by maxevans60 (CC BY 4.0).
 
 Open source (MIT). © 2026 Executor21

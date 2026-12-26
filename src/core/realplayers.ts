@@ -140,7 +140,9 @@ function sameClub(R: Reader, league: LeagueClub[]): Map<number, number> {
     for (const l of league) {
       if (taken.has(l.id)) continue; let c: number | undefined;
       for (const f of [(n: string) => by[0].get(key(l.nation, plain(n))), (n: string) => by[1].get(key(l.nation, core(n))), (n: string) => names.get(norm(l.nation))?.filter(x => like(x[0], core(n))).map(x => x[1])]) for (const n of l.names) { const x = c === undefined ? f(n) : undefined; if (x?.length === 1) c = x[0]; }
-      if (c === undefined) continue; const to = s.club[c]; taken.add(l.id); if (to !== l.id && !mine.has(to) && !out.has(to)) out.set(to, l.id);
+      if (c === undefined) continue; const to = s.club[c];
+      if (to !== l.id && mine.has(to)) { if (l.names.some(n => plain(n) === plain(s.db.clubNames[c!]))) s.club[c] = l.id; else taken.add(l.id); continue; }   // the careers led to another club of the season (VfR and SV Waldhof Mannheim): the exact name decides, in this database
+      taken.add(l.id); if (to !== l.id && !out.has(to)) out.set(to, l.id);
     }
   }
   return out;

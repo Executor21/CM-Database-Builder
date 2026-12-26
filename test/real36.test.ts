@@ -35,3 +35,13 @@ test("1977 with real players: the squads of the database of the season, players 
   assert.ok(!team("Liverpool").includes("Michael Owen")); const p = db.derivedProblems(); assert.equal(p.rosters, 0); assert.equal(p.nations, 0);
   for (const c of api.edValidate(d).filter(c => c.count && c.level === "stop")) assert.ok(faults.get(c.id)?.level === "stop", `${c.id} ${c.count}`);
 });
+test("1984 with real players: the squads of the database of the season", { skip }, async () => {
+  const d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "b38-")), "Data"); fs.cpSync(CLEAN!, d, { recursive: true }); api.useNames(d);
+  const faults = new Map(api.edValidate(d).filter(c => c.count).map(c => [c.id, c])), { report: r } = await api.timeMachineApply(d, { year: 1984, players: api.findOldDatabases(OLD!) }) as any, real = r.real!;
+  const full = (n: string) => real.divisions.filter((x: any) => x.nation === n).map((x: any) => x.clubs.filter((c: any) => c.real >= 11).length);
+  assert.deepEqual(full("England"), [22, 22, 24, 24, 22]); assert.deepEqual(full("Italy"), [16, 20, 18, 18]); assert.deepEqual(full("West Germany").slice(0, 2), [18, 20]); assert.deepEqual(full("Soviet Union"), [18, 22]); assert.equal(full("Greece")[0], 16); assert.ok(full("Yugoslavia")[0] >= 17);
+  const db = new Database(d), team = (n: string) => { const c = db.clubNames.indexOf(n), l: string[] = []; assert.ok(c >= 0, n); for (let s = 0; s < db.nStaff; s++) if (db.sbuf.readInt32LE(db.so(s) + 57) === c && db.po(s) >= 0) l.push(db.fullName(s)); return l; };
+  for (const [c, n] of [["Liverpool", "Kenny Dalglish"], ["Everton", "Neville Southall"], ["Juventus", "Michel Platini"], ["Olympiakos Piraeus", "Nikos Anastopoulos"]]) assert.equal(team(c).filter(x => x === n).length, 1, `${c} ${n}`);
+  assert.ok(!team("Liverpool").includes("Michael Owen")); const p = db.derivedProblems(); assert.equal(p.rosters, 0); assert.equal(p.nations, 0);
+  for (const c of api.edValidate(d).filter(c => c.count && c.level === "stop")) assert.ok(faults.get(c.id)?.level === "stop", `${c.id} ${c.count}`);
+});

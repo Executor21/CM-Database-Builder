@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.6
+- **New, real players in the Time Machine:** show the folder with the old databases that you have (CM 77-78, CM 84-85 and others), and the season 1980-81 gets its real players in the clubs where they played. The careers in the databases say who was where, also in seasons between two databases.
+- With all 13 old databases: 22 of 22 clubs of England's first division, 15 of 16 of Serie A, 17 of 18 of the Bundesliga and 16 of 18 of the Soviet Top League have 11 or more players by their careers. Clubs with few known players also get those who were there in the last database before the season, marked as an estimate.
+- Everybody has the ability of his age in that season, his career up to then and his caps. The players of 2001 leave these clubs, and all other players of the database get made-up names.
+- The preview has a table for every division: how many players of each club are known, estimated and made up.
+- Nothing of the old databases is in this program: it reads yours. Two seasons of the same year, damaged ones and newer ones are left out by themselves.
+
 ## 3.5
 - **New, Dark Theme (View > Dark Theme):** dark colours for every page and window. The light theme stays the default, and your choice is kept for the next start.
 

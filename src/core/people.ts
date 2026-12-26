@@ -72,7 +72,7 @@ const whole = (v: unknown, dflt: number, lo: number, hi: number, what: string): 
   if (v === undefined || v === null || v === "") return dflt;
   const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) throw new CMError(`${what} must be a whole number ${lo} to ${hi}`); return n;
 };
-class Maker {
+export class Maker {
   readonly names: (nation: number) => Names; readonly r: () => number; private readonly taken = new Set<string>(); readonly mixed = new Set<string>();
   constructor(readonly db: Database, seed: number, readonly year: number) {
     this.names = namePicker(db); this.r = rng(seed);

@@ -55,7 +55,9 @@ The rules of leagues and cups are in the game exe, not in the database. Both win
 
 Game World > Time Machine, on the original database. Choose the season, look at what changes, make the change, then Make Game Exe and a new game with that exe. The data of a season stand in one file (`src/core/seasons/1980.json`), so that other seasons can follow without new code.
 
-It was played with the code of the game (not on Windows): England alone for four seasons, with the World Cup of 1982, and all six nations together, with the right clubs, promotion and relegation in every league.
+It was played with the code of the game: England alone for four seasons, with the World Cup of 1982, and all six nations together, with the right clubs, promotion and relegation in every league.
+
+Real players (`src/core/realplayers.ts`): the user shows a folder with old databases for CM 01/02. Clubs are matched by the careers that two databases share (same person, season, games and goals), then by name. The squad of a season comes from the database of that season, from the careers, or, as an estimate, from the last database before. People whose year of birth was only moved (many in CM 89-90) are left out. No data of these databases is in the program.
 
 ## Build
 
@@ -69,6 +71,7 @@ The database and exe code is the shared library cm0102-core (`src/cm0102-core`).
 - Guides on leagues and nations: Bhaalspawn, Dermotron, Nick+Co, Xeno. The ideas of a nation and league swapper: Flex 2 and the JL Collection by John Locke (no code used).
 - League sizes: Cam F, bruebous and Saturn (champman0102 forum) showed that they can be changed. Causes of faults in the cups: maxevans60 (CM 01/02 Bosman Edition). The code, the tables and the dates are our own.
 - Promotion, relegation and cups: the function map and the source of CM 01/02 Bosman Edition by maxevans60 showed what the league and cup code reads. The loop, the tables and the numbers are our own.
+- Old databases that the Time Machine can read: Cam F, bruebous, guidocimm, Simon Treanor (CM 89-90) and the other makers of the champman0102 forum. The squads are their work.
 - Clubs, tables and winners of 1980: English Wikipedia and its contributors (CC BY-SA 4.0). National teams: martj42/international_results (CC0).
 - What the league code reads: CM0102 Rust by Lucas Pacheco and contributors (MIT) and the function map by maxevans60 (CC BY 4.0).
 

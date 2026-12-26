@@ -227,7 +227,7 @@
   // ---------------------------------------------------------------- the open database
   APP.state = async () => {
     const recent = store.get("recent", []); let s = null; if (st.dir) try { s = await call("appState", st.dir); } catch { /* shown by the list */ }
-    st.state = s; window.cm.menuState({ lang: UI.lang, recent, undo: s?.undo ?? "", redo: s?.redo ?? "", tips: store.get("tips", true) }); APP.homeState(); $("where").textContent = st.dir; $("where").title = st.dir;
+    st.state = s; window.cm.menuState({ lang: UI.lang, recent, undo: s?.undo ?? "", redo: s?.redo ?? "", tips: store.get("tips", true), theme: document.documentElement.dataset.theme }); APP.homeState(); $("where").textContent = st.dir; $("where").title = st.dir;
     const b = $("exebtn"); b.classList.toggle("hide", !s?.pending); if (s?.pending) b.textContent = !s.names ? T("The Game Exe Is Out Of Date…") : s.names === 1 ? T("1 Change Waits For The Game Exe…") : T("{0} Changes Wait For The Game Exe…", s.names); b.title = T("Press it when all your changes are ready."); return s;
   };
   $("exebtn").onclick = () => APP.acts.newExe();
@@ -239,6 +239,8 @@
     Object.assign(st, { dir, id: null, rec: null, forms: {}, filters: {}, open: {} }); st.sel.clear(); APP.forget(); store.set("recent", [dir, ...store.get("recent", []).filter(x => x !== dir)].slice(0, 8)); document.title = dir + " - CM Database Builder"; APP.msg("");
     APP.conts = (await call("edContList", dir).catch(() => [])).map(c => [String(c.cont_id), c.name]); const s = await APP.state(); APP.guide = undefined; APP.home(store.get("homeFirst", true)); head(); if (s?.interrupted) await APP.acts.interrupted(s.interrupted); await load(); return true;
   };
+  /** the theme changes in place: a form with unsaved changes stays as it is */
+  APP.setTheme = t => { document.documentElement.dataset.theme = t; localStorage.setItem("theme", t); window.cm.setTheme(t); };
   APP.setLang = async l => { if (!(await APP.leave())) return; UI.lang = l; localStorage.setItem("lang", l); document.documentElement.lang = l; bar(); head(); APP.tips(); await APP.state(); if (st.rec) { st.forms = {}; page(); draw(); } else { clear(); draw(); } };
   APP.start = async () => { document.documentElement.lang = UI.lang; APP.home(); head(); clear(); await APP.state(); const d = await window.cm.initialDir(); if (d) await APP.openDb(d); };
 

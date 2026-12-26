@@ -1,5 +1,8 @@
 # Changelog
 
+## 3.5
+- **New, Dark Theme (View > Dark Theme):** dark colours for every page and window. The light theme stays the default, and your choice is kept for the next start.
+
 ## 3.4
 The program is easier to use. Every function is still there.
 - **New, Home (F1):** the page "What Do You Want To Do?". Every job is a card with one line of explanation, and a search box finds it. A mark shows which ones need a new game exe. At the top stand the five steps from the database to the game: open, change, validate, make the exe when it is needed, play. You see what is done, what is next, and the button for it. The page opens with each database; a tick at its end switches that off.

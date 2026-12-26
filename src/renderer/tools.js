@@ -465,6 +465,6 @@
 
   const turn = n => { const i = APP.tabs.indexOf(st.tab); APP.goTab(APP.tabs[(i + n + APP.tabs.length) % APP.tabs.length]).catch(fail); };
   A.nextTab = () => turn(1); A.prevTab = () => turn(-1);
-  window.cm.onMenu(a => { if (UI.dialogOpen()) return; const i = a.indexOf(":"), k = i > 0 ? a.slice(0, i) : a, v = a.slice(i + 1); if (st.home && st.dir && /^(find|filter|conditions|resetFilter|newItem|deleteItem|bulk|copyAttr|pasteAttr|export)$/.test(a)) { APP.home(false); if (/^(deleteItem|bulk|copyAttr|pasteAttr)$/.test(a)) return msg(T("Choose a record of the list first."), true); } if (k === "tab") needDb() && APP.goTab(v).catch(fail); else if (k === "lang") APP.setLang(v).catch(fail); else if (k === "recent") APP.openDb(v).catch(fail); else A[a]?.(); });
+  window.cm.onMenu(a => { if (a.startsWith("theme:")) return APP.setTheme(a.slice(6)); if (UI.dialogOpen()) return; const i = a.indexOf(":"), k = i > 0 ? a.slice(0, i) : a, v = a.slice(i + 1); if (st.home && st.dir && /^(find|filter|conditions|resetFilter|newItem|deleteItem|bulk|copyAttr|pasteAttr|export)$/.test(a)) { APP.home(false); if (/^(deleteItem|bulk|copyAttr|pasteAttr)$/.test(a)) return msg(T("Choose a record of the list first."), true); } if (k === "tab") needDb() && APP.goTab(v).catch(fail); else if (k === "lang") APP.setLang(v).catch(fail); else if (k === "recent") APP.openDb(v).catch(fail); else A[a]?.(); });
   APP.start().catch(fail);
 })();

@@ -10,15 +10,15 @@ let closeAnyway = false;
 
 // ---------------------------------------------------------------- menu bar
 // Built here, in the language that the page reports (menu:state); every item sends an action to the page.
-interface MenuState { lang: "el" | "en"; recent: string[]; undo: string; redo: string; tips: boolean }
-let menuState: MenuState = { lang: "en", recent: [], undo: "", redo: "", tips: true };
+interface MenuState { lang: "el" | "en"; recent: string[]; undo: string; redo: string; tips: boolean; theme: "light" | "dark" }
+let menuState: MenuState = { lang: "en", recent: [], undo: "", redo: "", tips: true, theme: "light" };
 const send = (action: string) => { if (win && !win.isDestroyed()) win.webContents.send("menu", action); };
 const EL: Record<string, string> = {
   "&File": "&Αρχείο", "&New Database…": "&Νέα Βάση…", "&Open Database…": "Ά&νοιγμα Βάσης…", "Open &Recent": "&Πρόσφατες Βάσεις", "No Recent Databases": "Καμία Πρόσφατη Βάση", "&Save Changes": "Απο&θήκευση Αλλαγών", "Save Database &As…": "Αποθήκευση Βάσης &Ως…", "&Reload": "&Ξαναφόρτωμα", "Show Database &Folder": "Άνοιγμα &Φακέλου Βάσης", "E&xit": "Έ&ξοδος", "&Home": "Αρ&χική Σελίδα", "&Copy The Game…": "Αντιγραφή &Του Παιχνιδιού…", "&Game World": "&Κόσμος Του Παιχνιδιού", "&What Do You Want To Do?": "&Τι Θέλεις Να Κάνεις;", "Show &Tips": "Εμφάνιση &Οδηγιών",
   "&Edit": "&Επεξεργασία", "&Undo": "&Αναίρεση", "R&edo": "&Επανάληψη", "Restore &Backup…": "Επαναφορά Α&ντιγράφου…", "&New Item…": "&Νέα Εγγραφή…", "&Delete Item…": "&Διαγραφή…", "Change &Many People…": "Αλλαγή &Πολλών Ατόμων…", "&Copy Attributes": "Αντιγραφή &Χαρακτηριστικών", "&Paste Attributes…": "Επι&κόλληση Χαρακτηριστικών…", "&Rename Nation…": "Μετονομασία &Χώρας…",
   "&Search": "Α&ναζήτηση", "&Find": "&Εύρεση", "Fi&lter": "&Φίλτρα", "&More Conditions…": "Περισσότερες &Συνθήκες…", "&Clear Filter": "&Καθαρισμός Φίλτρων", "&Back": "&Πίσω", "F&orward": "&Μπροστά",
   "&Tools": "Ε&ργαλεία", "&Leagues…": "&Λίγκες…", "&Swap League Or Nation…": "Αντα&λλαγή Λίγκας Ή Χώρας…", "&Time Machine…": "&Μηχανή Του Χρόνου…", "League Si&zes…": "&Μεγέθη Πρωταθλημάτων…", "P&romotion And Relegation…": "Άνοδος &Και Υποβιβασμός…", "C&ups…": "Κύπελ&λα…", "&Old Nations…": "Παλιές &Χώρες…", "&Clubs Without A Nation…": "&Ομάδες Χωρίς Χώρα…", "Import &History…": "Εισαγωγή &Ιστορικού…", "Move &Dates…": "&Μετακίνηση Ημερομηνιών…", "&Fill Clubs With People…": "&Γέμισμα Ομάδων Με Άτομα…", "Generate &Players…": "Δημιουργία &Παικτών…", "Generate &Staff…": "Δημιουργία Π&ροσωπικού…", "&Import From Excel / CSV…": "&Εισαγωγή Από Excel / CSV…", "&Make Import File…": "Έτοιμο Αρχείο Για Εισα&γωγή…", "E&xport List…": "Ε&ξαγωγή Λίστας…", "Make &Game Exe…": "Δημιουργία E&xe Παιχνιδιού…", "&Validate Database…": "Έλε&γχος Βάσης…",
-  "&View": "&Προβολή", "&Next Tab": "&Επόμενη Καρτέλα", "&Previous Tab": "&Προηγούμενη Καρτέλα", "Zoom &In": "&Μεγέθυνση", "Zoom &Out": "&Σμίκρυνση", "&Actual Size": "&Κανονικό Μέγεθος", "&Language": "&Γλώσσα",
+  "&View": "&Προβολή", "&Next Tab": "&Επόμενη Καρτέλα", "&Previous Tab": "&Προηγούμενη Καρτέλα", "Zoom &In": "&Μεγέθυνση", "Zoom &Out": "&Σμίκρυνση", "&Actual Size": "&Κανονικό Μέγεθος", "&Light Theme": "Ανοι&χτό Θέμα", "&Dark Theme": "Σκού&ρο Θέμα", "&Language": "&Γλώσσα",
   "&Help": "&Βοήθεια", "&Keyboard Shortcuts": "&Συντομεύσεις Πληκτρολογίου", "&About CM Database Builder": "&Σχετικά Με Το CM Database Builder",
   "Staff": "Άτομα", "Clubs": "Ομάδες", "Nations": "Χώρες", "Stadiums": "Γήπεδα", "Cities": "Πόλεις", "Continents": "Ήπειροι", "Staff Competitions": "Βραβεία", "Club Competitions": "Διοργανώσεις Ομάδων", "International Competitions": "Διεθνείς Διοργανώσεις", "Referees": "Διαιτητές", "Colours": "Χρώματα", "First Names": "Μικρά Ονόματα", "Second Names": "Επώνυμα", "Common Names": "Γνωστά Ονόματα", "Configuration Files": "Αρχεία Ρυθμίσεων", "Weather": "Καιρός",
 };
@@ -40,6 +40,7 @@ function buildMenu(): void {
     { label: L("&Tools"), submenu: [it("&Leagues…", "leagues", "F6"), sep, it("&Fill Clubs With People…", "fill"), it("Generate &Players…", "genPlayers"), it("Generate &Staff…", "genStaff"), sep, it("&Import From Excel / CSV…", "import", "CmdOrCtrl+I"), it("Import &History…", "importHistory"), it("&Make Import File…", "template"), it("E&xport List…", "export", "CmdOrCtrl+E"), sep, it("&Validate Database…", "check", "F7"), it("Make &Game Exe…", "newExe", "F9")] },
     { label: L("&Game World"), submenu: [it("&Swap League Or Nation…", "swap"), it("League Si&zes…", "leagueSizes"), it("P&romotion And Relegation…", "promotion"), it("C&ups…", "cups"), sep, it("&Time Machine…", "timeMachine"), it("&Old Nations…", "oldNations"), it("&Clubs Without A Nation…", "oldClubs"), it("Move &Dates…", "moveDates")] },
     { label: L("&View"), submenu: [it("&Next Tab", "nextTab", "Ctrl+Tab"), it("&Previous Tab", "prevTab", "Ctrl+Shift+Tab"), sep, ...tabs.map(([l, id, k]) => it(l, "tab:" + id, "Ctrl+Alt+" + k)), sep, { role: "zoomIn", label: L("Zoom &In") }, { role: "zoomOut", label: L("Zoom &Out") }, { role: "resetZoom", label: L("&Actual Size") }, sep,
+      { label: L("&Light Theme"), type: "radio", checked: menuState.theme === "light", click: () => send("theme:light") }, { label: L("&Dark Theme"), type: "radio", checked: menuState.theme === "dark", click: () => send("theme:dark") }, sep,
       { label: L("&Language"), submenu: [{ label: "English", type: "radio", checked: menuState.lang === "en", click: () => send("lang:en") }, { label: "Ελληνικά", type: "radio", checked: menuState.lang === "el", click: () => send("lang:el") }] }] },
     { label: L("&Help"), submenu: [it("&What Do You Want To Do?", "home"), { label: L("Show &Tips"), type: "checkbox", checked: menuState.tips, click: () => send("tips") }, sep, it("&Keyboard Shortcuts", "keys"), it("&About CM Database Builder", "about")] },
   ]));
@@ -68,9 +69,16 @@ const PORTABLE_DIR = process.env.PORTABLE_EXECUTABLE_DIR;
   } catch { /* keep Electron's default */ }
 }
 
+// The page keeps the theme (localStorage); this file only tells the next start which colour the empty window has.
+const BACK = { light: "#f3f5f8", dark: "#121826" };
+const themeFile = () => path.join(app.getPath("userData"), "theme.txt");
+const themeOf = (t: unknown) => (t === "dark" ? "dark" as const : "light" as const);
+function readTheme(): "light" | "dark" { try { return themeOf(fs.readFileSync(themeFile(), "utf8").trim()); } catch { return "light"; } }
+
 function createWindow(): void {
+  menuState.theme = readTheme();
   win = new BrowserWindow({
-    width: 1280, height: 840, minWidth: 1000, minHeight: 640, backgroundColor: "#f3f5f8", title: "CM Database Builder",
+    width: 1280, height: 840, minWidth: 1000, minHeight: 640, backgroundColor: BACK[menuState.theme], title: "CM Database Builder",
     icon: nativeImage.createFromPath(path.join(__dirname, "..", "renderer", "icon.png")),
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -204,8 +212,12 @@ app.whenReady().then(() => {
     return q ? await shell.openPath(q) : "not found";
   });
   ipcMain.handle("app:version", () => app.getVersion().replace(/\.0$/, ""));
+  ipcMain.on("theme", (_e, t: unknown) => {
+    menuState.theme = themeOf(t); buildMenu(); win?.setBackgroundColor(BACK[menuState.theme]);
+    try { fs.writeFileSync(themeFile(), menuState.theme); } catch { /* only the colour of the empty window */ }
+  });
   ipcMain.on("menu:state", (_e, st: Partial<MenuState>) => {
-    menuState = { lang: st?.lang === "el" ? "el" : "en", recent: (st?.recent ?? []).map(String).slice(0, 8), undo: String(st?.undo ?? ""), redo: String(st?.redo ?? ""), tips: st?.tips !== false }; buildMenu();
+    menuState = { lang: st?.lang === "el" ? "el" : "en", recent: (st?.recent ?? []).map(String).slice(0, 8), undo: String(st?.undo ?? ""), redo: String(st?.redo ?? ""), tips: st?.tips !== false, theme: themeOf(st?.theme) }; buildMenu();
   });
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

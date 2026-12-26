@@ -40,8 +40,8 @@ export interface HistoryPlan {
 }
 
 // ---------------------------------------------------------------- the file
-interface FileRow { name: string; year: number; /** written as a season, "1981-82": year is the second one */ season: boolean; who: string[]; points: number[]; host: string; /** 1 confirmed, 0 not marked, -1 not confirmed or doubtful */ check: number }
-interface FileData { comps: FileRow[]; awards: FileRow[]; marked: boolean; /** rows of a list of known faults (competition|real year): only those are put right when the file has such a list */ faults: Set<string> | null; /** rows whose year cannot be read */ bad: string[] }
+export interface FileRow { name: string; year: number; /** written as a season, "1981-82": year is the second one */ season: boolean; who: string[]; points: number[]; host: string; /** 1 confirmed, 0 not marked, -1 not confirmed or doubtful */ check: number }
+export interface FileData { comps: FileRow[]; awards: FileRow[]; marked: boolean; /** rows of a list of known faults (competition|real year): only those are put right when the file has such a list */ faults: Set<string> | null; /** rows whose year cannot be read */ bad: string[] }
 const plain = (s: string) => norm(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ς/g, "σ").trim();
 const HEAD: [string, RegExp][] = [["comp", /^(διοργανωση|competition)\b|^διοργανωση/], ["award", /^(βραβειο|award)/], ["year", /^(ετοσ|περιοδοσ|year|season|year or season)$/], ["w0", /^(1οσ|1st|first|winner)$/], ["w1", /^(2οσ|2nd|second|runner-?\s?up)$/], ["w2", /^(3οσ|3rd|third)$/], ["host", /^(διοργανωτησ|host)$/], ["check", /^(ελεγχοσ|check(ed)?)$/], ["points", /^(βαθμοι|points|votes)( .*)?$/]];
 /** "1980", or a season: "1981-82", "1981/82", "1981-1982", "81-82". Excel makes a date of "2001-02" when the cell is not text: that is read too */
@@ -166,7 +166,11 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
         const cap = a.start !== undefined ? a.start + s - (openAtStart(c.name, nation) ? 1 : 0) : last ? last.year : Math.max(...[...mine.values()].flat().map(r => (r.year < 2200 ? r.year : 0)), 0) - 1;
         const keep = c.old.filter(r => r.year <= cap), line: HistoryLine = { name: c.name, kind, shift: s, stored: kind === "nation" || openAtStart(c.name, nation) ? `1980 = ${1980 + s}` : `1980-81 = ${1981 + s}`, added: 0, filled: 0, corrected: 0, removed: c.old.length - keep.length, before: label(kind, last), after: "", changed: false }, have = new Map<number, Row[]>();
         for (const r of keep) { const l = have.get(r.year); if (l) l.push(r); else have.set(r.year, [r]); }
-        if (c.file && known === null && c.old.length) plan.skipped.push(c.name);
+        // the game asks for the last holder of a national competition also when it was first played after the start (Confederations Cup, 1992: message "fifa_confed 881")
+        const only = kind === "nation" && a.start !== undefined && !keep.length && !c.file && last ? { comp: c.id, year: a.start - 1, buf: Buffer.from(last.buf) } : null; if (only) { only.buf.writeUInt16LE(only.year, 8); keep.push(only); line.removed--; }
+        // years in both that do not fit: another competition, or years that cannot be read. No year in both (the rows here begin after the last one of the file): nothing speaks against it
+        const both = !!c.file && c.old.some(r => [-1, 0, 1].some(k => c.file!.has(r.year + k)));
+        if (c.file && known === null && both) plan.skipped.push(c.name);
         else if (c.file) for (const x of c.file.values()) {
           const y = x.year + s, ids = x.who.map(team), was = have.get(y); if (y > cap || y < 1) continue;
           if (!was) {
@@ -271,8 +275,10 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
 /** what Import History would do; nothing is written */
 export async function previewHistory(dir: string, file: string, a: HistoryArgs = {}): Promise<HistoryPlan> { return build(dir, await readHistoryFile(file), a).plan; }
 /** writes it, as one change */
-export async function importHistory(dir: string, file: string, a: HistoryArgs = {}): Promise<{ notes: string[]; backup: string; plan: HistoryPlan }> {
-  const { plan, out, db } = build(dir, await readHistoryFile(file), a);
+export async function importHistory(dir: string, file: string, a: HistoryArgs = {}): Promise<{ notes: string[]; backup: string; plan: HistoryPlan }> { return importHistoryData(dir, await readHistoryFile(file), a); }
+/** the same with rows that are not in a file */
+export function importHistoryData(dir: string, data: FileData, a: HistoryArgs = {}): { notes: string[]; backup: string; plan: HistoryPlan } {
+  const { plan, out, db } = build(dir, data, a);
   if (!out.size) return { notes: ["Nothing to do: the history has all of it."], backup: "", plan };
   const names = { first: db.nameList.first.length, second: db.nameList.second.length }, backup = db.save() ?? "", c = new Database(dir);
   if (c.problems.length) throw new CMError(`verification failed (${c.problems.join("; ")}) - restore the backup ${backup}!`);

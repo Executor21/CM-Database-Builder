@@ -6,7 +6,7 @@ import * as os from "os";
 import * as path from "path";
 import { Database } from "../src/cm0102-core/db/database";
 import * as S from "../src/cm0102-core/db/schema";
-import { u21Problems, fixU21, reserveShortProblems, fixReserveShort, divNoNationProblems, fixDivNoNation, squadTwice, dedupeSquads, U21_FIRST_YEAR, FILL_TO } from "../src/cm0102-core/db/fixers";
+import { u21Problems, fixU21, reserveShortProblems, fixReserveShort, divNoNationProblems, fixDivNoNation, squadTwice, dedupeSquads, u21FirstYear, FILL_TO } from "../src/cm0102-core/db/fixers";
 import { edValidate, edValidateFix, bosmanFolder } from "../src/cm0102-core/db/validate";
 import { codeNameProblems, renameProblem, isCodeName } from "../src/cm0102-core/db/rules";
 
@@ -47,7 +47,7 @@ test("3.0.19: under-21 sides: a nation with too few players born 1980+ gets yout
   let k = 0;
   for (let sid = oldStaff; sid < db2.nStaff; sid++) {
     const o = db2.so(sid);
-    assert.ok(db2.sbuf.readInt16LE(o + S.S_YOB) >= U21_FIRST_YEAR && db2.sbuf.readInt16LE(o + S.S_YOB) <= 1985);
+    assert.ok(db2.sbuf.readInt16LE(o + S.S_YOB) >= u21FirstYear() && db2.sbuf.readInt16LE(o + S.S_YOB) <= 1985);
     assert.equal(db2.sbuf.readInt8(o + S.S_JOB_CLUB), 11);
     if (db2.sbuf.readInt32LE(o + S.S_NATION1) === n.nation) k++;
   }

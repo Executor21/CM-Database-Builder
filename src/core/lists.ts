@@ -1,5 +1,6 @@
 // The lists of the window: people with every filter, sorted, a page at a time. The index of the people is kept while the files do not change,
 // so a search or a filter over 140,000 people answers at once.
+import { CONFIG } from "../cm0102-core/db/config";
 import * as fs from "fs";
 import * as path from "path";
 import { norm, CMError } from "../cm0102-core/db/binary";
@@ -34,7 +35,7 @@ function indexOf(dir: string): Index {
     const o = db.so(id), po = db.po(id), np = db.hasNp(id) ? db.nOff(id) : -1; if (po < 0 && np < 0) continue;
     const name = db.fullName(id), dob = dateGet(b, o + S.S_DOB), end = dateGet(b, o + S.S_EXPIRY), yob = b.readInt16LE(o + S.S_YOB);
     const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob);
-    const age = m ? 2001 - +m[1] - (+m[2] > 7 || (+m[2] === 7 && +m[3] > 1) ? 1 : 0) : yob > 1800 ? 2001 - yob : -1;
+    const age = m ? CONFIG.startYear - +m[1] - (+m[2] > 7 || (+m[2] === 7 && +m[3] > 1) ? 1 : 0) : yob > 1800 ? CONFIG.startYear - yob : -1;
     const p: Person = { id, name, key: norm(name), nat: b.readInt32LE(o + S.S_NATION1), nat2: b.readInt32LE(o + S.S_NATION2), club: b.readInt32LE(o + S.S_CLUB), job: b.readInt8(o + S.S_JOB_CLUB), age, pos: 0, sides: 0, ca: 0, pa: 0, end: /^\d{4}/.test(end) ? +end.slice(0, 4) : 0 };
     if (po >= 0) {
       const x = { ...p, ca: b.readInt16LE(po + CA), pa: b.readInt16LE(po + PA) };

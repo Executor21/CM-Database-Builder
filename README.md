@@ -12,6 +12,7 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 - **Swap League / Nation**: a nation takes the place of another one in the leagues that the game plays, two nations change places, or two divisions change their clubs. The clubs, competitions, awards and the exe change together.
 - **Old Nations**: Soviet Union, West Germany, East Germany, Czechoslovakia, Yugoslavia and Zaire with one click, with their clubs, people, titles, competitions and league.
 - **League Sizes**: England, Greece, Italy, Russia (Soviet Union) and Croatia (Yugoslavia) with the numbers of clubs of 1980-81, with the clubs moved, the dates, the cups and the exe.
+- **Time Machine**: the whole database goes back to season 1980-81: nations, clubs with their old names in their divisions, leagues, awards, winners, European cups, dates and the exe with its start year, for England, Greece, Italy, West Germany, the Soviet Union and Yugoslavia.
 - **Clubs Without A Nation**: old clubs that stand only in the lists of winners get their nation back and play again.
 - **Undo, Redo and Restore Backup**: every change makes a backup first.
 - English and Greek.
@@ -37,6 +38,12 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 
 Each size was checked for the seasons 1950 to 2060 (number of rounds, no two rounds on one day, no write past a memory block) and played for several seasons with the code of the game. Other sizes are not offered.
 
+## Time Machine
+
+Tools > Time Machine, on the original database. Choose the season, look at what changes, make the change, then Make Game Exe and a new game with that exe. The data of a season stand in one file (`src/core/seasons/1980.json`), so that other seasons can follow without new code.
+
+It was played with the code of the game (not on Windows): England alone for four seasons, with the World Cup of 1982, and all six nations together, with the right clubs, promotion and relegation in every league.
+
 ## Build
 
 `npm ci`, `npm run build`, `npm start`; `npm run dist` (x64), `dist32`, `dist:win7`. Tests: `npm test` (some need `CM_CLEAN_DATA` = a clean 3.9.68 Data folder and `CM_ORIGINAL_EXE` = the original cm0102.exe).
@@ -48,6 +55,7 @@ The database and exe code is the shared library cm0102-core (`src/cm0102-core`).
 - Places of the nations in the exe: Saturn, Footballer, hodgy and Alan_v2 (champman0102 forum).
 - Guides on leagues and nations: Bhaalspawn, Dermotron, Nick+Co, Xeno. The ideas of a nation and league swapper: Flex 2 and the JL Collection by John Locke (no code used).
 - League sizes: Cam F, bruebous and Saturn (champman0102 forum) showed that they can be changed. Causes of faults in the cups: maxevans60 (CM 01/02 Bosman Edition). The code, the tables and the dates are our own.
+- Clubs, tables and winners of 1980: English Wikipedia and its contributors (CC BY-SA 4.0). National teams: martj42/international_results (CC0).
 - What the league code reads: CM0102 Rust by Lucas Pacheco and contributors (MIT) and the function map by maxevans60 (CC BY 4.0).
 
 Open source (MIT). © 2026 Executor21

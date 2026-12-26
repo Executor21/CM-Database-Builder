@@ -19,7 +19,7 @@ export const WRITERS: Record<string, string> = {
   addClubs: "Add Club", addNations: "Add Nation", addStadium: "Add Stadium", addCity: "Add City", addCompetition: "Add Competition", deleteItem: "Delete Item",
   generatePlayers: "Generate Players", generateStaff: "Generate Staff", fillClubs: "Fill Clubs", importNewClubs: "Import Clubs", importNewNations: "Import Nations", importPeople: "Import People", importFile: "Import Clubs",
   renameKey: "Rename", edLoadFix: "Fix Load Problems", edValidateFix: "Fix Problems", swapApply: "Swap Nation", swapLeagues: "Swap League", oldNationsApply: "Old Nations", sizesApply: "League Sizes", wakeClubs: "Clubs Without A Nation",
-  importHistory: "Import History", moveDates: "Move Dates",
+  importHistory: "Import History", moveDates: "Move Dates", timeMachineApply: "Time Machine",
 };
 /** writes that are not changes of the open database (nothing to undo), or that log themselves */
 export const OTHER_WRITERS = new Set(["createBlank", "newDatabase", "saveDatabaseAs", "makeExe", "undo", "redo", "restoreTo", "restoreInterrupted", "deleteOldBackups", "exportList", "importTemplate"]);

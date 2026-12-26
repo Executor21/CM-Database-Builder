@@ -15,6 +15,15 @@ function text(v: unknown, n: number, what: string, need = true): string { const 
 function num(v: unknown, what: string, lo: number, hi: number, dflt?: number): number { const s = String(v ?? "").trim().replace(",", "."); if (s === "" && dflt !== undefined) return dflt; const n = Number(s); if (s === "" || !Number.isFinite(n) || n < lo || n > hi) throw new CMError(`${what} must be a number ${lo} to ${hi}`); return n; }
 const hashId = (v: string, what: string, max: number) => { const m = /\(#(\d+)\)\s*$/.exec(String(v ?? "").trim()); if (!m || Number(m[1]) >= max) throw new CMError(`pick the ${what} from the list`); return Number(m[1]); };
 
+/** the row of a stadium (stadium.dat) and of a city (city.dat) */
+export function stadiumRow(id: number, name: string, city: number, capacity: number, seating: number, expansion: number, roof: boolean, heating: boolean): Buffer {
+  const r = Buffer.alloc(ST); r.writeInt32LE(id, 0); encodeText(name, 51).copy(r, 4); r.writeInt32LE(city, 56); r.writeInt32LE(capacity, 60); r.writeInt32LE(seating, 64); r.writeInt32LE(expansion, 68); r.writeInt32LE(-2, 72);
+  r[76] = roof ? 255 : 0; r[77] = heating ? 255 : 0; return r;
+}
+export function cityRow(id: number, name: string, nation: number, latitude: number, longitude: number, attraction: number, weather: number): Buffer {
+  const r = Buffer.alloc(CI); r.writeInt32LE(id, 0); encodeText(name, 26).copy(r, 4); r[30] = 0xff; r.writeInt32LE(nation, 31); r.writeDoubleLE(latitude, 35); r.writeDoubleLE(longitude, 43); r[51] = attraction; r.writeInt32LE(weather, 52); return r;
+}
+
 /** a new stadium at the end of stadium.dat. fields: name, city ("Name, Nation (#id)" from the list), capacity, seating, expansion, roof, heating */
 export function addStadium(dir: string, f: Record<string, string>): { id: number; backup: string } {
   noJournal(dir); const db = new Database(dir); healthy(db);
@@ -23,9 +32,7 @@ export function addStadium(dir: string, f: Record<string, string>): { id: number
   const name = text(f.name, 51, "the name"), city = hashId(f.city, "city", ci.length / CI);
   const cap = num(f.capacity, "capacity", 0, 500000, 10000), seat = num(f.seating, "seating", 0, 500000, cap), exp = num(f.expansion, "expansion", 0, 500000, 0);
   if (seat > cap) throw new CMError("seating cannot be more than the capacity");
-  const id = st.length / ST, r = Buffer.alloc(ST);
-  r.writeInt32LE(id, 0); encodeText(name, 51).copy(r, 4); r.writeInt32LE(city, 56); r.writeInt32LE(cap, 60); r.writeInt32LE(seat, 64); r.writeInt32LE(exp, 68); r.writeInt32LE(-2, 72);
-  r[76] = f.roof === "1" ? 255 : 0; r[77] = f.heating === "1" ? 255 : 0;
+  const id = st.length / ST, r = stadiumRow(id, name, city, cap, seat, exp, f.roof === "1", f.heating === "1");
   const all = Buffer.concat([st, r]); db.extra.set("stadium.dat", all); db.setIndex(T_STADIUM, id + 1);
   const backup = db.save() ?? "";
   if (readOpt(dir, "stadium.dat")!.length !== all.length || new Database(dir).problems.length) throw new CMError(`verification failed - restore the backup ${backup}!`);
@@ -40,8 +47,7 @@ export function addCity(dir: string, f: Record<string, string>): { id: number; b
   if (nat === undefined) throw new CMError(`nation "${f.nation}" is not in the database`);
   const lat = num(f.latitude, "latitude", -90, 90), lon = num(f.longitude, "longitude", -180, 180), att = num(f.attraction, "attraction", 0, 20, 10);
   const w = /^\s*(-?\d+)/.exec(String(f.weather ?? "-2")); if (!w) throw new CMError("pick the weather region from the list");
-  const id = ci.length / CI, r = Buffer.alloc(CI);
-  r.writeInt32LE(id, 0); encodeText(name, 26).copy(r, 4); r[30] = 0xff; r.writeInt32LE(nat, 31); r.writeDoubleLE(lat, 35); r.writeDoubleLE(lon, 43); r[51] = att; r.writeInt32LE(Number(w[1]), 52);
+  const id = ci.length / CI, r = cityRow(id, name, nat, lat, lon, att, Number(w[1]));
   const all = Buffer.concat([ci, r]); db.extra.set("city.dat", all); db.setIndex(T_CITY, id + 1);
   const backup = db.save() ?? "";
   if (readOpt(dir, "city.dat")!.length !== all.length || new Database(dir).problems.length) throw new CMError(`verification failed - restore the backup ${backup}!`);

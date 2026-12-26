@@ -1,6 +1,7 @@
 // Editor functions: browse, read one person, save edits / new people / career history, delete people.
 // Every write goes through the same checked import pipeline as the CM Database Tool (planPeople + applyAndVerify):
 // backup first, journal while writing, everything re-read from disk and verified afterwards.
+import { CONFIG } from "./config";
 import * as fs from "fs";
 import * as path from "path";
 import { CMError, norm } from "./binary";
@@ -44,11 +45,11 @@ export function encodeHistory(recs: HistRec[]): Buffer {
   });
   return b;
 }
-const HIST_WARN_MIN = 1950, HIST_WARN_MAX = 2002;   // the official editor's validation removes entries outside 1950-2001
+const HIST_WARN_MIN = () => CONFIG.startYear - 51, HIST_WARN_MAX = () => CONFIG.startYear + 1;   // the official editor's validation removes entries outside 1950-2001
 function histWarnings(db: Database, r: HistRec, sameYear: number): string[] {
   const w: string[] = [];
-  if (r.year < HIST_WARN_MIN) w.push(`year before ${HIST_WARN_MIN}`);
-  if (r.year >= HIST_WARN_MAX) w.push(`year ${HIST_WARN_MAX} or later (the game starts in 2001)`);
+  if (r.year < HIST_WARN_MIN()) w.push(`year before ${HIST_WARN_MIN()}`);
+  if (r.year >= HIST_WARN_MAX()) w.push(`year ${HIST_WARN_MAX()} or later (the game starts in ${CONFIG.startYear})`);
   if (r.club < 0) w.push("no club");
   else if (!db.clubName(r.club)) w.push("unknown club id " + r.club);
   if (sameYear > 1 && !r.loan) w.push("more than one club in the same year");
@@ -68,7 +69,7 @@ export interface EdFilter { nation?: string; /** which nationality the nation fi
 export interface EdListRow { staff_id: number; name: string; nation: string; club: string; job: string; age: number | ""; position: string; ca: number; pa: number; value: number; contract_end: string }
 export interface EdListResult { total: number; rows: EdListRow[]; gameYear: number }
 
-const GAME_DATE = { y: 2001, m: 7, d: 1 };   // ages as the game sees them at the start of 2001/02
+const GAME_DATE = { get y() { return CONFIG.startYear; }, m: 7, d: 1 };   // ages as the game sees them at the start of 2001/02
 function ageOf(dob: string, yob: number): number | "" {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dob);
   if (m) { let a = GAME_DATE.y - +m[1]; if (+m[2] > GAME_DATE.m || (+m[2] === GAME_DATE.m && +m[3] > GAME_DATE.d)) a--; return a; }

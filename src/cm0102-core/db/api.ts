@@ -16,6 +16,7 @@ export * from "./tools";
 export * from "./editor";
 export * from "./world";
 export * from "./validate";
+export { edCheckReport } from "./checkreport";
 export * from "./tablemerge";
 export { addYouth } from "./fixers";
 export * from "./extras";

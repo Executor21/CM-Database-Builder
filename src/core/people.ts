@@ -1,4 +1,5 @@
 // Random players and staff: for one club, or for every club of a division or a nation in one save.
+import { CONFIG } from "../cm0102-core/db/config";
 import { CMError, norm } from "../cm0102-core/db/binary";
 import { Database } from "../cm0102-core/db/database";
 import * as S from "../cm0102-core/db/schema";
@@ -60,7 +61,7 @@ export interface GenPlayers {
   /** take the names from this nation (default: the players' nation) */
   namesFrom?: string;
   minAge?: number; maxAge?: number; minCa?: number; maxCa?: number;
-  /** the game's start year (default 2001): ages and contracts count from 1 July of it */
+  /** the game's start year (default: the start year of the database): ages and contracts count from 1 July of it */
   year?: number; seed?: number;
 }
 export interface GenStaff { club: string; manager?: boolean; assistant?: boolean; coaches?: number; physios?: number; scouts?: number; nation?: string; namesFrom?: string; year?: number; seed?: number }
@@ -159,7 +160,7 @@ function ages(g: { minAge?: number; maxAge?: number }): { minAge: number; maxAge
   const minAge = whole(g.minAge, 17, 14, 50, "the youngest age"), maxAge = whole(g.maxAge, 34, 14, 50, "the oldest age");
   if (minAge > maxAge) throw new CMError("the youngest age is above the oldest age"); return { minAge, maxAge };
 }
-const yearOf = (v: unknown) => whole(v, 2001, 1890, 2100, "the start year");
+const yearOf = (v: unknown) => whole(v, CONFIG.startYear, 1890, 2100, "the start year");
 
 export function generatePlayers(dir: string, g: GenPlayers): BuildResult {
   const db = new Database(dir); healthy(db);
@@ -177,7 +178,7 @@ function staffWanted(db: Database, cid: number, g: Partial<GenStaff>, fill: bool
   const jobs = [...new Map(db.members().get(cid) ?? []).values()], out: [number, number][] = [];
   for (const [key, job, max] of STAFF_PLACES) {
     const v = g[key], ask = typeof v === "boolean" ? (v ? 1 : 0) : whole(v, 0, 0, max, String(key)); if (!ask) continue;
-    const used = jobs.filter(j => j === job || (job === 5 && j === 13) || (job === 6 && j === 14) || (job === 8 && j === 15)).length;
+    const used = jobs.filter(j => j === job || (job === 5 && (j === 12 || j === 14)) || (job === 6 && (j === 13 || j === 7)) || (job === 8 && j === 15)).length;
     if (fill) { const n = Math.min(ask, max) - used; if (n > 0) out.push([job, n]); continue; }
     if (used + ask > max) throw new CMError(`${db.clubNames[cid]} has ${used} of ${max} places for ${S.JOB_NAMES[job] ?? "job " + job}: ${Math.max(0, max - used)} more fit`);
     out.push([job, ask]);
@@ -195,7 +196,7 @@ export function generateStaff(dir: string, g: GenStaff): BuildResult {
 
 export interface GenFill {
   /** a division, or a nation (every club of it that plays in a division; allClubs: also the others) */
-  division?: string; nation?: string; allClubs?: boolean;
+  division?: string; nation?: string; allClubs?: boolean; /** several divisions, in one save */ divisions?: string[];
   /** every club gets players until it has this many (0: no players) */
   players?: number;
   /** ability by the club's reputation (default), or the same range for every club */
@@ -212,10 +213,10 @@ export function caOfReputation(rep: number): [number, number] {
 /** Fills the clubs of a division or a nation up to a squad size and up to the wanted staff, in one save. Clubs that have enough people are left alone. */
 export function fillClubs(dir: string, g: GenFill): BuildResult & { clubs: number; players: number; staff: number } {
   const db = new Database(dir); healthy(db);
-  const div = String(g.division ?? "").trim(), nt = String(g.nation ?? "").trim();
+  const many = g.divisions ?? [], div = String(g.division ?? many[0] ?? "").trim(), nt = String(g.nation ?? "").trim();
   if (!div === !nt) throw new CMError("choose a division or a nation (one of the two)");
   let inScope: (c: number) => boolean;
-  if (div) { const d = db.comps.findIndex(x => norm(x) === norm(div)); if (d < 0) throw new CMError(`division "${div}" is not in the database`); inScope = c => db.cbuf.readInt32LE(c * CLUB + S.C_DIV) === d; }
+  if (div) { const ids = new Set((many.length ? many : [div]).map(n => { const d = db.comps.findIndex(x => norm(x) === norm(n)); if (d < 0) throw new CMError(`division "${n}" is not in the database`); return d; })); inScope = c => ids.has(db.cbuf.readInt32LE(c * CLUB + S.C_DIV)); }
   else { const n = nationOf(db, nt, -1); inScope = c => db.cbuf.readInt32LE(c * CLUB + S.C_NATION) === n && (!!g.allClubs || db.cbuf.readInt32LE(c * CLUB + S.C_DIV) >= 0); }
   const target = whole(g.players, 24, 0, MAX_SQUAD, "the squad size"), age = ages(g), byRep = g.byReputation !== false;
   const lo = whole(g.minCa, 60, 1, 200, "the lowest ability"), hi = whole(g.maxCa, 130, 1, 200, "the highest ability"); if (lo > hi) throw new CMError("the lowest ability is above the highest ability");

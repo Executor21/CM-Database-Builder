@@ -1,4 +1,5 @@
 // Many people at once: delete, change, paste attributes. Every write goes through the checked saving of the core (backup, verification).
+import { CONFIG } from "../cm0102-core/db/config";
 import * as fs from "fs";
 import * as path from "path";
 import { CMError, norm } from "../cm0102-core/db/binary";
@@ -47,9 +48,9 @@ export async function bulkChange(dir: string, kind: EdKind, ids: number[], chang
     for (const c of changes) {
       if (c.field === "age") {
         const m = /^(\d{4})(-\d{2}-\d{2})$/.exec(String(row.dob)); if (!m) continue;
-        const after = m[2] > "-07-01" ? 1 : 0, age = 2001 - +m[1] - after, n = Number(c.value);
+        const after = m[2] > "-07-01" ? 1 : 0, age = CONFIG.startYear - +m[1] - after, n = Number(c.value);
         const next = Math.max(14, Math.min(80, c.mode === "add" ? age + n : c.mode === "sub" ? age - n : c.mode === "pct" ? Math.round(age * (1 + n / 100)) : n)); if (next === age) continue;
-        const y = 2001 - next - after; fields.dob = `${y}${m[2] === "-02-29" ? "-02-28" : m[2]}`; fields.year_of_birth = String(y); continue;
+        const y = CONFIG.startYear - next - after; fields.dob = `${y}${m[2] === "-02-29" ? "-02-28" : m[2]}`; fields.year_of_birth = String(y); continue;
       }
       const f = all.find(x => x.name === c.field);
       if (!f) { const v = c.value.trim() || "none"; if (norm(String(row[c.field] ?? "")) !== norm(c.value.trim())) fields[c.field] = v; continue; }

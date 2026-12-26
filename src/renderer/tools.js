@@ -273,6 +273,32 @@
         setTimeout(async () => { if ((await ask("The Leagues Are Ready", T("Changed: {0}. The game needs a new exe for them. Start a new game with it.", reports.map(r => r.nation).join(", ")), ["Make Game Exe…", "Later"])) === 0) A.newExe(); }); return true;
       } });
   }
+  // ---------------------------------------------------------------- Time Machine
+  A.timeMachine = guard(async () => {
+    if (!(await ready())) return; const l = await call("timeMachineChoices", st.dir), ticks = [];
+    const line = c => {
+      const on = h("input", { type: "radio", name: "season", checked: !c.why && !ticks.some(t => t.on.checked), disabled: !!c.why }); ticks.push({ c, on });
+      return h("div", { class: "oldnation" + (c.why ? " off" : "") }, h("label", { class: "nocap oldhead" }, on, h("b", { text: T("Season {0}", c.season) })), h("p", { class: "note", text: c.why ? say(c.why) : T("With all their clubs of that season: {0}", c.nations.map(T).join(", ")) }));
+    };
+    const fill = h("input", { type: "checkbox", checked: true });
+    dialog({ title: "Time Machine", big: true, ok: "Show What Changes…", text: T("Takes the whole database back to an earlier season: the nations of that time, the clubs with their old names in their divisions, the names of the leagues and awards, the winners up to then and the clubs of the European cups. It is best on the original database, before other changes. It takes up to a minute, you see everything first, and Undo brings it back in one step."),
+      body: h("div", {}, h("div", { class: "oldnations" }, ...l.map(line)), h("label", { class: "nocap oldhead", style: "margin-top: 14px" }, fill, T("Fill Clubs That Have Too Few People")), h("p", { class: "note", text: T("The players stay those of the database, with their dates 21 years earlier. Clubs with fewer than 18 players get new ones with made-up names, until you import the real ones.") })),
+      run: async () => { const t = ticks.find(x => x.on.checked); if (!t) throw new Error(T("This database cannot go to an earlier season.")); const a = { year: t.c.year, fill: fill.checked }, p = await call("previewTimeMachine", st.dir, a); setTimeout(() => timePlan(a, p)); return true; } });
+  });
+  function timePlan(a, p) {
+    const pairs = (title, l) => (l.length ? h("details", {}, h("summary", { text: `${T(title)} (${num(l.length)})` }), h("div", { class: "swapnames" }, ...l.flatMap(x => [h("span", { text: x.from || "-" }), h("span", { text: x.to })]))) : null);
+    const lines = (title, l) => (l.length ? h("details", {}, h("summary", { text: `${T(title)} (${num(l.length)})` }), h("p", { class: "note", text: l.join("\n"), style: "white-space: pre-line" })) : null);
+    const nations = [...new Set(p.divisions.map(d => d.nation))];
+    dialog({ title: "Time Machine", big: true, ok: "Make The Change", text: T("After this the database needs its own game exe: with the original one it does not start. Make it once, when all your changes are done (Tools > Make Game Exe)."),
+      body: h("div", { class: "swapbox" }, h("div", { class: "card" }, h("h3", { text: T("Season {0}", p.season) }), ...p.notes.map(n => h("p", { class: "note", text: say(n) })),
+        pairs("Nations With Another Name", p.nations), pairs("Clubs With Another Name", p.clubs), pairs("Competitions With Another Name", p.competitions), lines("New Clubs", p.added), lines("Old Clubs That Play Again", p.woken),
+        lines("Last Winners", p.holders.map(x => `${x.name}: ${x.text}`)), lines("Clubs In Europe", p.europe.map(x => `${x.nation}: ${x.clubs.join(", ")}`)), lines("Changes Of The Game Exe", p.exe.map(say))),
+        ...nations.map(n => h("div", { class: "swapside" }, h("h2", { text: T(n) }), h("div", { class: "swapcols" }, ...p.divisions.filter(d => d.nation === n).map(d => clubList(d.name, d.clubs)))))),
+      run: async () => {
+        await APP.write(p.season, "timeMachineApply", a); APP.forget(); await APP.refresh(); msg(T("The database is in season {0}.", p.season));
+        setTimeout(async () => { if ((await ask("The Time Machine Is Ready", T("The game needs a new exe for season {0}. Start a new game with it. The start year is in this exe already, so CM Start Year is not needed.", p.season), ["Make Game Exe…", "Later"])) === 0) A.newExe(); }); return true;
+      } });
+  }
   A.oldClubs = guard(async () => {
     if (!(await ready())) return; const all = await call("clubsWithoutNation", st.dir); if (!all.length) return dialog({ title: "Clubs Without A Nation", text: T("Every club of this database has a nation.") });
     const WHY = { titles: "Its Titles", stadium: "Its Stadium", people: "Its Players", "": "" }, marks = new Set(), chosen = new Map(), box = h("div", { class: "oldclubs" }), q = h("input", { placeholder: T("Search…"), spellcheck: false }), kind = h("select", {}, ...[["titles", T("With Titles")], ["known", T("With A Suggested Nation")], ["all", T("All")]].map(([v, t]) => h("option", { value: v, text: t }))), nation = UI.pick("nation", "", { placeholder: T("The Suggested One") }), foot = h("p", { class: "note" });
@@ -332,7 +358,7 @@
   // ---------------------------------------------------------------- the game exe
   A.newExe = guard(async () => {
     if (!(await ready())) return; const s = await call("exeSettings", st.dir), KN = { nation: "Nation", club: "Club", comp: "Competition", award: "Award", colour: "Colour", continent: "Continent" };
-    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(/^swap/.test(p.id) ? "Swap" : /^league-size/.test(p.id) ? "League Sizes" : "European Cups"), b: say(p.note), c: "" }))];
+    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(/^swap/.test(p.id) ? "Swap" : /^league-size/.test(p.id) ? "League Sizes" : /^time-machine/.test(p.id) ? "Time Machine" : "European Cups"), b: say(p.note), c: "" }))];
     dialog({ title: "Make Game Exe", big: list.length > 0, text: T(list.length ? "The game looks for nations, clubs and competitions by name. The new exe is the original one with all the names below changed, next to the Data folder. The original cm0102.exe does not change." : "No name that the game looks for is changed: this database plays with the original cm0102.exe."),
       body: list.length ? UI.table([{ label: "What", get: r => r.a }, { label: "Original Name", get: r => r.b }, { label: "New Name", get: r => r.c }], list) : null, fields: [{ key: "exe", label: "Name Of The New Exe", value: s.exe || "My Game.exe" }, { key: "base", label: "Original cm0102.exe (3.9.68)", type: "path", filters: EXE, value: s.base }], ok: "Make Exe",
       run: async v => { const r = await callAs("", "makeExe", st.dir, v.exe, v.base || undefined); await APP.state(); return [T("Ready: {0}", r.file), T("Patches and another start year go on this exe afterwards, with CM Patch Manager and CM Start Year."), notes(r.notes.filter(n => !/^\w+ ".*" (?:→|->) ".*"/.test(n)))].filter(Boolean).join("\n"); } });

@@ -9,7 +9,7 @@ button.primary{background:var(--blue);border-color:var(--blue);color:#fff}button
 button.danger{background:var(--bad);border-color:var(--bad);color:#fff}button.danger:hover:not(:disabled){background:#8f1d17;border-color:#8f1d17}
 button.link{border:0;background:none;color:var(--blue);padding:0 2px;height:auto}button.link:hover{text-decoration:underline;background:none}
 input,select,textarea{font:inherit;color:inherit;border:1px solid #b9c1cc;border-radius:var(--r);background:#fff;padding:3px 8px;height:28px;width:100%;min-width:0;user-select:text}
-input[type=checkbox]{width:16px;height:16px;padding:0;margin:0;accent-color:var(--blue);flex:none}
+input[type=checkbox],input[type=radio]{width:16px;height:16px;padding:0;margin:0;accent-color:var(--blue);flex:none}
 input[readonly]{background:#f3f5f8;color:#3d4856}
 .pick input.pickin{background:#fff}
 .popspace em{float:right;color:var(--dim);font-style:normal;font-size:11px;margin-left:8px}.popspace div.on em{color:#d5e4fa}

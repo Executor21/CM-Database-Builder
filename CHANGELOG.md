@@ -1,5 +1,21 @@
 # Changelog
 
+## 3.1
+- **New, Time Machine (Tools):** takes the whole database back to an earlier season in one change. The first one is **1980-81**, with England, Greece, Italy, West Germany, the Soviet Union and Yugoslavia. Everything is shown first, and Undo brings it back in one step. It is best on the original database, before other changes.
+  - The nations of that time (Old Nations) and Upper Volta, Burma, Western Samoa and North Yemen.
+  - The clubs of the season in their divisions, with the names of that time: 18 divisions of the six nations. 14 clubs that are not in the database are made, with their city and stadium. Kastoria, Maidstone United and Pristina play again.
+  - The sizes of League Sizes, the old names of the leagues (English Second Division, Greek Alpha Ethniki, Soviet Top League) and of the awards.
+  - Winners up to the summer of 1980, filled in and corrected from our own collection. The cups begin with the right holders: West Ham United, Kastoria, Dagenham.
+  - The European cups begin with the clubs that really played in them in 1980-81.
+  - Births, contracts and careers move 21 years back. The players stay those of the database, until you import your own. Clubs of these leagues with fewer than 18 players get new ones with made-up names; you can switch this off.
+  - Make Game Exe puts in the start year 1980, two points for a win in the six nations and in the qualifiers of World Cup and European Championship, the promotion of that time (England 3 up and 3 down without play-offs, 4 from the Fourth Division and nobody out of the League, Italy 3 down from Serie A and 4 from Serie B) and the hosts of 1982, 1984, 1986 and 1988. CM Start Year is not needed.
+  - Not as in 1980: the second division of West Germany (it had two groups; the game has one of 18 clubs, so the others play in its two regional divisions), and the rules of the European cups, which stay those of 2001.
+- Validate Database, Change Many People, the list of people and Fill Clubs count ages from the start year of the database.
+- Validate Database checks every link of the database files, as CM Database Tool 7.0 does, with a fix where one is safe.
+- **Fixed, Fill Clubs:** a club whose manager, assistant or coach is also a player could stop the change with "no free place".
+- **Fixed, Import History:** a competition whose winners in the database begin after the last ones of the file was left out (Russian league and Soviet winners, FA Trophy). A competition between nations that is younger than the start year keeps one holder, because the game asks for it ("fifa_confed 881").
+- Shared library cm0102-core 2.5.
+
 ## 3.0
 - **New, League Sizes (Tools):** the leagues of a nation can have the numbers of clubs of 1980-81. Tick a nation, see which clubs go up and down, and make the change. Undo brings it back, and without the tick the nation gets the sizes of the game again.
   - England: Premier 22 (20 in the game), First 22 (24), Conference 20 (22).

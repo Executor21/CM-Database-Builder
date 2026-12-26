@@ -1,0 +1,42 @@
+// 3.1: Time Machine as one change of the Builder: preview, write, game exe, checks with the start year, Undo, Redo.
+import test from "node:test"; import assert from "node:assert"; import * as fs from "fs"; import * as os from "os"; import * as path from "path";
+import * as api from "../src/core/api"; import { readPatches, readNames } from "../src/core/names"; import { Database } from "../src/cm0102-core/db/database"; import { CONFIG } from "../src/cm0102-core/db/config";
+import * as S1980 from "../src/core/seasons/1980.json";
+const CLEAN = process.env.CM_CLEAN_DATA, EXE = process.env.CM_ORIGINAL_EXE, skip = !CLEAN, SEASON: any = (S1980 as any).default ?? S1980;
+const copy = () => { const d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "b31-")), "Data"); fs.cpSync(CLEAN!, d, { recursive: true }); api.useNames(d); return d; };
+const all = (d: string) => new Map(fs.readdirSync(d).filter(f => /\.(dat|cfg)$/i.test(f)).map(f => [f, fs.readFileSync(path.join(d, f)).toString("latin1")]));
+const same = (a: Map<string, string>, b: Map<string, string>) => { for (const [f, t] of a) assert.ok(b.get(f) === t, f); };
+const go = (d: string, a: { year: number; fill?: boolean }) => { api.useNames(d); return api.logged(d, "timeMachineApply", "1980-81", [d, a], () => api.timeMachineApply(d, a)); };
+const found = (d: string) => new Map(api.edValidate(d).filter(c => c.count).map(c => [c.id, c]));
+
+test("the data of the season fit together", () => {
+  const fits = (b: any) => { assert.equal(b.old.length, b.new.length); assert.match(b.new, /^([0-9a-f]{2})+$/); assert.ok(b.at > 0 && b.at < 0x700000); };
+  Object.values(SEASON.patches).flat().forEach(fits); SEASON.startYear.forEach(fits);
+  const refs = [...SEASON.england.clubs.flat(), ...(Object.values(SEASON.deal) as any[]).flat(2)]; assert.equal(new Set(refs).size, refs.length);
+  for (const r of refs) if (typeof r === "number") assert.ok(SEASON.was[r], String(r)); else assert.ok(SEASON.add.some((a: any) => "+" + a[0] === r), r);
+  assert.deepEqual(SEASON.england.clubs.map((l: any[]) => l.length), [22, 22, 24, 24, 20]);
+  for (const r of SEASON.england.clubs.flat()) assert.equal(SEASON.england.last[r]?.length, 2, String(r));
+  for (const l of [...SEASON.history.comps, ...SEASON.history.awards]) assert.ok(l[1] < 1982 && l[1] > 1900);
+});
+test("1980: the preview is what comes, no new problem, the exe has the bytes, Undo and Redo", { skip }, async () => {
+  const d = copy(), was = all(d), c0 = found(d), p = api.previewTimeMachine(d, { year: 1980, fill: false }); same(was, all(d)); assert.equal(CONFIG.startYear, 2001);
+  const { report: r } = await go(d, { year: 1980, fill: false }), now = all(d); assert.deepEqual(r, p); assert.equal(CONFIG.startYear, 1980);
+  const size = (n: string) => r.divisions.filter(x => x.nation === n).map(x => x.clubs.length);
+  assert.deepEqual(size("England"), [22, 22, 24, 24, 20]); assert.deepEqual(size("Greece"), [18, 20]); assert.deepEqual(size("Italy"), [16, 20]); assert.deepEqual(size("West Germany"), [18, 18, 18, 18]); assert.deepEqual(size("Soviet Union"), [18, 24]); assert.deepEqual(size("Yugoslavia"), [18, 16, 16]);
+  assert.ok(r.divisions[0].clubs.includes("Ipswich Town")); assert.ok(r.divisions.some(x => x.clubs.includes("Kastoria")));
+  // the checks count from 1980: nothing that the clean database has not, but cups between continents that began after 1980 have no winner yet (the game does not ask for one)
+  const c1 = found(d); for (const [id, c] of c1) { if (id === "hist_more") { assert.ok(c.count <= 7); continue; } assert.ok(c0.has(id), id); if (id === "dob_range" || id === "hist_year") assert.ok(c.count <= c0.get(id)!.count, id); if (c.level === "stop") assert.ok(c0.get(id)!.level === "stop", id); }
+  // no club of the League counts as one of a lower division last season, and the other way round (the FA Cup counts them)
+  const db = new Database(d), eng = SEASON.england.divisions.map((n: string) => db.comps.indexOf(r.competitions.find(x => x.from === n)?.to ?? n)); assert.ok(eng.every((x: number) => x >= 0));
+  for (let c = 0; c < db.nDom; c++) assert.equal(eng.includes(db.cbuf.readInt32LE(c * 581 + 87)), eng.includes(db.cbuf.readInt32LE(c * 581 + 91)), db.clubNames[c]);
+  await assert.rejects(go(d, { year: 1980 }), /already/); same(now, all(d)); assert.match(api.timeMachineChoices(d)[0].why, /already/);
+  if (EXE) { api.makeExe(d, "Test.exe", EXE); const b = fs.readFileSync(path.join(d, "..", "Test.exe")); for (const y of readPatches(d).filter(x => x.id.startsWith("time-machine")).flatMap(x => x.bytes)) assert.equal(b.subarray(y.at, y.at + y.new.length / 2).toString("hex"), y.new); assert.ok(!api.namesStatus(d).pending); }
+  api.undo(d); same(was, all(d)); assert.equal(readPatches(d).length, 0); assert.equal(readNames(d).length, 0); assert.equal(CONFIG.startYear, 2001);
+  api.redo(d); same(now, all(d)); assert.equal(CONFIG.startYear, 1980);
+});
+test("1980 with new people for clubs that have too few", { skip }, async () => {
+  const d = copy(), { report: r } = await go(d, { year: 1980 }), db = new Database(d); assert.match(r.notes[r.notes.length - 1], /made-up names/);
+  const divs = new Set(r.divisions.map(x => db.comps.indexOf(x.name))), rows = new Set(db.clubNames.map((_, c) => c).filter(c => c < db.nDom && divs.has(db.cbuf.readInt32LE(c * 581 + 87)))), n = new Map<number, number>();
+  for (let s = 0; s < db.nStaff; s++) { const o = db.so(s), c = db.sbuf.readInt32LE(o + 57); if (rows.has(c) && db.po(s) >= 0) n.set(c, (n.get(c) ?? 0) + 1); }
+  for (const c of rows) assert.ok((n.get(c) ?? 0) >= 18, `${db.clubNames[c]} ${n.get(c)}`);
+});

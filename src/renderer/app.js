@@ -221,7 +221,7 @@
   APP.state = async () => {
     const recent = store.get("recent", []); let s = null; if (st.dir) try { s = await call("appState", st.dir); } catch { /* shown by the list */ }
     st.state = s; window.cm.menuState({ lang: UI.lang, recent, undo: s?.undo ?? "", redo: s?.redo ?? "" }); $("where").textContent = st.dir; $("where").title = st.dir;
-    const b = $("exebtn"); b.classList.toggle("hide", !s?.pending); if (s?.pending) b.textContent = !s.names ? T("The Game Exe Is Out Of Date…") : s.names === 1 ? T("1 Name Waits For The Game Exe…") : T("{0} Names Wait For The Game Exe…", s.names); return s;
+    const b = $("exebtn"); b.classList.toggle("hide", !s?.pending); if (s?.pending) b.textContent = !s.names ? T("The Game Exe Is Out Of Date…") : s.names === 1 ? T("1 Change Waits For The Game Exe…") : T("{0} Changes Wait For The Game Exe…", s.names); return s;
   };
   $("exebtn").onclick = () => APP.acts.newExe();
   APP.openDb = async dir => {

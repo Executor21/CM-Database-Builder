@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.2
+- **New, Promotion And Relegation (Tools):** how many clubs go up and down, in 20 nations. For each nation you choose among sets of numbers that were played for several seasons with the code of the game, because in the game these numbers depend on each other.
+  - Other numbers: Scotland, Spain, Germany, France (from the second season), Italy, Portugal, Greece, Turkey, Holland, Belgium, Croatia, Denmark, Russia, Japan, Brazil, Norway and Sweden.
+  - Without play-offs: England (3 up and 3 down, 3 and 4, 4, and on wish nobody out of the League), Norway, Sweden, Republic of Ireland and Northern Ireland.
+  - Not offered, because it does not play right: England with play-offs and other numbers, new play-offs, play-offs with other rules.
+- **New, Cups (Tools):** the cups of 25 nations, 51 in all.
+  - For each round: one game with extra time and penalties, penalties at once, a replay, or two games with or without the away goals rule. A round shows only what fits before the next one.
+  - Prize money of each round, for the winner and the loser.
+  - Draw with the strong clubs apart or open, and who plays at home.
+  - Another number of clubs in eight cups: Germany (128), Denmark, Portugal, France, Scotland, Turkey, Finland and Belgium.
+  - 16 small cups can be left out: super cups, charity shields and minor cups.
+  - Not offered: new cups, the cups of Europe, a national cup or FA Trophy left out (their last winner plays elsewhere every year).
+- **League Sizes: Germany**, with the 20 clubs of the Second Division of 1981-82. The German Cup takes the right number of clubs of the lower divisions by itself.
+- Both windows change only the game exe, never the database files. Undo brings the change back, and Make Game Exe puts everything in. Start a new game with it: a game that was saved with another exe can stop at the end of its season ("league 5596"). They work together with League Sizes, Swap Nation, Old Nations and the Time Machine, whose promotion of 1980-81 can now change for England and Italy.
+- The button at the bottom says "Changes Wait For The Game Exe", because not only names wait there.
+- Shared library cm0102-core 2.6.
+
 ## 3.1
 - **New, Time Machine (Tools):** takes the whole database back to an earlier season in one change. The first one is **1980-81**, with England, Greece, Italy, West Germany, the Soviet Union and Yugoslavia. Everything is shown first, and Undo brings it back in one step. It is best on the original database, before other changes.
   - The nations of that time (Old Nations) and Upper Volta, Burma, Western Samoa and North Yemen.

@@ -18,7 +18,7 @@ const read = (f: string): any => { try { return JSON.parse(fs.readFileSync(f, "u
 
 export function readNames(dir: string): RenameEntry[] { const j = read(path.join(dir, NAMES_FILE)); return Array.isArray(j.renames) ? j.renames.filter((r: any) => r && r.kind && r.from && r.to) : []; }
 /** a change of the exe's code or data that is not a name (Swap League / Nation): the bytes of the original exe at `at` and the new ones, as hex */
-export interface ExePatch { /** who asked for it, e.g. "swap:Greece:England" */ id: string; note: string; /** the start year that it gives the game */ year?: number; bytes: { at: number; old: string; new: string }[] }
+export interface ExePatch { /** who asked for it, e.g. "swap:Greece:England" */ id: string; note: string; /** the start year that it gives the game */ year?: number; /** what the user chose, for the window (Promotion And Relegation, Cups) */ data?: unknown; bytes: { at: number; old: string; new: string }[] }
 export function readPatches(dir: string): ExePatch[] { const j = read(path.join(dir, NAMES_FILE)); return Array.isArray(j.patches) ? j.patches.filter((p: any) => p && p.id && Array.isArray(p.bytes)) : []; }
 function writeFile(dir: string, renames: RenameEntry[], patches: ExePatch[]): void {
   const f = path.join(dir, NAMES_FILE), tmp = f + ".tmp";

@@ -255,10 +255,10 @@
     const line = c => {
       const on = h("input", { type: "checkbox", checked: c.on, disabled: !!c.why }); on.onchange = () => d.say(""); ticks.push({ c, on });
       const rows = c.divisions.filter(x => x.size !== null).map(x => h("tr", { class: x.size === x.normal ? "" : "changed" }, h("td", { text: x.name }), h("td", { text: num(x.game) }), h("td", { text: num(x.size) })));
-      return h("div", { class: "oldnation" + (c.why ? " off" : "") }, h("label", { class: "nocap oldhead" }, on, h("b", { text: c.nation }), h("em", { text: T(c.on ? "Now: Sizes Of 1980-81" : "Now: Sizes Of The Game") })), c.why ? h("p", { class: "note", text: say(c.why) }) : null,
-        h("table", { class: "sizes" }, h("thead", {}, h("tr", {}, h("th", { text: T("Division") }), h("th", { text: T("Game") }), h("th", { text: "1980-81" }))), h("tbody", {}, ...rows)));
+      return h("div", { class: "oldnation" + (c.why ? " off" : "") }, h("label", { class: "nocap oldhead" }, on, h("b", { text: c.nation }), h("em", { text: c.on ? T("Now: Sizes Of {0}", c.season) : T("Now: Sizes Of The Game") })), c.why ? h("p", { class: "note", text: say(c.why) }) : null,
+        h("table", { class: "sizes" }, h("thead", {}, h("tr", {}, h("th", { text: T("Division") }), h("th", { text: T("Game") }), h("th", { text: c.season }))), h("tbody", {}, ...rows)));
     };
-    const d = dialog({ title: "League Sizes", big: true, ok: "Show What Changes…", text: T("Tick the nations that should play with the numbers of clubs of 1980-81. Without the tick a nation plays with the numbers of the game. The best clubs go up and the weakest go down, no more than needed. You see everything first, and Undo brings it back."), body: h("div", { class: "oldnations" }, ...l.map(line)),
+    const d = dialog({ title: "League Sizes", big: true, ok: "Show What Changes…", text: T("Tick the nations that should play with the numbers of clubs of the early 1980s. Without the tick a nation plays with the numbers of the game. The best clubs go up and the weakest go down, no more than needed. You see everything first, and Undo brings it back."), body: h("div", { class: "oldnations" }, ...l.map(line)),
       run: async () => { const list = ticks.filter(t => !t.c.why && t.on.checked !== t.c.on).map(t => ({ place: t.c.place, on: t.on.checked })); if (!list.length) throw new Error(T("Nothing is different: tick a nation, or take a tick away.")); const p = await call("previewSizes", st.dir, list); setTimeout(() => sizePlan(list, p)); return true; } });
   });
   function sizePlan(list, reports) {
@@ -273,6 +273,65 @@
         setTimeout(async () => { if ((await ask("The Leagues Are Ready", T("Changed: {0}. The game needs a new exe for them. Start a new game with it.", reports.map(r => r.nation).join(", ")), ["Make Game Exe…", "Later"])) === 0) A.newExe(); }); return true;
       } });
   }
+  // ---------------------------------------------------------------- Promotion And Relegation, Cups
+  /** both change only the game exe: ask for it when the change is written */
+  const exeNext = (title, names) => setTimeout(async () => { if ((await ask(title, T("Changed: {0}. The game needs a new exe for this. Start a new game with it. Games that were saved with another exe go on only with that one.", names), ["Make Game Exe…", "Later"])) === 0) A.newExe(); });
+  const short = l => l.slice(0, 6).join(", ") + (l.length > 6 ? "…" : "");
+  A.promotion = guard(async () => {
+    if (!(await ready())) return; const l = await call("promotionChoices", st.dir), picks = [];
+    const cell = (v, was) => h("td", { class: v === was ? "" : "changed", text: v ? num(v) : "-" });
+    const line = c => {
+      const sel = h("select", { disabled: !!c.why }, h("option", { value: "-1", text: T("As In The Game") }), ...c.options.map((o, i) => h("option", { value: String(i), text: T(o.name) }))), body = h("tbody"), extra = h("p", { class: "note" }); sel.value = String(c.on); picks.push({ c, sel });
+      const draw = () => { const p = c.options[Number(sel.value)]?.places ?? c.game; body.replaceChildren(...c.divisions.map((d, i) => h("tr", {}, h("td", { text: d }), ...p[i].map((v, k) => (i || k ? cell(v, c.game[i][k]) : cell(0, 0)))))); /* in the first division "up" is a play-off for the title */ const come = c.place === "Croatia" ? p[1][0] + p[2][0] : p[1][0] + (p[1][1] ? 1 : 0); extra.textContent = come < p[0][3] ? T("The other clubs that go up come from a play-off, which stays as it is.") : ""; };
+      sel.onchange = () => { d.say(""); draw(); }; draw();
+      return h("div", { class: "oldnation" + (c.why ? " off" : "") }, h("div", { class: "oldhead" }, h("b", { text: c.nation }), sel), c.why ? h("p", { class: "note", text: say(c.why) }) : null,
+        h("table", { class: "sizes places" }, h("thead", {}, h("tr", {}, ...["Division", "Go Up", "Play-Off Up", "Play-Off Down", "Go Down"].map(t => h("th", { text: T(t) })))), body), extra);
+    };
+    const cards = l.map(line);
+    const d = dialog({ title: "Promotion And Relegation", big: true, ok: "Make The Change", text: T("How many clubs go up and down in each league. You choose among rules that were played for several seasons without a fault, because in the game these numbers depend on each other. Bold numbers are different from the game. Only the game exe changes, and Undo brings it back."), body: h("div", { class: "oldnations" }, ...cards),
+      run: async () => {
+        const todo = picks.filter(p => !p.c.why && Number(p.sel.value) !== p.c.on); if (!todo.length) throw new Error(T("Nothing is different: choose other rules for a nation first.")); const names = short(todo.map(p => p.c.nation));
+        await APP.write(names, "placesApply", todo.map(p => ({ place: p.c.place, option: Number(p.sel.value) }))); await APP.refresh(); msg(T("The rules are ready for the game exe.")); exeNext("Promotion And Relegation Are Ready", names); return true;
+      } });
+  });
+  const FORMATS = { single: "One Game, Extra Time And Penalties", penalties: "One Game, Penalties At Once", replay: "One Game And A Replay", replays: "Replays Until There Is A Winner", legs: "Two Games", legsPlain: "Two Games, No Away Goals Rule" }, LAST = { "-1": "Quarter-Final", "-2": "Semi-Final", "-3": "Final", "-4": "The Only Game" };
+  A.cups = guard(async () => {
+    if (!(await ready())) return; const l = await call("cupsChoices", st.dir), edits = new Map(), state = c => edits.get(c.key) ?? c.state, box = h("div", { class: "cupbox" }), foot = h("p", { class: "note" });
+    const same = c => JSON.stringify(state(c)) === JSON.stringify(c.state), touched = c => Object.keys(state(c)).length > 0, nations = [...new Set(l.map(c => c.nation))].sort((a, b) => T(a).localeCompare(T(b)));
+    const nation = h("select", {}, ...nations.map(n => h("option", { value: n, text: n }))), cup = h("select"), cupOf = () => l.find(c => c.key === cup.value);
+    /** keeps what differs from the game, in one order, so that two states can be compared */
+    const put = (c, part) => {
+      const s = { ...state(c), ...part }, o = {}, shape = c.shapes[s.shape ?? 0]; if (s.off) o.off = true;
+      else { if (s.shape) o.shape = s.shape; if (s.formats?.some(f => f !== "game")) o.formats = s.formats; if (s.money) o.money = s.money; if (s.seeded !== undefined) o.seeded = s.seeded; if (s.lowerHome !== undefined) o.lowerHome = s.lowerHome; if (o.formats && o.formats.length !== shape.rounds.length) delete o.formats; if (o.money && o.money.length !== shape.rounds.length) delete o.money; }
+      edits.set(c.key, o); d.say(""); count();
+    };
+    const count = () => { const t = l.filter(c => !same(c)); foot.textContent = t.length ? T("Changed now: {0}", t.map(c => c.name).join(", ")) : T("No cup is changed yet."); for (const o of cup.options) { const c = l.find(x => x.key === o.value); o.textContent = c.name + (touched(c) ? " *" : ""); } };
+    const list = () => { cup.replaceChildren(...l.filter(c => c.nation === nation.value).map(c => h("option", { value: c.key }))); count(); draw(); };
+    const three = (c, key, yes, no) => { const s = h("select", {}, h("option", { value: "", text: T("As In The Game") }), h("option", { value: "1", text: T(yes) }), h("option", { value: "0", text: T(no) })), v = state(c)[key]; s.value = v === undefined ? "" : v ? "1" : "0"; s.onchange = () => put(c, { [key]: s.value === "" ? undefined : s.value === "1" }); return s; };
+    const draw = () => {
+      const c = cupOf(), s = state(c), shape = c.shapes[s.shape ?? 0], rows = [], field = (label, el) => rows.push(h("label", { text: T(label) }), el), tick = (on, text, change) => { const i = h("input", { type: "checkbox", checked: on }); i.onchange = () => change(i.checked); return h("label", { class: "nocap oldhead" }, i, T(text)); };
+      if (c.why) return box.replaceChildren(h("p", { class: "note", text: say(c.why) }));
+      if (c.canStop) field("The Cup", tick(!!s.off, "It Is Not Played", v => { put(c, { off: v }); draw(); }));
+      if (s.off) return box.replaceChildren(h("div", { class: "dlgform" }, ...rows));
+      if (c.shapes.length > 1) { const q = h("select", {}, ...c.shapes.map((x, i) => h("option", { value: String(i), disabled: !!x.why, text: i ? T(x.name) : T("As In The Game") }))); q.value = String(s.shape ?? 0); q.onchange = () => { put(c, { shape: Number(q.value) || undefined, formats: undefined, money: undefined }); draw(); }; field("Clubs", q); }
+      if (c.canSeed) { field("Draw", three(c, "seeded", "Strong Clubs Apart", "Open Draw")); field("Who Plays At Home", three(c, "lowerHome", "The Club Of The Lower Division", "By The Draw")); }
+      field("Prize Money", tick(!!s.money, "My Own Sums, In Pounds", v => { put(c, { money: v ? shape.rounds.map(r => r.money.slice()) : undefined }); draw(); }));
+      const head = ["Round", "Clubs", "How It Is Played", "Winner", "Loser"], fs = shape.rounds.map((_, i) => s.formats?.[i] ?? "game");
+      const cash = (i, k) => {
+        const v = (s.money ?? shape.rounds.map(r => r.money))[i][k]; if (!s.money) return h("td", { text: (shape.shares && v ? "≈ " : "") + num(v) }); const e = h("input", { value: String(v), class: "cash", spellcheck: false });
+        e.onchange = () => { const n = Number(e.value.replace(/[.,\s£]/g, "")); if (!Number.isInteger(n) || n < 0 || n > 20e6) { e.value = String(state(c).money[i][k]); return d.say(T("{0}: write a whole number from {1} to {2}.", T("Prize Money"), num(0), num(20e6)), true); } const m = state(c).money.map(x => x.slice()); m[i][k] = n; e.value = String(n); put(c, { money: m }); }; return h("td", {}, e);
+      };
+      const how = (r, i) => { const q = h("select", {}, ...r.formats.map(f => h("option", { value: f, text: f === "game" ? T("As In The Game ({0})", T(FORMATS[r.game])) : T(FORMATS[f]) }))); q.value = fs[i]; q.onchange = () => { const now = shape.rounds.map((_, j) => state(c).formats?.[j] ?? "game"); now[i] = q.value; put(c, { formats: now }); }; return q; };
+      box.replaceChildren(h("div", { class: "dlgform" }, ...rows), h("table", { class: "cups" }, h("thead", {}, h("tr", {}, ...head.map(t => h("th", { text: T(t) })))), h("tbody", {}, ...shape.rounds.map((r, i) => h("tr", {}, h("td", { text: LAST[r.round] ? T(LAST[r.round]) : T("Round {0}", r.round) }), h("td", { text: num(r.clubs) }), h("td", {}, how(r, i)), cash(i, 0), cash(i, 1))))),
+        c.groups ? h("p", { class: "note", text: T("This cup has groups too. They stay as they are; these are its other rounds.") }) : c.key === "EngAutoCup" ? h("p", { class: "note", text: T("This cup is played in two halves, north and south, each with these rounds. The final between the two winners stays as it is.") }) : "", h("div", {}, h("button", { text: T("Everything As In The Game"), onclick: () => { edits.set(c.key, {}); d.say(""); count(); draw(); } })));
+    };
+    nation.onchange = list; cup.onchange = draw;
+    const d = dialog({ title: "Cups", big: true, ok: "Make The Change", text: T("How the cups of the leagues are played. A round shows only what fits in its dates, and every choice here was played in the game. Cups of Europe and new cups cannot change. Only the game exe changes, and Undo brings it back."), body: h("div", { class: "swapbox" }, h("div", { class: "oldbar" }, h("span", { text: T("Nation") }), nation, h("span", { text: T("Cup") }), cup), box, foot),
+      run: async () => {
+        const todo = l.filter(c => !same(c)); if (!todo.length) throw new Error(T("Nothing is different: change something in a cup first.")); const names = short(todo.map(c => c.name));
+        await APP.write(names, "cupsApply", todo.map(c => ({ key: c.key, state: state(c) }))); await APP.refresh(); msg(T("The cups are ready for the game exe.")); exeNext("The Cups Are Ready", names); return true;
+      } }); if (nations.includes("England")) nation.value = "England"; list();
+  });
   // ---------------------------------------------------------------- Time Machine
   A.timeMachine = guard(async () => {
     if (!(await ready())) return; const l = await call("timeMachineChoices", st.dir), ticks = [];
@@ -358,7 +417,7 @@
   // ---------------------------------------------------------------- the game exe
   A.newExe = guard(async () => {
     if (!(await ready())) return; const s = await call("exeSettings", st.dir), KN = { nation: "Nation", club: "Club", comp: "Competition", award: "Award", colour: "Colour", continent: "Continent" };
-    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(/^swap/.test(p.id) ? "Swap" : /^league-size/.test(p.id) ? "League Sizes" : /^time-machine/.test(p.id) ? "Time Machine" : "European Cups"), b: say(p.note), c: "" }))];
+    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(/^swap/.test(p.id) ? "Swap" : /^league-size/.test(p.id) ? "League Sizes" : /^places:/.test(p.id) ? "Promotion And Relegation" : /^cup(-filling)?:/.test(p.id) ? "Cups" : /^time-machine/.test(p.id) ? "Time Machine" : "European Cups"), b: say(p.note), c: "" }))];
     dialog({ title: "Make Game Exe", big: list.length > 0, text: T(list.length ? "The game looks for nations, clubs and competitions by name. The new exe is the original one with all the names below changed, next to the Data folder. The original cm0102.exe does not change." : "No name that the game looks for is changed: this database plays with the original cm0102.exe."),
       body: list.length ? UI.table([{ label: "What", get: r => r.a }, { label: "Original Name", get: r => r.b }, { label: "New Name", get: r => r.c }], list) : null, fields: [{ key: "exe", label: "Name Of The New Exe", value: s.exe || "My Game.exe" }, { key: "base", label: "Original cm0102.exe (3.9.68)", type: "path", filters: EXE, value: s.base }], ok: "Make Exe",
       run: async v => { const r = await callAs("", "makeExe", st.dir, v.exe, v.base || undefined); await APP.state(); return [T("Ready: {0}", r.file), T("Patches and another start year go on this exe afterwards, with CM Patch Manager and CM Start Year."), notes(r.notes.filter(n => !/^\w+ ".*" (?:→|->) ".*"/.test(n)))].filter(Boolean).join("\n"); } });
@@ -384,7 +443,7 @@
 
   // ---------------------------------------------------------------- help
   A.keys = () => { const L = [["Ctrl+S", "Save Changes"], ["Ctrl+F", "Search"], ["Ctrl+L", "Filter"], ["Ctrl+Q", "Clear Filter"], ["↑ ↓", "Next And Previous Record"], ["A - Z", "Go To The Names That Start With These Letters"], ["Ctrl+Click, Shift+Click", "Select Many People"], ["Ctrl+A", "Select Everybody In The List"], ["Ctrl+M", "Change Many People"], ["Delete", "Delete"], ["Ctrl+Z, Ctrl+Y", "Undo, Redo"], ["Alt+←, Alt+→", "Back, Forward"], ["Ctrl+Shift+N", "New Record"], ["Ctrl+Shift+C, Ctrl+Shift+V", "Copy And Paste Attributes"], ["Ctrl+I, Ctrl+E", "Import, Export"], ["F6, F7, F9", "Leagues, Validate Database, Make Game Exe"]]; dialog({ title: "Keyboard Shortcuts", body: h("div", { class: "keys" }, ...L.flatMap(([k, t]) => [h("span", {}, ...k.split(", ").flatMap((x, i) => [i ? " " : "", h("kbd", { text: x })])), h("span", { text: T(t) })])) }); };
-  A.about = async () => { const url = "https://github.com/Executor21/CM-Database-Builder"; dialog({ title: "About CM Database Builder", body: h("div", { class: "about" }, h("img", { src: "icon.png", alt: "" }), h("div", {}, h("p", {}, h("b", { text: "CM Database Builder " + String(await window.cm.version()).split(".").slice(0, 2).join(".") })), h("p", { text: T("Builds databases for Championship Manager 01/02: nations, clubs, players, staff, stadiums and competitions, with names of your own and one game exe that knows them.") }), h("p", { text: T("This program is open source:") + " " }, h("button", { class: "link", text: url, onclick: () => window.cm.url(url) })), h("p", { class: "note", text: T("Swap Nation stands on the research of Saturn, hodgy, Alan_v2 and Footballer (champman0102 forum), CM0102 Rust by Lucas Pacheco and the function map by maxevans60. The ideas of a nation and league swapper come from Flex 2 and the JL Collection by John Locke.") }), h("p", { text: "© 2026 Executor21" }))) }); };
+  A.about = async () => { const url = "https://github.com/Executor21/CM-Database-Builder"; dialog({ title: "About CM Database Builder", body: h("div", { class: "about" }, h("img", { src: "icon.png", alt: "" }), h("div", {}, h("p", {}, h("b", { text: "CM Database Builder " + String(await window.cm.version()).split(".").slice(0, 2).join(".") })), h("p", { text: T("Builds databases for Championship Manager 01/02: nations, clubs, players, staff, stadiums and competitions, with names of your own and one game exe that knows them.") }), h("p", { text: T("This program is open source:") + " " }, h("button", { class: "link", text: url, onclick: () => window.cm.url(url) })), h("p", { class: "note", text: T("Swap Nation stands on the research of Saturn, hodgy, Alan_v2 and Footballer (champman0102 forum), CM0102 Rust by Lucas Pacheco and the function map by maxevans60. Promotion, relegation and cups stand on that map and on CM 01/02 Bosman Edition by maxevans60. The ideas of a nation and league swapper come from Flex 2 and the JL Collection by John Locke.") }), h("p", { text: "© 2026 Executor21" }))) }); };
   APP.welcome = () => { const rec = store.get("recent", []); $("form").replaceChildren(h("div", { class: "welcome" }, h("img", { src: "icon.png", alt: "" }), h("h2", { text: "CM Database Builder" }), h("div", { class: "note", text: T("Open the Data folder of a game, or start a new database from one. You can also drop a folder here.") }), h("div", { class: "btns" }, h("button", { class: "primary", text: T("Open Database…"), onclick: () => A.open() }), h("button", { text: T("New Database…"), onclick: () => A.new() })), rec.length ? h("div", { class: "recent" }, h("b", { text: T("Recent Databases") }), ...rec.map(r => h("button", { text: r, title: r, onclick: () => APP.openDb(r).catch(fail) }))) : null)); };
 
   const turn = n => { const i = APP.tabs.indexOf(st.tab); APP.goTab(APP.tabs[(i + n + APP.tabs.length) % APP.tabs.length]).catch(fail); };

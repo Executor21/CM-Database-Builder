@@ -313,3 +313,4 @@ export * from "./oldnations";
 export * from "./oldclubs";
 export * from "./europlaces";
 export * from "./sizes";
+export * from "./comps";

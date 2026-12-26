@@ -17,7 +17,7 @@ test("every place: the preview is what comes, no new problem, the exe has the by
   const r = await sizes(d, EVERY), now = all(d); assert.deepEqual(r.reports, p); assert.deepEqual(stops(d).filter(x => !s0.includes(x)), []); assert.equal(minClubs("Greek National B Division"), 20);
   assert.ok(api.sizeChoices(d).every(c => c.on && !c.why)); await assert.rejects(sizes(d, ["Italy"]), /already/); same(now, all(d));
   if (EXE) { assert.ok(api.namesStatus(d).pending); api.makeExe(d, "Test.exe", EXE); const b = fs.readFileSync(path.join(d, "..", "Test.exe")); for (const x of EVERY) for (const y of PLACES[x].bytes) assert.equal(b.subarray(y.at, y.at + y.new.length / 2).toString("hex"), y.new); assert.ok(!api.namesStatus(d).pending); }
-  api.undo(d); same(was, all(d)); assert.equal(readPatches(d).length, 0); assert.equal(minClubs("Greek National B Division"), 14); api.redo(d); same(now, all(d)); assert.equal(readPatches(d).length, EVERY.length);
+  api.undo(d); same(was, all(d)); assert.equal(readPatches(d).length, 0); assert.equal(minClubs("Greek National B Division"), 14); api.redo(d); same(now, all(d)); assert.equal(readPatches(d).filter(p => p.id.startsWith("league-size:")).length, EVERY.length);
   await sizes(d, EVERY, false); assert.equal(readPatches(d).length, 0); assert.equal(clubs(d, "English Premier Division"), 20); assert.equal(clubs(d, "Italian Serie A"), 18); assert.deepEqual(stops(d).filter(x => !s0.includes(x)), []);
 });
 test("Soviet Union and Yugoslavia, before and after the sizes", { skip }, async () => {

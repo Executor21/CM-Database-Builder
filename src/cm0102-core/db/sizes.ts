@@ -1,4 +1,4 @@
-// League Sizes: the leagues of a nation with the numbers of clubs of 1980-81.
+// League Sizes: the leagues of a nation with the numbers of clubs of 1980-81 (Germany: 1981-82, the first season with one Second Division, of 20 clubs).
 //
 // The league code of the exe holds the number of clubs, the number of rounds and the date of every round of a division. The changes of the exe are in
 // sizesdata.json (file offsets of the original 3.9.68 exe, old and new bytes): the counts, the memory for them, the dates of the rounds, and the cups that
@@ -22,13 +22,13 @@ import * as DATA from "./sizesdata.json";
 /** division (the name the original exe looks for), clubs in the original database (null = no fixed number), clubs with the sizes of 1980-81, clubs that
  *  play in the original game when it sends some away at the start (Greece: 14 of 16) */
 type Row = [string, number | null, number | null, number?];
-interface Place { tiers: Row[][]; lower: string[]; bytes: { at: number; old: string; new: string }[] }
+interface Place { /** the season of these sizes, 1980-81 when it is not said */ season?: string; tiers: Row[][]; lower: string[]; bytes: { at: number; old: string; new: string }[] }
 const PLACES = ((DATA as any).default ?? DATA) as Record<string, Place>;
 const CO = 107, CLUB = S.CLUB_SIZE, ID = "league-size:";
 const reserveSide = (s: string) => /(\s(b|ii|iii|2|3|c)|reserves?|\su-?\d\d|amateure?)$/i.test(s.trim());
 
 export interface SizeDivision { name: string; clubs: number; /** clubs that the game needs in the original exe / with the other size; null = no fixed number */ normal: number | null; size: number | null; /** clubs that play in the original game */ game: number | null }
-export interface SizeChoice { /** whose league system it is in the original game */ place: string; /** the nation that plays in it now */ nation: string; divisions: SizeDivision[]; /** the exe that waits has the sizes of 1980-81 */ on: boolean; /** why it cannot be changed, "" = it can */ why: string }
+export interface SizeChoice { /** whose league system it is in the original game */ place: string; /** the nation that plays in it now */ nation: string; /** the season of the other sizes */ season: string; divisions: SizeDivision[]; /** the exe that waits has the other sizes */ on: boolean; /** why it cannot be changed, "" = it can */ why: string }
 export interface SizeArgs { place: string; /** true = sizes of 1980-81, false = sizes of the original game */ on: boolean }
 export interface SizeMove { club: string; from: string; to: string }
 export interface SizeReport { place: string; nation: string; on: boolean; divisions: { name: string; before: number; after: number }[]; moves: SizeMove[]; patch: SwapPatch; id: string }
@@ -68,7 +68,7 @@ export function sizeChoices(dir: string): SizeChoice[] {
   return Object.entries(PLACES).map(([place, p]) => {
     const n = w.holder(p), lost = p.tiers.flat().find(([d]) => w.id(d) < 0);
     const divisions = p.tiers.flat().filter(([, a]) => a !== null).map(([d, normal, size, game]) => ({ name: w.name(w.id(d)) || d, clubs: w.count.get(w.id(d)) ?? 0, normal, size, game: game ?? normal }));
-    return { place, nation: n < 0 ? place : w.db.nationName(n), divisions, on: w.on.has(place), why: n >= 0 ? "" : lost ? `the database does not have the competition "${lost[0]}"` : "its divisions belong to different nations" };
+    return { place, nation: n < 0 ? place : w.db.nationName(n), season: p.season ?? "1980-81", divisions, on: w.on.has(place), why: n >= 0 ? "" : lost ? `the database does not have the competition "${lost[0]}"` : "its divisions belong to different nations" };
   });
 }
 

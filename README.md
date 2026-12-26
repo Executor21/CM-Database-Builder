@@ -11,7 +11,9 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 - **Rename safely** nations, clubs, competitions and awards. The names are collected and one game exe is made at the end, from the original cm0102.exe.
 - **Swap League / Nation**: a nation takes the place of another one in the leagues that the game plays, two nations change places, or two divisions change their clubs. The clubs, competitions, awards and the exe change together.
 - **Old Nations**: Soviet Union, West Germany, East Germany, Czechoslovakia, Yugoslavia and Zaire with one click, with their clubs, people, titles, competitions and league.
-- **League Sizes**: England, Greece, Italy, Russia (Soviet Union) and Croatia (Yugoslavia) with the numbers of clubs of 1980-81, with the clubs moved, the dates, the cups and the exe.
+- **League Sizes**: England, Germany, Greece, Italy, Russia (Soviet Union) and Croatia (Yugoslavia) with the numbers of clubs of the early 1980s, with the clubs moved, the dates, the cups and the exe.
+- **Promotion And Relegation**: other numbers of clubs up and down in 20 nations, or no play-offs.
+- **Cups**: how each round of 51 cups is played, prize money, draw, number of clubs, small cups left out.
 - **Time Machine**: the whole database goes back to season 1980-81: nations, clubs with their old names in their divisions, leagues, awards, winners, European cups, dates and the exe with its start year, for England, Greece, Italy, West Germany, the Soviet Union and Yugoslavia.
 - **Clubs Without A Nation**: old clubs that stand only in the lists of winners get their nation back and play again.
 - **Undo, Redo and Restore Backup**: every change makes a backup first.
@@ -31,12 +33,21 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 | Nation | Sizes of 1980-81 | In the game |
 |---|---|---|
 | England | Premier 22, First 22, Conference 20 | 20, 24, 22 |
+| Germany (1981-82) | Second Division 20 | 18 |
 | Greece | A 18, B 20 | 14, 14 |
 | Italy | Serie A 16 | 18 |
 | Russia | Premier 18, First 24 | 16, 18 |
 | Croatia | First 18 | 16 |
 
 Each size was checked for the seasons 1950 to 2060 (number of rounds, no two rounds on one day, no write past a memory block) and played for several seasons with the code of the game. Other sizes are not offered.
+
+## Promotion And Relegation, Cups
+
+The rules of leagues and cups are in the game exe, not in the database. Both windows write them there with Make Game Exe, and no database file changes. Start a new game with the new exe. A game that was saved with another exe goes on only with that one: the save holds the old numbers, and the game stops at the end of the season when they do not fit (Italy, "league 5596").
+
+- Promotion: sets of numbers per nation, each played for three seasons with a look at which clubs moved and from which places. Single numbers cannot be set, because divisions, play-offs and cups count with each other.
+- Cups: every round is checked for the seasons 1950 to 2060, so that there is time for a replay or a second game before the next round. Prize money is changed for all rounds of a cup or none: the game pays shares of a fund otherwise. "≈" marks the average of such shares.
+- CM Patch Manager has three patches that change the same places: relegation of Japan's second, Northern Ireland's first and Scotland's third division (also inside Tapani's patch). Use one or the other.
 
 ## Time Machine
 
@@ -55,6 +66,7 @@ The database and exe code is the shared library cm0102-core (`src/cm0102-core`).
 - Places of the nations in the exe: Saturn, Footballer, hodgy and Alan_v2 (champman0102 forum).
 - Guides on leagues and nations: Bhaalspawn, Dermotron, Nick+Co, Xeno. The ideas of a nation and league swapper: Flex 2 and the JL Collection by John Locke (no code used).
 - League sizes: Cam F, bruebous and Saturn (champman0102 forum) showed that they can be changed. Causes of faults in the cups: maxevans60 (CM 01/02 Bosman Edition). The code, the tables and the dates are our own.
+- Promotion, relegation and cups: the function map and the source of CM 01/02 Bosman Edition by maxevans60 showed what the league and cup code reads. The loop, the tables and the numbers are our own.
 - Clubs, tables and winners of 1980: English Wikipedia and its contributors (CC BY-SA 4.0). National teams: martj42/international_results (CC0).
 - What the league code reads: CM0102 Rust by Lucas Pacheco and contributors (MIT) and the function map by maxevans60 (CC BY 4.0).
 

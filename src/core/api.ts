@@ -18,6 +18,7 @@ export * from "./files";
 export * from "./swapapply";
 export * from "./oldnationsapply";
 export * from "./sizesapply";
+export * from "./compsapply";
 export * from "./timemachine";
 import { installGuard } from "./preflight";
 installGuard();

@@ -54,12 +54,12 @@ const exeSlot = (kind: string, name: string): boolean => exeKeySlots().some(x =>
 /** the changes that are not names: every one must find the original bytes, or no exe is made */
 function applyPatches(file: string, patches: ExePatch[], notes: string[]): void {
   if (!patches.length) return;
-  const b = fs.readFileSync(file);
+  const b = fs.readFileSync(file), done = new Map<number, number>();   // two changes may need the same byte (Italian Cup: League Sizes and Promotion And Relegation), when both give it the same value
   for (const p of patches) {
     for (const x of p.bytes) {
       const was = Buffer.from(x.old, "hex"), now = Buffer.from(x.new, "hex");
-      if (was.length !== now.length || !was.length || x.at < 0 || x.at + was.length > b.length || !b.subarray(x.at, x.at + was.length).equals(was)) throw new CMError(`${p.note}: the exe does not hold the expected bytes at 0x${x.at.toString(16)}, no exe was made`);
-      now.copy(b, x.at);
+      if (was.length !== now.length || !was.length || x.at < 0 || x.at + was.length > b.length || was.some((v, i) => (done.has(x.at + i) ? done.get(x.at + i) !== now[i] : b[x.at + i] !== v))) throw new CMError(`${p.note}: the exe does not hold the expected bytes at 0x${x.at.toString(16)}, no exe was made`);
+      now.copy(b, x.at); now.forEach((v, i) => done.set(x.at + i, v));
     }
     notes.push(p.note);
   }

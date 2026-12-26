@@ -18,7 +18,8 @@ import { decodeText, encodeText } from "./text";
 import { KEY_SLOTS } from "./gamekeys";
 import { CODE_SLOTS } from "./codekeys";
 import type { KeyKind } from "./rules";
-import { ONOFF } from "./onoff";
+import { brazilCupClosed, ONOFF } from "./onoff";
+import { moveLinks, placesTo, staffParts } from "./links";
 import { findDbExe, readExeNames, slotId } from "./exenames";
 import { filterEuroCfg, euroNations } from "./eurocfg";
 import { reslot } from "./reslot";
@@ -624,8 +625,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     const lo = M0, hi = M0 + NC, sh = (v: number) => v >= lo && v < hi ? v + SH : v;
     F["club_comp.dat"] = Buffer.concat([F["club_comp.dat"], ...newComps]);
     for (let i = 0; i < NC; i++) F["nation_comp.dat"].writeInt32LE(sh(F["nation_comp.dat"].readInt32LE(i * COMP)), i * COMP);
-    for (const f of ["club.dat", "nat_club.dat"]) { const b = F[f]; for (let i = 0; i + CLUB <= b.length; i += CLUB) for (const o of [87, 91, 96]) b.writeInt32LE(sh(b.readInt32LE(i + o)), i + o); }
-    for (const f of ["club_comp_history.dat", "nation_comp_history.dat"]) { const b = F[f]; for (let i = 0; i + 26 <= b.length; i += 26) b.writeInt32LE(sh(b.readInt32LE(i + 4)), i + 4); }
+    for (const p of placesTo("comp")) moveLinks(F[p.file], p, sh);   // divisions of the clubs, competitions of the histories
     for (const f of ["club_comp.dat", "nation_comp.dat", "club.dat", "nat_club.dat", "club_comp_history.dat", "nation_comp_history.dat"]) changed.add(f);
     report.push(`The ${NC} national competitions moved up by ${SH} ids (nation_comp.dat, club.dat, nat_club.dat, both comp history files).`);
   }
@@ -640,15 +640,9 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       for (let i = 0; i < count && start + (i + 1) * size <= b.length; i++) for (const o of offs) { const p = start + i * size + o, v = b.readInt32LE(p); if (v >= from && v < end) { b.writeInt32LE(v + by, p); n++; } }
       if (n) { changed.add(file); total += n; }
     };
-    const whole = (file: string, size: number, offs: number[]) => move(file, 0, Infinity, size, offs);
-    const ids6 = (o: number) => [0, 4, 8, 12, 16, 20].map(x => o + x);
-    for (const f of ["club_comp_history.dat", "nation_comp_history.dat"]) whole(f, 26, [10, 14, 18, 22]);   // winners
-    for (const f of ["club.dat", "nat_club.dat"]) whole(f, CLUB, [179, 183, 187]);                          // rivals
-    whole("staff_history.dat", 17, [10]);
-    for (const e of readIndex(ixB)) {
-      if (e.tid === S.T_STAFF) { const v2 = ixB.readInt32LE(HDR + e.pos * ENT + 63) === 2, size = S.LAYOUTS[v2 ? "v2" : "v1"].size; move("staff.dat", e.off, e.count, size, [S.S_NATION_CONTRACTED, S.S_CLUB, ...(v2 ? [] : ids6(S.V1_PREF_CLUBS))]); }
-      if (e.tid === S.T_PREFS) move("staff.dat", e.off, e.count, S.PREF_SIZE, ids6(S.PREF_CLUBS));
-    }
+    for (const p of placesTo("club")) move(p.file, 0, Infinity, p.size, p.at);   // winners, rivals, careers
+    const ix = readIndex(ixB), staff = ix.find(e => e.tid === S.T_STAFF), prefs = ix.find(e => e.tid === S.T_PREFS);
+    if (staff) for (const p of staffParts("club", ixB.readInt32LE(HDR + staff.pos * ENT + 63) === 2 ? "v2" : "v1", { nStaff: staff.count, npOff: 0, nNp: 0, pfOff: prefs?.off ?? 0, nPf: prefs?.count ?? 0 })) move("staff.dat", p.start, p.rows, p.place.size, p.place.at);
     return total;
   };
   let clubsAdded = 0;
@@ -1120,6 +1114,8 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
           report.push(`EXE: ${hidden} leagues hidden on the league selection screen (nation ids ${ids.join(", ")}): code cave of ${c.length} bytes at 0x${CAVE.toString(16)}, jump at 0x${SITE.toString(16)}`);
         } else if (ids.length) report.push(`EXE: leagues NOT hidden on the selection screen (${!siteOk ? "the list code is not the 3.9.68 code" : !caveOk ? "no free space for the patch" : "no nation ids"})`);
       }
+      { const nb = F["nation.dat"] ?? rd(dir, "nation.dat"); let br = -1; for (let i = 0; i + NATION <= nb.length; i += NATION) if (low(decodeText(nb, i + 4, 51)) === "brazil") br = nb.readInt32LE(i);
+        if (brazilCupClosed(buf, at, br)) report.push("WARNING: the Brazilian Champions Cup is switched off and Brazil can still be chosen for a new game. The game closes at once, with no message, when Brazil is played: do not choose it, or hide the switched-off leagues."); }
       // keep-names mode: the exe looks for the names of the database (no nation, competition or award of the database is renamed)
       if ((opts.keepNames && keepList.length) || played.length) {
         const slots = (NAMES as any).slots as [string, string[]][]; let k = 0;

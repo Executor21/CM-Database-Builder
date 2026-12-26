@@ -1,5 +1,12 @@
 # Changelog
 
+## 3.3
+- **Swap League Or Nation and Time Machine, corrected:** when new clubs were made, the national teams got new numbers but their rivals, the favourite and disliked clubs of people and the club history kept the old ones. A national team could end up with a club of another nation as its rival. The database of the game itself has no such links, databases of other years have many (October 2026: 1,274, CM 70-71: 276). **A database that was swapped with an older version keeps the wrong ones:** make it again from the original.
+- **Add Nation, corrected:** the rivals of the under-21 teams follow too.
+- **Add Club, corrected:** in the one known database with a leftover row at the end of its club table (October 2003) the new clubs got numbers one place off.
+- **Delete, safer:** a club is also refused when its league, or a cup such as the Emperor's Cup, would have fewer clubs than the game needs. Lines with the club leave player_setup.cfg, and euro.cfg is in the same backup. You see every kind of link that was lost.
+- One map of the links for every insert, delete and check, shared with CM Database Tool (cm0102-core 2.7).
+
 ## 3.2
 - **New, Promotion And Relegation (Tools):** how many clubs go up and down, in 20 nations. For each nation you choose among sets of numbers that were played for several seasons with the code of the game, because in the game these numbers depend on each other.
   - Other numbers: Scotland, Spain, Germany, France (from the second season), Italy, Portugal, Greece, Turkey, Holland, Belgium, Croatia, Denmark, Russia, Japan, Brazil, Norway and Sweden.

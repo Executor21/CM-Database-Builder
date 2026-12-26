@@ -8,7 +8,8 @@ import { CMError } from "./binary";
 import { progress, trace } from "./progress";
 import { decodeText, encodeText } from "./text";
 import { gameRuleProblems, codeNameProblems } from "./rules";
-import { gameExesNear, exeKeyNames } from "./gameexe";
+import { gameExesNear, exeKeyNames, placeOf } from "./gameexe";
+import { brazilCupClosed } from "./onoff";
 import { KEY_SLOTS } from "./gamekeys";
 import { KEY_SITES } from "./keysites";
 import { readSetup, setupItems, encodeSetup, SETUP_FILE, SetupItem } from "./setup";
@@ -27,7 +28,7 @@ export type Level = "stop" | "warn" | "info";
 export interface Check { id: string; title: string; count: number; examples: string[]; /** every finding, one line each */ items: string[]; fix: string | null; info: string; level: Level;
   /** the link checks (linkcheck.ts): the exact place of each wrong link, and what the fix changes besides */ links?: LinkFinding[]; shifts?: LinkShift[]; sideEffects?: string }
 const LEVEL: Record<string, Level> = { no_place: "stop", job_records: "warn", no_place_nat: "info", game_keys: "stop", game_keys_new: "warn", game_keys_exe: "info", division_size: "stop", division_size_exe: "warn", setup_stop: "stop", squad_twice: "stop", u21_short: "warn", reserve_short: "warn", div_no_nation: "warn", zone_nations: "stop", zone_nations_exe: "warn", irish_size: "stop",
-  setup_warn: "warn", utf8_text: "warn", club_no_nation: "warn", name_index: "warn", name_runs: "warn", dob_range: "warn", derived: "warn", club_same_name: "info", euro_cfg: "warn", euro_cfg_names: "stop",
+  setup_warn: "warn", utf8_text: "warn", club_no_nation: "warn", name_index: "warn", name_runs: "warn", dob_range: "warn", derived: "warn", club_same_name: "info", brazil_cup: "warn", euro_cfg: "warn", euro_cfg_names: "stop",
   hist_orphan: "info", hist_year: "info", hist_noclub: "info", duplicates: "info", orphans: "info" };
 const MAX_EX = 25;
 // The new-game set-up (cm0102.exe 0x535a80, 0x53684b / 0x537c71; CM 01/02 Bosman Edition research
@@ -215,6 +216,10 @@ function collect(dir: string, target: Target = "auto") {
   const haveNames = { nation: db.nations, comp: [...db.comps, ...recNames("nation_comp.dat", S.COMP_SIZE)], club: db.clubNames, award: recNames("staff_comp.dat", 101), colour: recNames("colour.dat", 58), continent: recNames("continent.dat", 198) };
   add("game_code_names", "Names the game's code looks for (no box at the start)", codeNameProblems(haveNames), null,
     "17 records that the game's code finds by their long name (Godoy Cruz, Elgin City, Peterhead, C.P. Mérida, the four Northern Irish Groups, the Turkish writers' cup, two Belgian awards, five colours). The game starts without them and shows no box, but the code that uses them can fail, and Bosman Edition refuses a delete or rename of such a record. Many community databases lack some of them.");
+  // a switch of the Big On-Off Switch that closes the game
+  const brazil = db.nations.findIndex(n => CONFIG.originalName("nation", n.trim()).toLowerCase() === "brazil");
+  add("brazil_cup", "Game exes that close when Brazil is chosen", ownExes.filter(e => brazilCupClosed(e.bytes, placeOf(e.bytes), brazil)).map(e => `${path.basename(e.file)}: the Brazilian Champions Cup is switched off and Brazil can be chosen for a new game`), null,
+    "The exe beside this database has the Brazilian Champions Cup switched off (Big On-Off Switch). When Brazil is one of the leagues of a new game, the game fills that cup without looking if it is there, and closes at once with no message (played in the game). Do not choose Brazil with this exe. The cure is a new exe: in Adapt To CM0102 leave Brazil on, or switch it off with \"Also Hide The Switched-Off Leagues\" ticked, so that it cannot be chosen.");
   const ownExe = exeSlots !== null;
   add(ownExe ? "division_size_exe" : "division_size", "Divisions with fewer clubs than the game needs", g.short, "Move in free clubs of the same nation", ownExe
     ? `Some leagues of the original cm0102.exe 3.9.68 are made for a fixed number of clubs. This database comes with its own exe (${exeNames}), which can have other league sizes, so this is only a warning: if a new game stops with an error, move clubs into the division.` :

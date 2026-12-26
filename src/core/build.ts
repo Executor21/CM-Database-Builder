@@ -7,7 +7,7 @@ import { CMError, norm } from "../cm0102-core/db/binary";
 import { encodeText, decodeText } from "../cm0102-core/db/text";
 import { Database } from "../cm0102-core/db/database";
 import * as S from "../cm0102-core/db/schema";
-import { HIST_FILE, HIST_SIZE } from "../cm0102-core/db/editor";
+import { moveAllLinks, moveLinks, rowsAdded } from "../cm0102-core/db/links";
 import { euroNations } from "../cm0102-core/db/eurocfg";
 import { renameProblem } from "../cm0102-core/db/rules";
 import { setEuroPending } from "./preflight";
@@ -34,33 +34,6 @@ function put(b: Buffer, o: number, text: string, n: number, what: string): void 
   encodeText(v, n).copy(b, o);
 }
 
-/** the national teams follow the clubs in one id range (nDom .. nDom+nNat-1): when clubs are added their ids move up */
-function shiftNationalTeamIds(db: Database, from: number, by: number): void {
-  // staff whose club is a national team
-  for (let sid = 0; sid < db.nStaff; sid++) {
-    for (const ptr of [S.S_CLUB, S.S_NATION_CONTRACTED]) {   // a person's club and the national team that has them under contract
-      const o = db.so(sid) + ptr, v = db.sbuf.readInt32LE(o);
-      if (v >= from) db.sbuf.writeInt32LE(v + by, o);
-    }
-  }
-  // favourite / disliked clubs of people, and rivals of the national teams
-  for (let s = 0; s < db.nStaff; s++) { const p = db.prefsOff(s); if (p >= 0) for (let k = 0; k < 6; k++) { const v = db.sbuf.readInt32LE(p + 4 * k); if (v >= from) db.sbuf.writeInt32LE(v + by, p + 4 * k); } }
-  for (const b of [db.cbuf, db.ncbuf]) for (let c = 0; c + CLUB <= b.length; c += CLUB) for (let k = 0; k < 3; k++) { const o = c + C_RIVALS + 4 * k, v = b.readInt32LE(o); if (v >= from) b.writeInt32LE(v + by, o); }
-  // national competition history: winners / runners-up that are national teams
-  const h = path.join(db.dir, "nation_comp_history.dat");
-  if (fs.existsSync(h)) {
-    const b = Buffer.from(fs.readFileSync(h));
-    for (let i = 0; i + 26 <= b.length; i += 26) for (const o of [10, 14, 18, 22]) { const v = b.readInt32LE(i + o); if (v >= from) b.writeInt32LE(v + by, i + o); }
-    db.extra.set("nation_comp_history.dat", b);
-  }
-  // staff career history: a row whose club is a national team
-  const sh = path.join(db.dir, HIST_FILE);
-  if (fs.existsSync(sh)) {
-    const b = Buffer.from(fs.readFileSync(sh));
-    for (let i = 0; i + HIST_SIZE <= b.length; i += HIST_SIZE) { const v = b.readInt32LE(i + 10); if (v >= from) b.writeInt32LE(v + by, i + 10); }
-    db.extra.set(HIST_FILE, b);
-  }
-}
 
 function verify(dir: string, expectClubs: number, expectNations: number, expectNat: number): void {
   const c = new Database(dir);
@@ -109,8 +82,9 @@ export function addClubs(dir: string, list: NewClub[]): BuildResult {
   const c = rows.length;
   // national teams (nat_club.dat) get ids behind the new clubs
   for (let i = 0; i < nNat0; i++) db.ncbuf.writeInt32LE(nDom0 + c + i, i * CLUB);
-  shiftNationalTeamIds(db, nDom0, c);
-  db.cbuf = Buffer.concat([db.cbuf, ...rows]); db.nDom = nDom0 + c;
+  moveAllLinks(db, "club", rowsAdded(nDom0, c));
+  // rows after the last counted club (Oct 2003 has one) are not clubs: the new clubs take their place
+  db.cbuf = Buffer.concat([db.cbuf.subarray(0, nDom0 * CLUB), ...rows]); db.nDom = nDom0 + c;
   db.setIndex(T_CLUB, db.nDom);
   for (const f of ["club.dat", "nat_club.dat", "nation.dat"]) db.dirty.add(f);
   notes.push(`${c} club${c > 1 ? "s" : ""} added; the ${nNat0} national teams moved up by ${c} ids.`);
@@ -164,12 +138,13 @@ export function addNations(dir: string, list: NewNation[]): BuildResult {
   });
   stopOn(errors);
   const k = rows.length;
+  // ids of the old under-21 teams (nDom+N0 ..) move up by k everywhere they are used, also in the rows copied above
+  const up = rowsAdded(nDom + N0, k); moveAllLinks(db, "club", up);
+  for (const t of [...seniors, ...u21s]) moveLinks(t, { file: "nat_club.dat", size: CLUB, at: [0, 4, 8].map(o => C_RIVALS + o) }, up);
   const oldS = nc.subarray(0, N0 * CLUB), oldU = Buffer.from(nc.subarray(N0 * CLUB));
   for (let i = 0; i < N0; i++) oldU.writeInt32LE(nDom + N0 + k + i, i * CLUB);   // the under-21 teams move up by the new senior teams
   seniors.forEach((t, j) => t.writeInt32LE(nDom + N0 + j, 0));
   u21s.forEach((t, j) => t.writeInt32LE(nDom + N0 + k + N0 + j, 0));
-  // ids of the old under-21 teams (nDom+N0 ..) move up by k everywhere they are used
-  shiftNationalTeamIds(db, nDom + N0, k);
   db.ncbuf = Buffer.concat([oldS, ...seniors, oldU, ...u21s]); db.nNat = db.ncbuf.length / CLUB;
   db.nbuf = Buffer.concat([nb, ...rows]);
   db.nations = db.nations.concat(rows.map(r => decodeText(r, 4, 51)));

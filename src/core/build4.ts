@@ -1,37 +1,15 @@
 // CM Database Builder 2.0: Delete Item (club, stadium, city, person) and the small forms of the Editor that were missing (board, nation languages,
 // nation contract of a person, player_setup.cfg lines).
-// A row of a table cannot just be cut out: every id after it moves down by one, so every place that holds such an id is moved with it. Where an id is
-// used somewhere that would be left pointing to nothing, the delete is REFUSED with the reason, and the user changes that first.
+// The delete itself, with its reasons and the links that move, is in the shared Core (db/deletes.ts, db/links.ts).
 import * as fs from "fs";
 import * as path from "path";
 import { CMError, norm } from "../cm0102-core/db/binary";
 import { Database, readJournal } from "../cm0102-core/db/database";
-import { decodeText } from "../cm0102-core/db/text";
-import { LINKS, moveLinks, type LinkTarget } from "../cm0102-core/db/links";
-import { KEY_SLOTS } from "../cm0102-core/db/gamekeys";
+import { deleteRows, type DeleteResult } from "../cm0102-core/db/deletes";
 import * as S from "../cm0102-core/db/schema";
-import { CONFIG } from "../cm0102-core/db/config";
 
-const ST = 78, CI = 56, CO = 107, T_CLUB = 0, T_STADIUM = 5, T_CITY = 21;
 const noJournal = (dir: string) => { const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`); };
 const healthy = (db: Database) => { if (db.problems.length) throw new CMError("the database is damaged: " + db.problems.join("; ")); };
-const readOpt = (dir: string, f: string): Buffer | null => { const p = path.join(dir, f); return fs.existsSync(p) ? Buffer.from(fs.readFileSync(p)) : null; };
-const list = (a: string[], n = 4) => a.slice(0, n).join(", ") + (a.length > n ? ` and ${a.length - n} more` : "");
-
-/** the links to a stadium, city or club in all files but staff.dat get their new numbers */
-function follow(db: Database, dir: string, target: LinkTarget, move: (id: number) => number): void {
-  const own: Record<string, Buffer> = { "club.dat": db.cbuf, "nat_club.dat": db.ncbuf, "nation.dat": db.nbuf };
-  for (const p of LINKS[target]) {
-    const b = own[p.file] ?? db.extra.get(p.file) ?? readOpt(dir, p.file);
-    if (!b) continue;
-    moveLinks(b, p, move);
-    if (own[p.file]) db.dirty.add(p.file); else db.extra.set(p.file, b);
-  }
-}
-const usedAt = (b: Buffer | null, size: number, at: number, id: number) => { let n = 0; for (let i = 0; b && i + size <= b.length; i += size) if (b.readInt32LE(i + at) === id) n++; return n; };
-
-export type DeleteKind = "clubs" | "stadia" | "cities";
-export interface DeleteResult { notes: string[]; backup: string }
 
 /** Kinds that cannot be deleted, with the reason shown to the user */
 export const NO_DELETE: Record<string, string> = {
@@ -45,110 +23,12 @@ export const NO_DELETE: Record<string, string> = {
   first: "Names cannot be deleted: the people point to them by number. Change the name instead.", second: "Names cannot be deleted: the people point to them by number. Change the name instead.", cmn: "Names cannot be deleted: the people point to them by number. Change the name instead.",
 };
 
-/** a stadium: refused while a club or nation uses it; the stadiums after it move down by one */
-function deleteStadium(dir: string, id: number): DeleteResult {
-  const db = new Database(dir); healthy(db);
-  const st = readOpt(dir, "stadium.dat"); if (!st) throw new CMError("stadium.dat is not in the database folder");
-  const n = st.length / ST;
-  if (!(id >= 0 && id < n)) throw new CMError(`stadium ${id} does not exist`);
-  const name = decodeText(st, id * ST + 4, 51), users: string[] = [];
-  for (let c = 0; c < db.nDom; c++) if (db.cbuf.readInt32LE(c * S.CLUB_SIZE + 105) === id) users.push(db.clubNames[c]);
-  for (let c = 0; c < db.nNat; c++) if (db.ncbuf.readInt32LE(c * S.CLUB_SIZE + 105) === id) users.push(db.clubName(db.nDom + c));
-  for (let i = 0; i < db.nations.length; i++) if (db.nbuf.readInt32LE(i * S.NATION_SIZE + 128) === id) users.push(`${db.nations[i]} (national stadium)`);
-  if (users.length) throw new CMError(`"${name}" is the stadium of ${users.length} club${users.length > 1 ? "s" : ""} / nation${users.length > 1 ? "s" : ""}: ${list(users)}. Give them another stadium first (Clubs tab, Stadium).`);
-  const second = usedAt(db.cbuf, S.CLUB_SIZE, 110, id) + usedAt(db.ncbuf, S.CLUB_SIZE, 110, id);   // a second stadium becomes "none" (-2), like the "nearby stadium" link
-  const out = Buffer.alloc(st.length - ST);
-  for (let i = 0, k = 0; i < n; i++) if (i !== id) { st.copy(out, k * ST, i * ST, (i + 1) * ST); out.writeInt32LE(k, k * ST); k++; }
-  db.extra.set("stadium.dat", out); db.setIndex(T_STADIUM, n - 1);
-  follow(db, dir, "stadium", v => v === id ? -2 : v > id && v < n ? v - 1 : v);
-  const backup = db.save() ?? "";
-  const c = new Database(dir), s2 = readOpt(dir, "stadium.dat")!;
-  if (c.problems.length || s2.length !== out.length) throw new CMError(`verification failed - restore the backup ${backup}!`);
-  return { notes: [`Stadium "${name}" deleted. The ${n - 1 - id} stadiums after it moved down by one number.`, ...(second ? [`It was the second stadium of ${second} club${second > 1 ? "s" : ""}: they have no second stadium now.`] : [])], backup };
-}
-
-/** a city: refused while a stadium or a nation (capital) uses it; the cities after it move down by one */
-function deleteCity(dir: string, id: number): DeleteResult {
-  const db = new Database(dir); healthy(db);
-  const ci = readOpt(dir, "city.dat"), st = readOpt(dir, "stadium.dat") ?? Buffer.alloc(0); if (!ci) throw new CMError("city.dat is not in the database folder");
-  const n = ci.length / CI;
-  if (!(id >= 0 && id < n)) throw new CMError(`city ${id} does not exist`);
-  const name = decodeText(ci, id * CI + 4, 26), users: string[] = [];
-  for (let i = 0; i < st.length / ST; i++) if (st.readInt32LE(i * ST + 56) === id) users.push(decodeText(st, i * ST + 4, 51));
-  for (let i = 0; i < db.nations.length; i++) if (db.nbuf.readInt32LE(i * S.NATION_SIZE + 122) === id) users.push(`${db.nations[i]} (capital)`);
-  if (users.length) throw new CMError(`"${name}" is used by ${users.length} stadium${users.length > 1 ? "s" : ""} / nation${users.length > 1 ? "s" : ""}: ${list(users)}. Move them to another city first.`);
-  const refs = usedAt(readOpt(dir, "officials.dat"), 43, 26, id);
-  const out = Buffer.alloc(ci.length - CI);
-  for (let i = 0, k = 0; i < n; i++) { if (i === id) continue; const r = Buffer.from(ci.subarray(i * CI, (i + 1) * CI)); r.writeInt32LE(k, 0); r.copy(out, k * CI); k++; }
-  db.extra.set("city.dat", out); db.setIndex(T_CITY, n - 1);
-  follow(db, dir, "city", v => v === id ? -2 : v > id && v < n ? v - 1 : v);
-  const backup = db.save() ?? "";
-  const c = new Database(dir);
-  if (c.problems.length || readOpt(dir, "city.dat")!.length !== out.length) throw new CMError(`verification failed - restore the backup ${backup}!`);
-  return { notes: [`City "${name}" deleted. The ${n - 1 - id} cities after it moved down by one number.`, ...(refs ? [`${refs} referee${refs > 1 ? "s have" : " has"} no city now.`] : [])], backup };
-}
-
-/**
- * A club (not a national team). Refused when
- *  - the game looks the club up by name (one of its 308 key clubs),
- *  - people work for it (move or delete them first),
- *  - it is a recorded winner of a competition (the history must keep its winners),
- *  - it is the last club of a European nation that has a "*" line in euro.cfg (the game would hang).
- * The ids of all clubs after it, and of the national teams, move down by one in every place that holds a club id.
- */
-function deleteClub(dir: string, id: number): DeleteResult {
-  const db = new Database(dir); healthy(db);
-  if (!(id >= 0 && id < db.nDom)) throw new CMError(`club ${id} does not exist (national teams cannot be deleted)`);
-  const name = db.clubNames[id], nat = db.cbuf.readInt32LE(id * S.CLUB_SIZE + S.C_NATION);
-  if (KEY_SLOTS.some(([k, ns]) => k === "club" && ns.some(x => norm(x) === norm(CONFIG.originalName("club", name))))) throw new CMError(`"${name}" is a club that the game looks up by name when it starts (Unable to find the club index): it cannot be deleted. Rename it or move its people instead.`);
-  let staff = 0; const who: string[] = [];
-  for (let s = 0; s < db.nStaff; s++) if (db.sbuf.readInt32LE(db.so(s) + S.S_CLUB) === id) { staff++; if (who.length < 3) who.push(db.fullName(s)); }
-  if (staff) throw new CMError(`${staff} people work for "${name}" (${list(who, 3)}…). Delete them on the Staff tab or give them another club first.`);
-  const hist = readOpt(dir, "club_comp_history.dat");
-  if (hist) for (let i = 0; i + 26 <= hist.length; i += 26) if (hist.readInt32LE(i + 10) === id) throw new CMError(`"${name}" is a winner in the competition history (${decodeText(readOpt(dir, "club_comp.dat")!, hist.readInt32LE(i + 4) * CO + 4, 51)}, ${hist.readInt16LE(i + 8)}): the history needs its winners. Change that history line first (ClCmp tab, History).`);
-  let cnt = 0; for (let c = 0; c < db.nDom; c++) if (db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_NATION) === nat) cnt++;
-  const eu = path.join(dir, "euro.cfg"), euText = fs.existsSync(eu) ? fs.readFileSync(eu, "latin1") : "";
-  if (cnt === 1 && nat >= 0 && euText.split(/\r?\n/).some(l => l.startsWith("*") && l.toLowerCase().includes(db.nations[nat].toLowerCase()))) throw new CMError(`"${name}" is the last club of ${db.nations[nat]}, which has a "*" line in euro.cfg: the game hangs at its start when a listed nation has no club. Keep one club, or remove the nation's lines from euro.cfg first (Config tab).`);
-  const top = db.nDom + db.nNat, m = (v: number) => v === id ? -1 : v > id && v < top ? v - 1 : v;
-  // every place with a club id
-  for (let s = 0; s < db.nStaff; s++) for (const p of [S.S_CLUB, S.S_NATION_CONTRACTED]) { const o = db.so(s) + p; db.sbuf.writeInt32LE(m(db.sbuf.readInt32LE(o)), o); }
-  for (let s = 0; s < db.nStaff; s++) { const p = db.prefsOff(s); if (p >= 0) for (let k = 0; k < 6; k++) db.sbuf.writeInt32LE(m(db.sbuf.readInt32LE(p + 4 * k)), p + 4 * k); }
-  db.dirty.add("staff.dat");
-  const rows: Buffer[] = [];
-  for (let c = 0; c < db.nDom; c++) {
-    if (c === id) continue;
-    const r = Buffer.from(db.cbuf.subarray(c * S.CLUB_SIZE, (c + 1) * S.CLUB_SIZE));
-    r.writeInt32LE(rows.length, 0);
-    rows.push(r);
-  }
-  for (let c = 0; c < db.nNat; c++) db.ncbuf.writeInt32LE(db.nDom - 1 + c, c * S.CLUB_SIZE);
-  db.cbuf = Buffer.concat(rows); db.nDom -= 1;
-  if (nat >= 0) { const p = nat * S.NATION_SIZE + S.N_CLUBS; db.nbuf.writeUInt16LE(Math.max(0, db.nbuf.readUInt16LE(p) - 1), p); }
-  for (const f of ["club.dat", "nat_club.dat", "nation.dat"]) db.dirty.add(f);
-  db.setIndex(T_CLUB, db.nDom);
-  follow(db, dir, "club", m);   // rivals, winners, seconds, thirds and hosts of the histories, careers
-  const backup = db.save() ?? "";
-  const notes = [`Club "${name}" deleted. The clubs after it and the ${db.nNat} national teams moved down by one number.`];
-  // the name stays in euro.cfg only if it was listed
-  if (euText) {
-    const lines = euText.split(/\r?\n/), keep = lines.filter(l => l.trim() !== name);
-    if (keep.length !== lines.length) { const nl = euText.includes("\r\n") ? "\r\n" : "\n"; fs.writeFileSync(eu, keep.join(nl), "latin1"); notes.push("Its line was taken out of euro.cfg."); }
-  }
-  const c = new Database(dir);
-  if (c.problems.length || c.nDom !== db.nDom || c.nNat !== db.nNat) throw new CMError(`verification failed - restore the backup ${backup}!`);
-  return { notes, backup };
-}
-
 export function deleteItem(dir: string, kind: string, id: number): DeleteResult {
   noJournal(dir);
   if (NO_DELETE[kind]) throw new CMError(NO_DELETE[kind]);
   if (!Number.isInteger(id) || id < 0) throw new CMError("nothing selected");
-  switch (kind) {
-    case "clubs": return deleteClub(dir, id);
-    case "stadia": return deleteStadium(dir, id);
-    case "cities": return deleteCity(dir, id);
-    default: throw new CMError("this kind of item cannot be deleted");
-  }
+  if (kind !== "clubs" && kind !== "stadia" && kind !== "cities") throw new CMError("this kind of item cannot be deleted");
+  return deleteRows(dir, kind, [id]);
 }
 
 // ---------------------------------------------------------------- columns for the Advanced Search / Filter windows

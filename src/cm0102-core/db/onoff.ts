@@ -146,3 +146,13 @@ export const ONOFF: [number, string, string | null][] = [
   [0x8309c4, "World Cup Qualifiers (Oceania)", null],
   [0x830a27, "World Cup Qualifiers (South America)", null],
 ];
+
+/** Brazil can be chosen for a new game but its Champions Cup is switched off: the game fills that cup without looking if it is there (0x42bba0, call at
+ *  0x42be2a) and closes at once, with no message (played 2026-12-26). Hidden on the league selection screen (the code of Adapt, or a cleared list) it cannot happen.
+ *  `at` = place in the file of a virtual address, -1 = not in it. */
+export function brazilCupClosed(exe: Buffer, at: (va: number) => number, brazil: number): boolean {
+  const cup = at(0x833027), jump = at(0x81d767), cave = at(0x9660e5); if (cup < 0 || exe[cup] !== 0xeb || jump < 0) return false;
+  if (exe[jump] !== 0xe9 || cave < 0) return true;
+  for (let o = cave + 6; o + 10 <= exe.length && exe.readUIntBE(o, 3) === 0x807d00; o += 10) if (exe[o + 3] === brazil) return false;   // cmp byte [ebp], nation
+  return true;
+}

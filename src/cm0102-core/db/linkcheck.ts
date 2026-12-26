@@ -1,5 +1,4 @@
-// Links that lead nowhere or to the wrong record. Every place of the database files that holds the number of another record is listed here
-// (stadiums, cities and clubs come from links.ts), checked against schema/schema.json by a test.
+// Links that lead nowhere or to the wrong record. The places of the database files that hold the number of another record are in links.ts.
 //
 // What the game does with a number past the end of its table was read from the code that turns the numbers into addresses at the load
 // (resolve_database_indexes, cm0102.exe 0x5315a0, in the Rust port of cm0102.exe). There are three ways:
@@ -10,13 +9,12 @@
 import * as fs from "fs";
 import * as path from "path";
 import { Database } from "./database";
-import { LINKS, LinkTarget } from "./links";
+import { TABLES, staffPlaces, PREFS_PLACES, NP_PLACES, type Tbl, type Place, type LinkEffect, type Target } from "./links";
 import { decodeText } from "./text";
 import * as S from "./schema";
 
-export type LinkEffect = "none" | "kept" | "box" | "unused";
+export { FILE_PLACES, staffPlaces, PREFS_PLACES, NP_PLACES, type LinkEffect, type Target } from "./links";
 export type LinkConfidence = "CONFIRMED" | "STRONGLY SUPPORTED" | "PROBABLE";
-export type Target = LinkTarget | "nation" | "continent" | "colour" | "comp" | "award" | "staff" | "player" | "non_player" | "preferences" | "first_name" | "second_name" | "common_name";
 /** one wrong link. `field` is a key of LINK_FIELDS; `offset` is the place in the file, `row` the number of the record in its table. */
 export interface LinkFinding {
   file: string; row: number; record: string; field: string; offset: number; value: number;
@@ -27,50 +25,6 @@ export interface LinkFinding {
 }
 export type LinkCheckId = "links_box" | "links_kept" | "links_none" | "links_awards" | "links_awards_third" | "links_award_names" | "links_kind" | "links_two_clubs" | "links_shifted" | "links_np";
 export interface LinkCheck { id: LinkCheckId; findings: LinkFinding[]; shifts?: LinkShift[] }
-
-interface Place { at: number; target: Target; effect: LinkEffect; label: string; /** a record cannot do without it, so it is never cleared */ need?: boolean }
-interface Tbl { key: string; tid: number; file: string; size: number; places: Place[] }
-const pl = (label: string, target: Target, effect: LinkEffect, at: number, count = 1, need = false): Place[] => Array.from({ length: count }, (_, k) => ({ at: at + 4 * k, target, effect, label, need }));
-/** the places of links.ts of one file, with the name of each and what the game does with it */
-function shared(file: string, how: Record<number, [string, LinkEffect]>): Place[] {
-  return (Object.keys(LINKS) as LinkTarget[]).flatMap(target => LINKS[target].filter(p => p.file === file).flatMap(p => p.at.map(at => {
-    const h = how[at]; if (!h) throw new Error(`linkcheck: no name for ${file} +${at}`);
-    return { at, target, effect: h[1], label: h[0] };
-  })));
-}
-const club = (file: string): Place[] => [
-  ...shared(file, { 105: ["stadium", "none"], 110: ["second_stadium", "none"], 179: ["rival", "none"], 183: ["rival", "none"], 187: ["rival", "none"] }),
-  ...pl("nation", "nation", "none", S.C_NATION), ...pl("division", "comp", "none", S.C_DIV), ...pl("last_division", "comp", "kept", S.C_LASTDIV), ...pl("reserve_division", "comp", "none", S.C_RESDIV),
-  ...pl("colour", "colour", "none", 131, 6), ...pl("favourite_staff", "staff", "none", S.C_FAVSTAFF, 3), ...pl("disliked_staff", "staff", "none", S.C_DISSTAFF, 3),
-  ...pl("club_list", "staff", "none", S.ROSTER0, S.ROSTER_N), ...pl("selected", "staff", "none", 480, 20)];
-const comp: Place[] = [...pl("continent", "continent", "kept", 89), ...pl("nation", "nation", "kept", 93), ...pl("colour", "colour", "kept", 97, 2)];
-const compHist = (file: string): Place[] => [...pl("competition", "comp", "kept", 4, 1, true), ...shared(file, { 10: ["winner", "kept"], 14: ["runner_up", "kept"], 18: ["third", "none"], 22: ["host", "none"] })];
-const AWARD_PLACES = [10, 26, 42];
-const TABLES: Tbl[] = [
-  { key: "club", tid: 0, file: "club.dat", size: 581, places: club("club.dat") },
-  { key: "nat_club", tid: 1, file: "nat_club.dat", size: 581, places: club("nat_club.dat") },
-  { key: "nation", tid: 4, file: "nation.dat", size: 290, places: [...pl("continent", "continent", "kept", 113, 1, true), ...shared("nation.dat", { 122: ["city", "kept"], 128: ["stadium", "kept"] }), ...pl("colour", "colour", "kept", 144, 6), ...pl("rival", "nation", "kept", 272, 3)] },
-  { key: "stadium", tid: 5, file: "stadium.dat", size: 78, places: shared("stadium.dat", { 56: ["city", "none"], 72: ["nearby_stadium", "kept"] }) },
-  { key: "official", tid: 7, file: "officials.dat", size: 43, places: [...pl("first_name", "first_name", "kept", 4, 1, true), ...pl("second_name", "second_name", "kept", 8, 1, true), ...pl("nation", "nation", "kept", 22, 1, true), ...shared("officials.dat", { 26: ["city", "kept"] })] },
-  { key: "award", tid: 11, file: "staff_comp.dat", size: 101, places: [...pl("continent", "continent", "none", 83), ...pl("nation", "nation", "none", 87), ...pl("colour", "colour", "none", 91, 2)] },
-  { key: "comp", tid: 12, file: "club_comp.dat", size: 107, places: comp },
-  { key: "nat_comp", tid: 16, file: "nation_comp.dat", size: 107, places: comp },
-  { key: "career", tid: 17, file: "staff_history.dat", size: 17, places: [...pl("person", "staff", "kept", 4, 1, true), ...shared("staff_history.dat", { 10: ["club", "kept"] })] },
-  { key: "comp_history", tid: 19, file: "club_comp_history.dat", size: 26, places: compHist("club_comp_history.dat") },
-  { key: "nat_comp_history", tid: 20, file: "nation_comp_history.dat", size: 26, places: compHist("nation_comp_history.dat") },
-  { key: "city", tid: 21, file: "city.dat", size: 56, places: pl("nation", "nation", "kept", 31) },
-];
-const PREFS = (at: number): Place[] => [...pl("favourite_club", "club", "kept", at, 3), ...pl("disliked_club", "club", "kept", at + 12, 3), ...pl("favourite_staff", "staff", "kept", at + 24, 3), ...pl("disliked_staff", "staff", "kept", at + 36, 3)];
-/** the people, in both layouts of staff.dat */
-export function staffPlaces(layout: S.LayoutName): Place[] {
-  const L = S.LAYOUTS[layout];
-  return [...pl("first_name", "first_name", "kept", S.S_FIRST, 1, true), ...pl("second_name", "second_name", "kept", S.S_SECOND, 1, true), ...pl("common_name", "common_name", "kept", S.S_COMMON),
-    ...pl("nation", "nation", "kept", S.S_NATION1, 1, true), ...pl("second_nation", "nation", "kept", S.S_NATION2), ...pl("national_team", "club", "kept", S.S_NATION_CONTRACTED, 1, true), ...pl("club", "club", "kept", S.S_CLUB, 1, true),
-    ...pl("player_data", "player", "box", L.pl_ptr), ...pl("staff_data", "non_player", "box", L.np_ptr), ...(L.pf_ptr === null ? PREFS(S.V1_PREF_CLUBS) : pl("preferences", "preferences", "box", L.pf_ptr))];
-}
-export const PREFS_PLACES = PREFS(S.PREF_CLUBS), NP_PLACES = pl("preferred_player", "staff", "none", S.NP_PREF0, 8);
-/** every link outside staff.dat, for the test against the schema */
-export const FILE_PLACES = TABLES.map(t => ({ tid: t.tid, file: t.file, size: t.size, places: t.places }));
 
 // ---------------------------------------------------------------- reading
 class Reader {
@@ -173,7 +127,7 @@ function shifts(r: Reader): LinkShift[] {
 }
 
 // ---------------------------------------------------------------- the check
-const AWARD_HIST = "staff_comp_history.dat", SH = 58;
+const AWARD_HIST = "staff_comp_history.dat", SH = 58, AWARD_PLACES = [10, 26, 42];
 /** An updater of the community wrote the lines of the award history 40 bytes apart and each line over the end of the one before, so the
  *  third place holds the start of the next line (id, award, year). True when line i is like that. */
 const overwritten = (b: Buffer, i: number, n: number) => i + 1 < n && b.readInt32LE(i * SH + 40) === i + 1 && b.readInt32LE(i * SH + 44) === b.readInt32LE((i + 1) * SH + 4) && b.readUInt16LE(i * SH + 48) === b.readUInt16LE((i + 1) * SH + 8);

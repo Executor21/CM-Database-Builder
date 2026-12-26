@@ -22,6 +22,7 @@ import { decodeText, encodeText } from "./text";
 import * as S from "./schema";
 import { HIST_FILE, HIST_SIZE } from "./editor";
 import { CONFIG } from "./config";
+import { moveAllLinks, moveLinks, rowsAdded, type Move } from "./links";
 import * as DATA from "./swapdata.json";
 
 // ---------------------------------------------------------------- types
@@ -462,30 +463,24 @@ function plan(dir: string, a: NationSwapArgs): { w: Work; p: NationSwapPreview }
 /** what a nation swap would change (nothing is written) */
 export function previewNationSwap(dir: string, a: NationSwapArgs): NationSwapPreview { return plan(dir, a).p; }
 
-/** moves ids that follow new rows: every value from `from` on goes up by `by` */
-function shiftIn(b: Buffer, size: number, offs: number[], from: number, by: number): boolean {
-  let any = false;
-  for (let i = 0; i + size <= b.length; i += size) for (const o of offs) { const v = b.readInt32LE(i + o); if (v >= from) { b.writeInt32LE(v + by, i + o); any = true; } }
-  return any;
-}
-
 /** a nation takes the place of another (or both change places) in the database; the caller keeps `renames` and `patches` for the exe */
 export function swapNations(dir: string, a: NationSwapArgs): NationSwapResult {
   const { w, p } = plan(dir, a), { db } = w, nDom0 = db.nDom, M0 = w.nComp, kC = w.newComps.length, kT = w.newClubs.length, NC = w.nc.length / CO;
   const nch = readFile(dir, "nation_comp_history.dat");
   if (kC && db.index.readInt32LE(0) > 0) throw new CMError("index.dat has reserve national competitions (header field above 0): this database cannot get new competitions");
+  // Both histories as they will be saved. The plan's own new rows (clubs, history) are added further down and have their new numbers already.
+  db.extra.set("club_comp_history.dat", w.ch); db.extra.set("nation_comp_history.dat", nch);
   if (kC) {
     // competitions of national teams follow those of clubs in one id range
-    const isNat = (v: number) => v >= M0 && v < M0 + NC, up = (b: Buffer, size: number, offs: number[]) => { for (let i = 0; i + size <= b.length; i += size) for (const o of offs) { const v = b.readInt32LE(i + o); if (isNat(v)) b.writeInt32LE(v + kC, i + o); } };
-    up(w.nc, CO, [0]); up(w.ch, CH, [4]); up(nch, CH, [4]); up(db.ncbuf, CLUB, [S.C_DIV, S.C_LASTDIV, S.C_RESDIV]);
+    const up: Move = v => v >= M0 && v < M0 + NC ? v + kC : v;
+    moveLinks(w.nc, { file: "nation_comp.dat", size: CO, at: [0] }, up);
+    moveAllLinks(db, "comp", up, ["club.dat"]);   // (the plan wrote the new divisions into the clubs already)
     db.extra.set("nation_comp.dat", w.nc); db.setIndex(T_CLUBCOMP, M0 + kC);
   }
   if (kT) {
-    // national teams follow the clubs in one id range
+    // national teams follow the clubs in one id range: their people, titles, careers and rivals
     for (let i = 0; i < db.nNat; i++) db.ncbuf.writeInt32LE(nDom0 + kT + i, i * CLUB);
-    shiftIn(db.sbuf.subarray(0, db.nStaff * db.L.size), db.L.size, [S.S_CLUB, S.S_NATION_CONTRACTED], nDom0, kT);
-    shiftIn(nch, CH, [10, 14, 18, 22], nDom0, kT);
-    if (fs.existsSync(path.join(dir, HIST_FILE))) { const h = readFile(dir, HIST_FILE); if (shiftIn(h, HIST_SIZE, [10], nDom0, kT)) db.extra.set(HIST_FILE, h); }
+    moveAllLinks(db, "club", rowsAdded(nDom0, kT));
     // rows after the last counted club (a few databases have some) are not clubs: the new clubs take their place
     db.cbuf = Buffer.concat([db.cbuf.subarray(0, nDom0 * CLUB), ...w.newClubs]); db.nDom = nDom0 + kT; db.setIndex(T_CLUB, db.nDom);
   }

@@ -47,6 +47,9 @@ function peSections(b: Buffer): { base: number; secs: Section[] } | null {
   } catch { return null; }
 }
 
+/** place in the file of a virtual address of the exe (-1: not in it) */
+export function placeOf(b: Buffer): (va: number) => number { const pe = peSections(b); return va => { const s = pe?.secs.find(x => va - pe.base >= x.va && va - pe.base < x.va + x.rawSize); return s ? va - pe!.base - s.va + s.raw : -1; }; }
+
 /** The names (lower case) of `wanted` that at least one of the exes still looks up: its text "\0name\0" is there and
  *  a 4-byte address in the exe points at it. An original exe looks up every name. */
 export function namesLookedUp(exes: GameExe[], wanted: string[]): Set<string> {

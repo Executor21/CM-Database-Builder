@@ -5,6 +5,7 @@ import { CMError, norm } from "../cm0102-core/db/binary";
 import { Database, readJournal } from "../cm0102-core/db/database";
 import { decodeText, encodeText } from "../cm0102-core/db/text";
 import * as S from "../cm0102-core/db/schema";
+import { moveAllLinks } from "../cm0102-core/db/links";
 import { readExeInfo } from "./names";
 
 const noJournal = (dir: string) => { const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`); };
@@ -78,9 +79,7 @@ export function addCompetition(dir: string, f: Record<string, string>): { id: nu
   row.writeInt32LE(nat, 93); if (nat >= 0) row.writeInt32LE(db.nbuf.readInt32LE(nat * S.NATION_SIZE + 113), 89);
   const sh = (v: number) => v >= M0 && v < M0 + NC ? v + 1 : v;
   const ncNew = Buffer.from(nc); for (let i = 0; i < NC; i++) ncNew.writeInt32LE(sh(ncNew.readInt32LE(i * CO)), i * CO);
-  for (const b of [db.cbuf, db.ncbuf]) for (let i = 0; i + S.CLUB_SIZE <= b.length; i += S.CLUB_SIZE) for (const o of [S.C_DIV, S.C_LASTDIV, S.C_RESDIV]) b.writeInt32LE(sh(b.readInt32LE(i + o)), i + o);
-  db.dirty.add("club.dat"); db.dirty.add("nat_club.dat");
-  for (const hf of ["club_comp_history.dat", "nation_comp_history.dat"]) { const h = readOpt(dir, hf); if (!h) continue; const x = Buffer.from(h); for (let i = 0; i + 26 <= x.length; i += 26) x.writeInt32LE(sh(x.readInt32LE(i + 4)), i + 4); db.extra.set(hf, x); }
+  moveAllLinks(db, "comp", sh);   // divisions of the clubs, competitions of the histories
   db.extra.set("club_comp.dat", Buffer.concat([cc, row])); db.extra.set("nation_comp.dat", ncNew); db.setIndex(T_CLUBCOMP, M0 + 1);
   const backup = db.save() ?? "";
   const c = new Database(dir);

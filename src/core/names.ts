@@ -18,7 +18,7 @@ const read = (f: string): any => { try { return JSON.parse(fs.readFileSync(f, "u
 
 export function readNames(dir: string): RenameEntry[] { const j = read(path.join(dir, NAMES_FILE)); return Array.isArray(j.renames) ? j.renames.filter((r: any) => r && r.kind && r.from && r.to) : []; }
 /** a change of the exe's code or data that is not a name (Swap League / Nation): the bytes of the original exe at `at` and the new ones, as hex */
-export interface ExePatch { /** who asked for it, e.g. "swap:Greece:England" */ id: string; note: string; /** the start year that it gives the game */ year?: number; /** what the user chose, for the window (Promotion And Relegation, Cups) */ data?: unknown; bytes: { at: number; old: string; new: string }[] }
+export interface ExePatch { /** who asked for it, e.g. "swap:Greece:England" */ id: string; note: string; /** the start year that it gives the game */ year?: number; /** what the user chose, for the window (Promotion And Relegation, Cups) */ data?: unknown; /** divisions (the name the original exe looks for) that this change gives another number of clubs */ sizes?: Record<string, number>; bytes: { at: number; old: string; new: string }[] }
 export function readPatches(dir: string): ExePatch[] { const j = read(path.join(dir, NAMES_FILE)); return Array.isArray(j.patches) ? j.patches.filter((p: any) => p && p.id && Array.isArray(p.bytes)) : []; }
 function writeFile(dir: string, renames: RenameEntry[], patches: ExePatch[]): void {
   const f = path.join(dir, NAMES_FILE), tmp = f + ".tmp";
@@ -44,7 +44,8 @@ export function writeExeInfo(dir: string, i: ExeInfo): void { fs.writeFileSync(p
 /** From now on the checks know the renamed records by the name the original exe looks for (league sizes, key names, code names), and the sizes that League Sizes changed. */
 export function useNames(dir: string, extra: RenameEntry[] = []): void {
   const waiting = readPatches(dir); CONFIG.startYear = waiting.find(p => p.year)?.year ?? 2001; useNameList([...readNames(dir), ...extra]);
-  const m = changedSizes(sizedPlaces(waiting.map(p => p.id))); CONFIG.divisionClubs = m.size ? (name, normal) => m.get(norm(name)) ?? normal : (_n, normal) => normal;
+  const m = changedSizes(sizedPlaces(waiting.map(p => p.id))); for (const p of waiting) for (const [d, n] of Object.entries(p.sizes ?? {})) m.set(norm(d), n);
+  CONFIG.divisionClubs = m.size ? (name, normal) => m.get(norm(name)) ?? normal : (_n, normal) => normal;
 }
 export function useNameList(list: RenameEntry[]): void {
   const m = new Map<string, string>(), gone = new Set<string>();

@@ -26,6 +26,7 @@ import { exeKeySlots } from "./exekeys";
 import { setEuroPending, setNamesPending } from "./preflight";
 import { readNames, readPatches, writeNames, setExePatch, useNames, RenameEntry, RenameKind, NAMES_FILE } from "./names";
 import { applyRealPlayers, planRealPlayers, LeagueClub, OldDatabase, RealPlan, RealReport } from "./realplayers";
+import season1977 from "./seasons/1977.json";
 import season1980 from "./seasons/1980.json";
 
 const CLUB = S.CLUB_SIZE, NATION = S.NATION_SIZE, COMP = 107, SC = 101, STADIUM = 78, CITY = 56, C_STADIUM = 105, ID = "time-machine";
@@ -36,13 +37,15 @@ type Ref = number | string;
 interface Season {
   year: number; /** old nations (keys of oldnations.ts), and those that get a league */ old: string[]; leagues: string[]; /** places of League Sizes */ sizes: string[];
   england: { divisions: string[]; clubs: number[][]; /** row -> tier and place of the season before */ last: Record<string, number[]>; /** where the clubs go that leave */ down: Record<string, number[]> };
+  /** hosts of the World Cups and European Championships after the start, for the list of changes */ world: string;
+  /** divisions with sizes that League Sizes does not have, by the name in the original database */ extraSizes?: { division: string; clubs: number; bytes: Bytes[] }[]; sizesNote?: string;
   /** nation -> its clubs, best division first (two groups of one tier take turns) */ deal: Record<string, Ref[][]>;
-  names: Record<string, string[]>; /** row -> name in the original database */ was: Record<string, string>;
+  names: Record<string, string[]>; /** row, or "+name" of a new club -> its name in the old databases, when neither of the two others is like it */ aka?: Record<string, string>; /** row -> name in the original database */ was: Record<string, string>;
   /** name, short name, nation, city, stadium, capacity, reputation */ add: (string | number)[][]; /** latitude, longitude, attraction */ cities: Record<string, number[]>;
   /** name in the original database, name, short name, three letters */ comps: string[][]; awards: string[][]; nations: string[][]; euro: Record<string, number[]>; patches: Record<string, Bytes[]>; startYear: Bytes[];
   history: { comps: (string | number)[][]; awards: (string | number)[][] };
 }
-const SEASONS: Record<number, Season> = { 1980: season1980 as unknown as Season };
+const SEASONS: Record<number, Season> = { 1977: season1977 as unknown as Season, 1980: season1980 as unknown as Season };
 
 export interface TimeMachineArgs { year: number; /** births, contracts and careers of the people move with the start year (default yes) */ dates?: boolean; /** clubs of the leagues with too few people get new ones (default yes) */ fill?: boolean; /** old databases of the user: the real players of the season come from them */ players?: OldDatabase[] }
 export interface TimeMachineChoice { year: number; season: string; nations: string[]; /** "" = it can be done */ why: string }
@@ -84,7 +87,7 @@ export function timeMachineChoices(dir: string): TimeMachineChoice[] {
 /** the plan for the real players: the clubs of the season with their names of that time, and with those of the original database */
 function readPlayers(dir: string, s: Season, sources: OldDatabase[]): RealPlan {
   const db = new Database(dir), row = findClubs(db, s).row, added = new Map(s.add.map((x, i) => [String(x[0]), db.nDom + i])), also = new Map(Object.entries(s.names).map(([k, l]) => [row.get(Number(k))!, l]));
-  const league = [["England", s.england.clubs] as [string, Ref[][]], ...Object.entries(s.deal)].flatMap(([nation, l]) => l.flat().map((r): LeagueClub => (typeof r === "number" ? { id: row.get(r)!, names: [...(s.names[r] ?? []).slice(0, 1), s.was[r]], nation } : { id: added.get(r.slice(1))!, names: [r.slice(1)], nation })));
+  const league = [["England", s.england.clubs] as [string, Ref[][]], ...Object.entries(s.deal)].flatMap(([nation, l]) => l.flat().map((r): LeagueClub => (typeof r === "number" ? { id: row.get(r)!, names: [...(s.aka?.[r] ? [s.aka[r]] : []), ...(s.names[r] ?? []).slice(0, 1), s.was[r]], nation } : { id: added.get(r.slice(1))!, names: [...(s.aka?.[r] ? [s.aka[r]] : []), r.slice(1)], nation })));
   return planRealPlayers(dir, sources, s.year, s.add.map(x => ({ name: String(x[0]), short: String(x[1]), nation: String(x[2]) })), also, league);
 }
 
@@ -198,7 +201,7 @@ function england(dir: string, s: Season, at: (r: Ref) => number): void {
 
 const EXE: [string, string, string[]][] = [["start-year", "The game starts in {year}", []], ["points", "Two points for a win in England, Italy, Greece, West Germany, the Soviet Union and Yugoslavia", ["England", "Italy", "Greece", "Germany", "Russia", "Croatia"]],
   ["places", "England without play-offs (3 up and 3 down, 4 from the Fourth Division, nobody leaves the League), Italy with 3 down from Serie A and 4 from Serie B", ["England:places", "Italy:places"]],
-  ["world", "World Cups in Spain and Mexico, European Championships in France and West Germany, two points in the qualifiers", ["world"]]];
+  ["world", "{world}, two points in the qualifiers", ["world"]]];
 
 /** Makes the database one of an earlier season. When any part fails, `logged` puts everything back. */
 export function timeMachineApply(dir: string, a: TimeMachineArgs): { report: TimeMachineReport; notes: string[] } {
@@ -212,6 +215,7 @@ export function timeMachineApply(dir: string, a: TimeMachineArgs): { report: Tim
   if (old.length) for (const r of oldNationsApply(dir, old.map(o => ({ key: o.key, merge: true, rename: true, league: s.leagues.includes(o.key) }))).reports) { for (const p of r.parts) parts.set(norm(p), r.nation); out.nations.push(...r.renames.filter(x => x.kind === "nation" && norm(x.to) === norm(r.nation)).map(({ from, to }) => ({ from, to }))); if (!out.nations.some(n => n.to === r.nation)) out.nations.push({ from: r.parts.join(", "), to: r.nation }); }
   const sizes = sizeChoices(dir), no = sizes.find(c => s.sizes.includes(c.place) && c.why); if (no) throw new CMError(`${no.place}: ${no.why}`);
   const todo = sizes.filter(c => s.sizes.includes(c.place) && !c.on).map(c => ({ place: c.place, on: true })); if (todo.length) sizesApply(dir, todo);
+  if (s.extraSizes?.length) { setExePatch(dir, `${ID}:sizes`, { id: `${ID}:sizes`, note: s.sizesNote!, sizes: Object.fromEntries(s.extraSizes.map(x => [x.division, x.clubs])), bytes: s.extraSizes.flatMap(x => x.bytes) }); useNames(dir); out.exe.push(s.sizesNote!); }
   for (const n of Object.keys(s.deal)) if (!placeOfNation(dir, n)) throw new CMError(`${n} has no league in this database`);
   // ---- clubs
   const added = addMissing(dir, s, out), row = findClubs(new Database(dir), s).row, at = (r: Ref): number => { const c = typeof r === "number" ? row.get(r) : added.get(r.slice(1)); if (c === undefined) throw new CMError(`the club ${typeof r === "number" ? s.was[r] ?? r : r.slice(1)} is not in the database`); return c; };
@@ -229,11 +233,11 @@ export function timeMachineApply(dir: string, a: TimeMachineArgs): { report: Tim
   if (real) {
     for (const [from, to] of s.nations) parts.set(norm(from), to);
     const r = out.real = applyRealPlayers(dir, real, { leagues: new Set(divs), nations: parts, added, seed: s.year });
-    out.notes.push(`${r.players} real players are in ${r.clubs} clubs: ${r.careers} by their careers${r.estimates ? `, ${r.estimates} because they were there in the last database before ${s.year} and nothing later is known (an estimate)` : ""}. The players of ${STARTS} are gone from these clubs, and the other players have made-up names.`);
+    out.notes.push(`${r.players} real players are in ${r.clubs} clubs: ${r.careers} by the squads and careers of the old databases${r.estimates ? `, ${r.estimates} because they were there in the last database before ${s.year} and nothing later is known (an estimate)` : ""}. The players of ${STARTS} are gone from these clubs, and the other players have made-up names.`); if (r.ages) out.notes.push(`${r.ages} of the real players have no date of birth in the old databases: their age is a guess.`);
   }
   if (a.fill !== false) { const r = fillClubs(dir, { divisions: divs.map(d => db.comps[d]), players: 18, manager: true, coaches: 1, physios: 1, year: a.dates === false ? STARTS : s.year }); if (r.added) out.notes.push(`${r.players} players and ${r.staff} staff with made-up names fill the clubs of these leagues that had too few people.`); }
   // ---- the exe
-  for (const [id, note, parts] of EXE) { const n = note.replace("{year}", String(s.year)); setExePatch(dir, `${ID}:${id}`, { id: `${ID}:${id}`, note: n, ...(id === "start-year" ? { year: s.year } : {}), bytes: parts.length ? parts.flatMap(p => s.patches[p]) : s.startYear }); out.exe.push(n); }
+  for (const [id, note, parts] of EXE) { const n = note.replace("{year}", String(s.year)).replace("{world}", s.world); setExePatch(dir, `${ID}:${id}`, { id: `${ID}:${id}`, note: n, ...(id === "start-year" ? { year: s.year } : {}), bytes: parts.length ? parts.flatMap(p => s.patches[p]) : s.startYear }); out.exe.push(n); }
   useNames(dir);
   // ---- what came out
   const c = new Database(dir), wantNations = ["England", ...Object.keys(s.deal)];

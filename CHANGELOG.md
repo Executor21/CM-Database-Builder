@@ -1,5 +1,14 @@
 # Changelog
 
+## 3.7
+- **New season in the Time Machine, 1977-78:** choose 1977-78 or 1980-81. England with 22, 22, 24 and 24 clubs, Greece with 18 and 20, Italy with 16 and 20, West Germany with 18 and 18, the Soviet Union with 16 and 20, Yugoslavia with 18 and two groups of 18. Clubs, last tables, winners, European cups, names and dates are those of the summer of 1977.
+- **Real players of 1977-78** from the old databases that you have. With CM 77-78 among them: all clubs of the first divisions of England, Italy, West Germany and the Soviet Union have 11 real players or more, 16 of 18 in Greece and 17 of 18 in Yugoslavia. In the second divisions 19 of 22 in England, 19 of 20 in Italy, 18 of 18 in West Germany, 20 of 20 in the Soviet Union, but only 7 of 20 in Greece.
+- Players without a date of birth in the old database come too. Their age is a guess, and the preview says how many they are.
+- **World Cup of 1978 in Argentina** with the 16 real teams of the finals and the 16 that came next in the qualifiers, because the game plays it with 32.
+- **For seasons before 1980:** the game itself reads no fixtures before 1980, so no league match would be played. The new exe of the Time Machine corrects this, and the World Cup qualifiers of Europe and South America start at the right time.
+- England had no national league under the Fourth Division in 1977. Its place has 20 of the best clubs of the Southern League and the Northern Premier League, as English Non-League Premier Division. This choice is ours.
+- League Sizes says when a division has the size that the Time Machine gave it.
+
 ## 3.6
 - **New, real players in the Time Machine:** show the folder with the old databases that you have (CM 77-78, CM 84-85 and others), and the season 1980-81 gets its real players in the clubs where they played. The careers in the databases say who was where, also in seasons between two databases.
 - With all 13 old databases: 22 of 22 clubs of England's first division, 15 of 16 of Serie A, 17 of 18 of the Bundesliga and 16 of 18 of the Soviet Top League have 11 or more players by their careers. Clubs with few known players also get those who were there in the last database before the season, marked as an estimate.

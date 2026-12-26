@@ -65,6 +65,8 @@ const DROP = new Set("fc ac as cf sc f c a s afc ao sk fk sv vfl vfb tsv us ss s
 const core = (s: string) => { const p = plain(s), t = p.split(" ").filter(w => !DROP.has(w) && !/^\d+$/.test(w)); return t.join(" ") || p; };
 const bornOf = (b: Buffer, o: number): number => { const y = b.readInt16LE(o + S.S_DOB + 2); return y > 1901 ? y : Math.max(0, b.readInt16LE(o + S.S_YOB)); };
 
+/** somebody with a player record in the squad of a club */
+function playsIn(db: Database, s: number): boolean { const o = db.so(s), c = db.sbuf.readInt32LE(o + S.S_CLUB), j = db.sbuf.readInt8(o + S.S_JOB_CLUB); return c >= 0 && c < db.nDom && j >= 11 && j <= 15 && db.po(s) >= 0; }
 interface Source { year: number; db: Database; hist: Buffer; /** staff id -> person, -1 = not used */ pid: Int32Array; /** club -> club of the plan */ club: Int32Array }
 /** all databases together: one number for each person and each club */
 class Reader {
@@ -84,6 +86,8 @@ class Reader {
   private learnName(c: number, names: string[]): void { for (const n of names) if (plain(n)) for (const [m, k] of [[this.exact, plain(n)], [this.rough, core(n)]] as [Map<string, Set<number>>, string][]) { const l = m.get(k); if (l) l.add(c); else m.set(k, new Set([c])); } }
   nameOf(db: Database, s: number): string { const o = db.so(s), c = db.nameText("common", db.sbuf.readInt32LE(o + S.S_COMMON)); return plain(c) || plain(db.nameText("first", db.sbuf.readInt32LE(o + S.S_FIRST)) + " " + db.nameText("second", db.sbuf.readInt32LE(o + S.S_SECOND))); }
   private person(name: string, born: number): number { const k = `${name}|${born}`; let i = this.ids.get(k); if (i === undefined) { this.ids.set(k, i = this.names.length); this.names.push(name); this.born.push(born); this.at.push([]); } return i; }
+  /** players of the season's own database without a date of birth: they are real, and their age is a guess (18 to 30) */ readonly guessed = new Set<number>();
+  private unborn(name: string): number { let h = 7; for (const c of name) h = (h * 31 + c.charCodeAt(0)) >>> 0; const i = this.names.length; this.names.push(name); this.born.push(this.year - 18 - (h % 13)); this.at.push([]); this.guessed.add(i); return i; }
   private key(p: number, y: number, apps: number, goals: number): number { return ((p * 256 + apps) * 128 + Math.min(goals, 127)) * 128 + (y - 1900); }
   static each(h: Buffer, f: (staff: number, r: Row) => void): void { for (let i = 0; i + HIST_SIZE <= h.length; i += HIST_SIZE) f(h.readInt32LE(i + 4), { year: h.readInt16LE(i + 8), club: h.readInt32LE(i + 10), loan: h[i + 14] !== 0, apps: h[i + 15], goals: h[i + 16] }); }
   /** a line of a career that can be true */
@@ -98,7 +102,7 @@ class Reader {
   add(db: Database, year: number, club?: Int32Array): { left: number } {
     const f = real(db.dir, HIST_FILE), hist = f ? fs.readFileSync(path.join(db.dir, f)) : Buffer.alloc(0), names = Array.from({ length: db.nStaff }, (_, s) => this.nameOf(db, s)), born = names.map((_, s) => bornOf(db.sbuf, db.so(s)));
     const out = club ? new Set<number>() : this.moved(db, names, born), k = this.sources.length;
-    const src: Source = { year, db, hist, pid: Int32Array.from(names, (n, s) => (n && born[s] > 1880 && !out.has(s) ? this.person(n, born[s]) : -1)), club: club ?? new Int32Array(db.nDom).fill(-1) };
+    const src: Source = { year, db, hist, pid: Int32Array.from(names, (n, s) => (n && born[s] > 1880 && !out.has(s) ? this.person(n, born[s]) : n && born[s] <= 1901 && year === this.year && !club && playsIn(db, s) ? this.unborn(n) : -1)), club: club ?? new Int32Array(db.nDom).fill(-1) };
     this.sources.push(src); src.pid.forEach((p, s) => { if (p >= 0) this.at[p].push(k, s); });
     if (!club) this.match(src);
     Reader.each(hist, (s, r) => { if (r.apps > 0 && this.good(src, s, r)) { const key = this.key(src.pid[s], r.year, r.apps, r.goals); if (!this.lines.has(key)) this.lines.set(key, src.club[r.club]); } });
@@ -152,7 +156,7 @@ export function planRealPlayers(dir: string, sources: OldDatabase[], year: numbe
   const R = new Reader(dir, year, extra, also); one.forEach((s, i) => { progress("read", i, one.length, true); R.add(new Database(s.dir), s.year); });
   const twins = sameClub(R, league); for (const s of R.sources) s.club.forEach((c, i) => { const t = twins.get(c); if (t !== undefined) s.club[i] = t; });
   const at = new Map<number, Entry>(), put = (pid: number, club: number, how: Known) => { const age = year - R.born[pid]; if (!at.has(pid) && club >= 0 && age >= YOUNGEST && age <= 43) at.set(pid, { pid, club, how }); };
-  const squad = (s: Source, f: (pid: number, club: number, staff: number) => void) => { for (let i = 0; i < s.db.nStaff; i++) { const o = i * s.db.L.size, c = s.db.sbuf.readInt32LE(o + S.S_CLUB), j = s.db.sbuf.readInt8(o + S.S_JOB_CLUB); if (s.pid[i] >= 0 && c >= 0 && c < s.db.nDom && j >= 11 && j <= 15 && s.db.po(i) >= 0) f(s.pid[i], s.club[c], i); } };
+  const squad = (s: Source, f: (pid: number, club: number, staff: number) => void) => { for (let i = 0; i < s.db.nStaff; i++) if (s.pid[i] >= 0 && playsIn(s.db, i)) f(s.pid[i], s.club[s.db.sbuf.readInt32LE(s.db.so(i) + S.S_CLUB)], i); };
   // ---- the database of the season itself
   for (const s of R.sources) if (s.year === year) squad(s, (p, c) => put(p, c, "squad"));
   // ---- careers: the seasons around this one
@@ -171,6 +175,8 @@ export function planRealPlayers(dir: string, sources: OldDatabase[], year: numbe
   // an estimate who is known in another club with a year of birth close to his is the same man
   const sure = new Map<string, number[]>(); for (const e of at.values()) if (e.how !== "estimate") { const l = sure.get(R.names[e.pid]); if (l) l.push(R.born[e.pid]); else sure.set(R.names[e.pid], [R.born[e.pid]]); }
   for (const e of [...at.values()]) if (e.how === "estimate" && sure.get(R.names[e.pid])?.some(b => Math.abs(b - R.born[e.pid]) <= 4)) at.delete(e.pid);
+  // so is somebody without a date of birth who has the name of a man we know
+  const known = new Set<string>(); for (const e of at.values()) if (!R.guessed.has(e.pid)) known.add(R.names[e.pid]); for (const e of [...at.values()]) if (R.guessed.has(e.pid) && known.has(R.names[e.pid])) at.delete(e.pid);
   // ---- the same person under two names (his full name, the name he is known by) or two years of birth
   const by = new Map<number, Entry[]>(); for (const e of at.values()) { const l = by.get(e.club); if (l) l.push(e); else by.set(e.club, [e]); }
   const rank: Record<Known, number> = { squad: 0, career: 1, between: 2, estimate: 3 }, entries: Entry[] = [];
@@ -197,7 +203,7 @@ function lineOf(b: Buffer, o: number): string { let best = "m", top = -1; for (c
 const SQUAD = 20, WITH_YOUTH = 26, MOST = 34;
 
 export interface RealClub { club: string; real: number; estimate: number; madeUp: number }
-export interface RealReport { players: number; careers: number; estimates: number; clubs: number; removed: number; renamed: number; divisions: { nation: string; name: string; clubs: RealClub[] }[]; sources: { year: number; name: string }[]; leftOut: number }
+export interface RealReport { players: number; careers: number; estimates: number; clubs: number; removed: number; renamed: number; divisions: { nation: string; name: string; clubs: RealClub[] }[]; sources: { year: number; name: string }[]; leftOut: number; /** players whose date of birth no database knows */ ages: number }
 /** `leagues`: divisions of the season (rows of club_comp.dat); `nations`: name in an old database -> nation of the season; `added`: clubs of the season that had no row before */
 export interface RealTarget { leagues: Set<number>; nations: Map<string, string>; added: Map<string, number>; seed: number }
 
@@ -252,6 +258,7 @@ export function applyRealPlayers(dir: string, plan: RealPlan, t: RealTarget): Re
     for (const [kind, off] of [["first", S.S_FIRST], ["second", S.S_SECOND], ["common", S.S_COMMON]] as [S.NameKind, number][]) rec.writeInt32LE(x[kind] ? db.getName(kind, x[kind], x.nation) : -1, off);
     if (rec.readInt32LE(S.S_FIRST) < 0) rec.writeInt32LE(db.getName("first", x.common || "?", x.nation), S.S_FIRST); if (rec.readInt32LE(S.S_SECOND) < 0) rec.writeInt32LE(db.getName("second", x.common || x.first || "?", x.nation), S.S_SECOND);
     const n2 = natId(d.nationName(d.sbuf.readInt32LE(o + S.S_NATION2))); rec.writeInt32LE(x.nation, S.S_NATION1); rec.writeInt32LE(n2 === x.nation ? -1 : n2, S.S_NATION2);
+    if (R.guessed.has(pid)) { dateSet(rec, S.S_DOB, iso(R.born[pid], 1 + (pid % 12), 1 + (pid % 28))); rec.writeInt16LE(R.born[pid], S.S_YOB); }
     // caps: a part of those he has later, by the seasons he has played
     if (who.s.year > year) { const part = Math.max(0, Math.min(1, (year - R.born[pid] - 18) / Math.max(1, who.s.year - R.born[pid] - 18))); for (const f of [S.S_CAPS, S.S_GOALS]) rec[f] = Math.floor(rec[f] * part); }
     rec.writeInt32LE(-1, S.S_NATION_CONTRACTED); rec.writeInt8(-1, S.S_JOB_NATION); rec.writeInt32LE(j.c, S.S_CLUB); rec.writeInt8(S.JOB_PLAYER, S.S_JOB_CLUB);
@@ -280,7 +287,7 @@ export function applyRealPlayers(dir: string, plan: RealPlan, t: RealTarget): Re
   const c = new Database(dir); if (c.problems.length) throw new CMError("verification failed: " + c.problems.join("; "));
   const mine = new Map<number, number>(); for (let s = 0; s < c.nStaff; s++) { const o = c.so(s), k = c.sbuf.readInt32LE(o + S.S_CLUB); if (k >= 0 && c.po(s) >= 0) mine.set(k, (mine.get(k) ?? 0) + 1); }
   if (c.nStaff !== db.nStaff - gone.length) throw new CMError("verification failed: the number of people is not right");
-  const out: RealReport = { players: join.length, careers: join.filter(j => j.e.how !== "estimate").length, estimates: join.filter(j => j.e.how === "estimate").length, clubs: counts.size, removed: gone.length, renamed, divisions: [], sources: plan.sources.map(s => ({ year: s.year, name: s.name })).sort((a, b) => a.year - b.year), leftOut };
+  const out: RealReport = { players: join.length, careers: join.filter(j => j.e.how !== "estimate").length, estimates: join.filter(j => j.e.how === "estimate").length, clubs: counts.size, removed: gone.length, renamed, divisions: [], sources: plan.sources.map(s => ({ year: s.year, name: s.name })).sort((a, b) => a.year - b.year), leftOut, ages: join.filter(j => R.guessed.has(j.e.pid)).length };
   for (const d of t.leagues) { const l: RealClub[] = []; let nat = ""; for (let k = 0; k < c.nDom; k++) if (c.cbuf.readInt32LE(k * CLUB + S.C_DIV) === d) { nat = nat || c.nationName(c.cbuf.readInt32LE(k * CLUB + S.C_NATION)); const x = counts.get(k) ?? { club: c.clubNames[k], real: 0, estimate: 0, madeUp: 0 }; l.push({ ...x, madeUp: Math.max(0, (mine.get(k) ?? 0) - x.real - x.estimate) }); } out.divisions.push({ nation: nat, name: c.comps[d], clubs: l.sort((a, b) => a.club.localeCompare(b.club)) }); }
   return out;
 }

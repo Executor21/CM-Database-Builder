@@ -25,3 +25,13 @@ test("1980 with real players: squads, careers, no new fault, Undo", { skip }, as
   for (const c of api.edValidate(d).filter(c => c.count && c.level === "stop")) assert.ok(faults.get(c.id)?.level === "stop", `${c.id} ${c.count}`);
   api.undo(d); const now = files(); for (const [f, t] of was) assert.ok(now.get(f) === t, f);
 });
+test("1977 with real players: the squads of the database of the season, players without a date of birth", { skip }, async () => {
+  const d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "b37-")), "Data"); fs.cpSync(CLEAN!, d, { recursive: true }); api.useNames(d);
+  const faults = new Map(api.edValidate(d).filter(c => c.count).map(c => [c.id, c])), { report: r } = await api.timeMachineApply(d, { year: 1977, players: api.findOldDatabases(OLD!) }) as any, real = r.real!, full = (n: string) => real.divisions.filter((x: any) => x.nation === n)[0].clubs.filter((c: any) => c.real >= 11).length;
+  assert.equal(full("England"), 22); assert.equal(full("Italy"), 16); assert.equal(full("West Germany"), 18); assert.equal(full("Soviet Union"), 16); assert.ok(full("Greece") >= 15); assert.ok(full("Yugoslavia") >= 16);
+  assert.ok(real.ages > 1000); assert.ok(r.notes.some((x: string) => /no date of birth/.test(x)));
+  const db = new Database(d), team = (n: string) => { const c = db.clubNames.indexOf(n), l: string[] = []; for (let s = 0; s < db.nStaff; s++) if (db.sbuf.readInt32LE(db.so(s) + 57) === c && db.po(s) >= 0) l.push(db.fullName(s)); return l; };
+  for (const [c, n] of [["Liverpool", "Kenny Dalglish"], ["Nottingham Forest", "John Robertson"], ["Juventus", "Dino Zoff"]]) assert.equal(team(c).filter(x => x === n).length, 1, `${c} ${n}`);
+  assert.ok(!team("Liverpool").includes("Michael Owen")); const p = db.derivedProblems(); assert.equal(p.rosters, 0); assert.equal(p.nations, 0);
+  for (const c of api.edValidate(d).filter(c => c.count && c.level === "stop")) assert.ok(faults.get(c.id)?.level === "stop", `${c.id} ${c.count}`);
+});

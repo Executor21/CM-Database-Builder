@@ -17,7 +17,7 @@ export * from "./bulk";
 export * from "./files";
 export * from "./swapapply";
 export * from "./oldnationsapply";
-export * from "./sizesapply";
+export { sizeChoices, previewSizes, sizesApply } from "./sizesapply";
 export * from "./compsapply";
 export * from "./timemachine";
 export { findOldDatabases } from "./realplayers";

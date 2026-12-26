@@ -17,6 +17,7 @@ export * from "./bulk";
 export * from "./files";
 export * from "./swapapply";
 export * from "./oldnationsapply";
+export * from "./sizesapply";
 import { installGuard } from "./preflight";
 installGuard();
 export * from "./exekeys";

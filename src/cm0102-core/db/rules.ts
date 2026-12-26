@@ -37,7 +37,7 @@ export function renameProblem(kind: KeyKind, oldName: string, newName: string): 
 export function assertRename(kind: KeyKind, oldName: string, newName: string) { const p = renameProblem(kind, oldName, newName); if (p) throw new CMError(p); }
 
 /** fewest clubs a division must have (0: any number) */
-export function minClubs(divisionName: string): number { return DIVISION_MIN_CLUBS[CONFIG.originalName("comp", String(divisionName ?? "").trim())] ?? 0; }
+export function minClubs(divisionName: string): number { const n = CONFIG.originalName("comp", String(divisionName ?? "").trim()), min = DIVISION_MIN_CLUBS[n] ?? 0; return min ? CONFIG.divisionClubs(n, min) : 0; }
 
 export function divisionCounts(db: Database): Map<number, number> {
   const m = new Map<number, number>();

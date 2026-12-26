@@ -7,7 +7,7 @@ import * as path from "path";
 import { CMError, norm } from "../cm0102-core/db/binary";
 import { Database, readJournal } from "../cm0102-core/db/database";
 import { decodeText } from "../cm0102-core/db/text";
-import { HIST_FILE, HIST_SIZE } from "../cm0102-core/db/editor";
+import { LINKS, moveLinks, type LinkTarget } from "../cm0102-core/db/links";
 import { KEY_SLOTS } from "../cm0102-core/db/gamekeys";
 import * as S from "../cm0102-core/db/schema";
 import { CONFIG } from "../cm0102-core/db/config";
@@ -17,6 +17,18 @@ const noJournal = (dir: string) => { const j = readJournal(dir); if (j) throw ne
 const healthy = (db: Database) => { if (db.problems.length) throw new CMError("the database is damaged: " + db.problems.join("; ")); };
 const readOpt = (dir: string, f: string): Buffer | null => { const p = path.join(dir, f); return fs.existsSync(p) ? Buffer.from(fs.readFileSync(p)) : null; };
 const list = (a: string[], n = 4) => a.slice(0, n).join(", ") + (a.length > n ? ` and ${a.length - n} more` : "");
+
+/** the links to a stadium, city or club in all files but staff.dat get their new numbers */
+function follow(db: Database, dir: string, target: LinkTarget, move: (id: number) => number): void {
+  const own: Record<string, Buffer> = { "club.dat": db.cbuf, "nat_club.dat": db.ncbuf, "nation.dat": db.nbuf };
+  for (const p of LINKS[target]) {
+    const b = own[p.file] ?? db.extra.get(p.file) ?? readOpt(dir, p.file);
+    if (!b) continue;
+    moveLinks(b, p, move);
+    if (own[p.file]) db.dirty.add(p.file); else db.extra.set(p.file, b);
+  }
+}
+const usedAt = (b: Buffer | null, size: number, at: number, id: number) => { let n = 0; for (let i = 0; b && i + size <= b.length; i += size) if (b.readInt32LE(i + at) === id) n++; return n; };
 
 export type DeleteKind = "clubs" | "stadia" | "cities";
 export interface DeleteResult { notes: string[]; backup: string }
@@ -44,22 +56,15 @@ function deleteStadium(dir: string, id: number): DeleteResult {
   for (let c = 0; c < db.nNat; c++) if (db.ncbuf.readInt32LE(c * S.CLUB_SIZE + 105) === id) users.push(db.clubName(db.nDom + c));
   for (let i = 0; i < db.nations.length; i++) if (db.nbuf.readInt32LE(i * S.NATION_SIZE + 128) === id) users.push(`${db.nations[i]} (national stadium)`);
   if (users.length) throw new CMError(`"${name}" is the stadium of ${users.length} club${users.length > 1 ? "s" : ""} / nation${users.length > 1 ? "s" : ""}: ${list(users)}. Give them another stadium first (Clubs tab, Stadium).`);
-  const m = (v: number) => v > id && v < n ? v - 1 : v;
+  const second = usedAt(db.cbuf, S.CLUB_SIZE, 110, id) + usedAt(db.ncbuf, S.CLUB_SIZE, 110, id);   // a second stadium becomes "none" (-2), like the "nearby stadium" link
   const out = Buffer.alloc(st.length - ST);
-  for (let i = 0, k = 0; i < n; i++) {
-    if (i === id) continue;
-    const r = Buffer.from(st.subarray(i * ST, (i + 1) * ST));
-    r.writeInt32LE(k, 0); const nb = r.readInt32LE(72); r.writeInt32LE(nb === id ? -2 : m(nb), 72);   // the "nearby stadium" link
-    r.copy(out, k * ST); k++;
-  }
-  for (const b of [db.cbuf, db.ncbuf]) for (let o = 0; o + S.CLUB_SIZE <= b.length; o += S.CLUB_SIZE) b.writeInt32LE(m(b.readInt32LE(o + 105)), o + 105);
-  for (let i = 0; i < db.nations.length; i++) { const o = i * S.NATION_SIZE + 128; db.nbuf.writeInt32LE(m(db.nbuf.readInt32LE(o)), o); }
-  for (const f of ["club.dat", "nat_club.dat", "nation.dat"]) db.dirty.add(f);
+  for (let i = 0, k = 0; i < n; i++) if (i !== id) { st.copy(out, k * ST, i * ST, (i + 1) * ST); out.writeInt32LE(k, k * ST); k++; }
   db.extra.set("stadium.dat", out); db.setIndex(T_STADIUM, n - 1);
+  follow(db, dir, "stadium", v => v === id ? -2 : v > id && v < n ? v - 1 : v);
   const backup = db.save() ?? "";
   const c = new Database(dir), s2 = readOpt(dir, "stadium.dat")!;
   if (c.problems.length || s2.length !== out.length) throw new CMError(`verification failed - restore the backup ${backup}!`);
-  return { notes: [`Stadium "${name}" deleted. The ${n - 1 - id} stadiums after it moved down by one number.`], backup };
+  return { notes: [`Stadium "${name}" deleted. The ${n - 1 - id} stadiums after it moved down by one number.`, ...(second ? [`It was the second stadium of ${second} club${second > 1 ? "s" : ""}: they have no second stadium now.`] : [])], backup };
 }
 
 /** a city: refused while a stadium or a nation (capital) uses it; the cities after it move down by one */
@@ -72,18 +77,15 @@ function deleteCity(dir: string, id: number): DeleteResult {
   for (let i = 0; i < st.length / ST; i++) if (st.readInt32LE(i * ST + 56) === id) users.push(decodeText(st, i * ST + 4, 51));
   for (let i = 0; i < db.nations.length; i++) if (db.nbuf.readInt32LE(i * S.NATION_SIZE + 122) === id) users.push(`${db.nations[i]} (capital)`);
   if (users.length) throw new CMError(`"${name}" is used by ${users.length} stadium${users.length > 1 ? "s" : ""} / nation${users.length > 1 ? "s" : ""}: ${list(users)}. Move them to another city first.`);
-  const m = (v: number) => v > id && v < n ? v - 1 : v;
+  const refs = usedAt(readOpt(dir, "officials.dat"), 43, 26, id);
   const out = Buffer.alloc(ci.length - CI);
   for (let i = 0, k = 0; i < n; i++) { if (i === id) continue; const r = Buffer.from(ci.subarray(i * CI, (i + 1) * CI)); r.writeInt32LE(k, 0); r.copy(out, k * CI); k++; }
-  const st2 = Buffer.from(st);
-  for (let i = 0; i < st.length / ST; i++) st2.writeInt32LE(m(st.readInt32LE(i * ST + 56)), i * ST + 56);
-  for (let i = 0; i < db.nations.length; i++) { const o = i * S.NATION_SIZE + 122; db.nbuf.writeInt32LE(m(db.nbuf.readInt32LE(o)), o); }
-  db.dirty.add("nation.dat");
-  db.extra.set("city.dat", out); if (st.length) db.extra.set("stadium.dat", st2); db.setIndex(T_CITY, n - 1);
+  db.extra.set("city.dat", out); db.setIndex(T_CITY, n - 1);
+  follow(db, dir, "city", v => v === id ? -2 : v > id && v < n ? v - 1 : v);
   const backup = db.save() ?? "";
   const c = new Database(dir);
   if (c.problems.length || readOpt(dir, "city.dat")!.length !== out.length) throw new CMError(`verification failed - restore the backup ${backup}!`);
-  return { notes: [`City "${name}" deleted. The ${n - 1 - id} cities after it moved down by one number.`], backup };
+  return { notes: [`City "${name}" deleted. The ${n - 1 - id} cities after it moved down by one number.`, ...(refs ? [`${refs} referee${refs > 1 ? "s have" : " has"} no city now.`] : [])], backup };
 }
 
 /**
@@ -102,7 +104,7 @@ function deleteClub(dir: string, id: number): DeleteResult {
   let staff = 0; const who: string[] = [];
   for (let s = 0; s < db.nStaff; s++) if (db.sbuf.readInt32LE(db.so(s) + S.S_CLUB) === id) { staff++; if (who.length < 3) who.push(db.fullName(s)); }
   if (staff) throw new CMError(`${staff} people work for "${name}" (${list(who, 3)}…). Delete them on the Staff tab or give them another club first.`);
-  const hist = readOpt(dir, "club_comp_history.dat"), nh = readOpt(dir, "nation_comp_history.dat"), sh = readOpt(dir, HIST_FILE);
+  const hist = readOpt(dir, "club_comp_history.dat");
   if (hist) for (let i = 0; i + 26 <= hist.length; i += 26) if (hist.readInt32LE(i + 10) === id) throw new CMError(`"${name}" is a winner in the competition history (${decodeText(readOpt(dir, "club_comp.dat")!, hist.readInt32LE(i + 4) * CO + 4, 51)}, ${hist.readInt16LE(i + 8)}): the history needs its winners. Change that history line first (ClCmp tab, History).`);
   let cnt = 0; for (let c = 0; c < db.nDom; c++) if (db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_NATION) === nat) cnt++;
   const eu = path.join(dir, "euro.cfg"), euText = fs.existsSync(eu) ? fs.readFileSync(eu, "latin1") : "";
@@ -117,17 +119,14 @@ function deleteClub(dir: string, id: number): DeleteResult {
     if (c === id) continue;
     const r = Buffer.from(db.cbuf.subarray(c * S.CLUB_SIZE, (c + 1) * S.CLUB_SIZE));
     r.writeInt32LE(rows.length, 0);
-    for (let k = 0; k < 3; k++) r.writeInt32LE(m(r.readInt32LE(179 + 4 * k)), 179 + 4 * k);   // rivals
     rows.push(r);
   }
-  for (let c = 0; c < db.nNat; c++) { const o = c * S.CLUB_SIZE; db.ncbuf.writeInt32LE(db.nDom - 1 + c, o); for (let k = 0; k < 3; k++) db.ncbuf.writeInt32LE(m(db.ncbuf.readInt32LE(o + 179 + 4 * k)), o + 179 + 4 * k); }
+  for (let c = 0; c < db.nNat; c++) db.ncbuf.writeInt32LE(db.nDom - 1 + c, c * S.CLUB_SIZE);
   db.cbuf = Buffer.concat(rows); db.nDom -= 1;
   if (nat >= 0) { const p = nat * S.NATION_SIZE + S.N_CLUBS; db.nbuf.writeUInt16LE(Math.max(0, db.nbuf.readUInt16LE(p) - 1), p); }
   for (const f of ["club.dat", "nat_club.dat", "nation.dat"]) db.dirty.add(f);
   db.setIndex(T_CLUB, db.nDom);
-  if (hist) { const x = Buffer.from(hist); for (let i = 0; i + 26 <= x.length; i += 26) for (const o of [10, 14]) x.writeInt32LE(m(x.readInt32LE(i + o)), i + o); db.extra.set("club_comp_history.dat", x); }
-  if (nh) { const x = Buffer.from(nh); for (let i = 0; i + 26 <= x.length; i += 26) for (const o of [10, 14, 18, 22]) x.writeInt32LE(m(x.readInt32LE(i + o)), i + o); db.extra.set("nation_comp_history.dat", x); }
-  if (sh) { const x = Buffer.from(sh); for (let i = 0; i + HIST_SIZE <= x.length; i += HIST_SIZE) x.writeInt32LE(m(x.readInt32LE(i + 10)), i + 10); db.extra.set(HIST_FILE, x); }
+  follow(db, dir, "club", m);   // rivals, winners, seconds, thirds and hosts of the histories, careers
   const backup = db.save() ?? "";
   const notes = [`Club "${name}" deleted. The clubs after it and the ${db.nNat} national teams moved down by one number.`];
   // the name stays in euro.cfg only if it was listed
@@ -241,20 +240,34 @@ export function setupLines(dir: string): { lines: SetupFormLine[]; types: Record
   }
   return { lines: out, types };
 }
-/** replaces all the data lines of player_setup.cfg by `lines` (comments stay); the game and DB Tool read quoted fields, dates after them */
+/**
+ * Makes `lines` the data lines of player_setup.cfg. A line that did not change stays exactly as it is in the file, in its place, whatever its type;
+ * comments and empty lines stay too. A changed line takes the place of the old one and keeps what the form does not show (the number at the end of some injuries).
+ * A new line goes after the last one of its type.
+ */
 export function setupWrite(dir: string, lines: { type: string; fields: string[] }[]): { ok: boolean; count: number } {
   noJournal(dir); const p = path.join(dir, SETUP);
   if (!fs.existsSync(p)) throw new CMError("player_setup.cfg is not in the database folder");
-  const text = fs.readFileSync(p, "latin1"), nl = text.includes("\r\n") ? "\r\n" : "\n", src = text.split(/\r?\n/);
-  const first = src.findIndex(l => l.startsWith('"')); let last = -1; src.forEach((l, i) => { if (l.startsWith('"')) last = i; });
+  const text = fs.readFileSync(p, "latin1"), nl = text.includes("\r\n") ? "\r\n" : "\n", src = text.split(/\r?\n/), { lines: old, types } = setupLines(dir);
+  const shown = (l: { type: string; fields: string[] }) => { const n = types[l.type]?.length ?? l.fields.length; return Array.from({ length: n }, (_, i) => String(l.fields[i] ?? "").trim()); };
+  const key = (l: { type: string; fields: string[] }) => [l.type, ...shown(l)].join("\0"), left = new Map<string, number>();
+  for (const l of lines) left.set(key(l), (left.get(key(l)) ?? 0) + 1);
+  const out: (string | null)[] = [...src], gone: { at: number; line: SetupFormLine }[] = []; let at = -1;
+  for (const l of old) { at = src.findIndex((x, i) => i > at && x.startsWith('"')); const n = left.get(key(l)) ?? 0; if (n) left.set(key(l), n - 1); else { gone.push({ at, line: l }); out[at] = null; } }
+  const end = at, after = new Map<number, string[]>();
   const quoted = new Set(["First name", "Common name", "Second name", "Club", "Injury", "Loan to", "To club"]);
-  const body = lines.map(l => {
-    const cols = setupLines(dir).types[l.type]; if (!cols) throw new CMError(`unknown line type ${l.type}`);
-    if (/[^\x00-\xff"]|"/.test(l.fields.join(""))) throw new CMError("quotes and letters outside the game's 8-bit text cannot be used");
-    const parts = [`"${l.type}"`]; cols.forEach((c, i) => { const v = (l.fields[i] ?? "").trim(); parts.push(quoted.has(c) ? `"${v}"` : v); });
-    return parts.join(" ").trimEnd();
-  });
-  const out = first < 0 ? src.concat(body) : src.slice(0, first).concat(body, src.slice(last + 1));
-  fs.writeFileSync(p, out.join(nl), "latin1");
-  return { ok: true, count: body.length };
+  for (const l of lines) {
+    const n = left.get(key(l)) ?? 0; if (!n) continue; left.set(key(l), n - 1);
+    const cols = types[l.type]; if (!cols) throw new CMError(`unknown line type ${l.type}`);
+    const now = shown(l); if (/[^\x00-\xff"]|"/.test(now.join(""))) throw new CMError("quotes and letters outside the game's 8-bit text cannot be used");
+    // the old line that this one was: the same person, or no more than two fields are other
+    const was = gone.findIndex(g => g.line.type === l.type && (() => { const w = shown(g.line), other = w.filter((x, i) => x !== now[i]).length; return other <= 2 || w.slice(0, 3).every((x, i) => x === now[i]); })());
+    const extra = was >= 0 ? gone[was].line.fields.slice(cols.length) : [];
+    const made = [`"${l.type}"`, ...cols.map((c, i) => quoted.has(c) ? `"${now[i]}"` : now[i]), ...extra].join(" ").trimEnd();
+    if (was >= 0) { out[gone[was].at] = made; gone.splice(was, 1); continue; }
+    let last = -1; src.forEach((x, i) => { if (x.startsWith(`"${l.type}"`)) last = i; }); if (last < 0) last = end >= 0 ? end : src.length - 1;
+    after.set(last, [...(after.get(last) ?? []), made]);
+  }
+  fs.writeFileSync(p, out.flatMap((x, i) => [...(x === null ? [] : [x]), ...(after.get(i) ?? [])]).join(nl), "latin1");
+  return { ok: true, count: lines.length };
 }

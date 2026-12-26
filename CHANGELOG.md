@@ -1,5 +1,22 @@
 # Changelog
 
+## 3.0
+- **New, League Sizes (Tools):** the leagues of a nation can have the numbers of clubs of 1980-81. Tick a nation, see which clubs go up and down, and make the change. Undo brings it back, and without the tick the nation gets the sizes of the game again.
+  - England: Premier 22 (20 in the game), First 22 (24), Conference 20 (22).
+  - Greece: A 18 (14), B 20 (14).
+  - Italy: Serie A 16 (18). Its first season is drawn by the game and has not the real fixtures of 2001-02, which are made for 18 clubs.
+  - Russia: Premier 18 (16), First 24 (18). For the Soviet Union of Old Nations.
+  - Croatia: First 18 (16). For Yugoslavia of Old Nations.
+  - The dates of the rounds are new where a league has more rounds, and the national cups take the right number of clubs.
+  - The change of the exe waits with the others and goes in with Make Game Exe. The exe gets no new section: every change stands in the place of the old code of the same league.
+- Swap Nation, Old Nations, Validate Database and the list of leagues know the new sizes. The order does not matter.
+- **Fixed, Delete City:** the referees now follow. In 2.9 and older, the city of every referee whose city stood after the deleted one became the next city of the list (up to 2,833 referees of 3.9.68). Referees of the deleted city have no city.
+- **Fixed, Delete Club:** the clubs in third place in the history of the competitions now follow. 3.9.68 has none, but newer databases do (about 6,560 in October 2026 Data Update).
+- **Fixed, Delete Stadium:** the second stadium of the clubs now follows (217 clubs in October 2026 Data Update, 21 in 70-71).
+- **Fixed, Setup File and deleting people:** lines of player_setup.cfg that did not change stay exactly as they were, with the number at the end of 30 injuries, and so do the comments. A file with other kinds of lines (PRESET_TACTICS, ARSE, DRUGS, RETIREMENT and others) no longer stops with "unknown line type".
+- If you deleted a city, a club or a stadium with an older version, take the backup of that change from the time before it, or check the places above.
+- Shared library cm0102-core 2.3.
+
 ## 2.9
 - **New, Old Nations (Tools):** Soviet Union, West Germany, East Germany, Czechoslovakia, Yugoslavia and Zaire come back with one click each, or all together. Everything is shown first, and Undo brings it all back in one step.
   - Russia becomes the Soviet Union, Germany West Germany, the Czech Republic Czechoslovakia and DR Congo Zaire. The titles of the national teams go by year: the World Cup of 1974 belongs to West Germany, the European Championship of 1996 to Germany.

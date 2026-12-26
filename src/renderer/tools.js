@@ -249,6 +249,30 @@
         setTimeout(async () => { if ((await ask("The Old Nations Are Ready", T("In the database: {0}. The game needs a new exe for them.", reports.map(r => r.nation).join(", ")), ["Make Game Exe…", "Later"])) === 0) A.newExe(); }); return true;
       } });
   }
+  // ---------------------------------------------------------------- League Sizes
+  A.leagueSizes = guard(async () => {
+    if (!(await ready())) return; const l = await call("sizeChoices", st.dir), ticks = [];
+    const line = c => {
+      const on = h("input", { type: "checkbox", checked: c.on, disabled: !!c.why }); on.onchange = () => d.say(""); ticks.push({ c, on });
+      const rows = c.divisions.filter(x => x.size !== null).map(x => h("tr", { class: x.size === x.normal ? "" : "changed" }, h("td", { text: x.name }), h("td", { text: num(x.game) }), h("td", { text: num(x.size) })));
+      return h("div", { class: "oldnation" + (c.why ? " off" : "") }, h("label", { class: "nocap oldhead" }, on, h("b", { text: c.nation }), h("em", { text: T(c.on ? "Now: Sizes Of 1980-81" : "Now: Sizes Of The Game") })), c.why ? h("p", { class: "note", text: say(c.why) }) : null,
+        h("table", { class: "sizes" }, h("thead", {}, h("tr", {}, h("th", { text: T("Division") }), h("th", { text: T("Game") }), h("th", { text: "1980-81" }))), h("tbody", {}, ...rows)));
+    };
+    const d = dialog({ title: "League Sizes", big: true, ok: "Show What Changes…", text: T("Tick the nations that should play with the numbers of clubs of 1980-81. Without the tick a nation plays with the numbers of the game. The best clubs go up and the weakest go down, no more than needed. You see everything first, and Undo brings it back."), body: h("div", { class: "oldnations" }, ...l.map(line)),
+      run: async () => { const list = ticks.filter(t => !t.c.why && t.on.checked !== t.c.on).map(t => ({ place: t.c.place, on: t.on.checked })); if (!list.length) throw new Error(T("Nothing is different: tick a nation, or take a tick away.")); const p = await call("previewSizes", st.dir, list); setTimeout(() => sizePlan(list, p)); return true; } });
+  });
+  function sizePlan(list, reports) {
+    const side = r => {
+      const pairs = new Map(); for (const m of r.moves) { const k = `${m.from} → ${m.to}`; if (!pairs.has(k)) pairs.set(k, []); pairs.get(k).push(m.club); }
+      return h("div", { class: "swapside" }, h("h2", { text: r.nation }), h("p", { class: "note", text: r.divisions.filter(x => x.before !== x.after).map(x => `${x.name}: ${num(x.before)} → ${num(x.after)}`).join(", ") || T("The divisions have these numbers of clubs already. Only the game exe changes.") }),
+        pairs.size ? h("div", { class: "swapcols" }, ...[...pairs].map(([k, clubs]) => clubList(k, clubs))) : null);
+    };
+    dialog({ title: "League Sizes", big: true, ok: "Make The Change", text: T("After this the database needs its own game exe: with the original one these leagues do not start. Make it once, when all your changes are done (Tools > Make Game Exe)."), body: h("div", { class: "swapbox" }, ...reports.map(side)),
+      run: async () => {
+        await APP.write(reports.map(r => r.nation).join(", "), "sizesApply", list); APP.forget(); await APP.refresh(); msg(T("The leagues have their new sizes."));
+        setTimeout(async () => { if ((await ask("The Leagues Are Ready", T("Changed: {0}. The game needs a new exe for them. Start a new game with it.", reports.map(r => r.nation).join(", ")), ["Make Game Exe…", "Later"])) === 0) A.newExe(); }); return true;
+      } });
+  }
   A.oldClubs = guard(async () => {
     if (!(await ready())) return; const all = await call("clubsWithoutNation", st.dir); if (!all.length) return dialog({ title: "Clubs Without A Nation", text: T("Every club of this database has a nation.") });
     const WHY = { titles: "Its Titles", stadium: "Its Stadium", people: "Its Players", "": "" }, marks = new Set(), chosen = new Map(), box = h("div", { class: "oldclubs" }), q = h("input", { placeholder: T("Search…"), spellcheck: false }), kind = h("select", {}, ...[["titles", T("With Titles")], ["known", T("With A Suggested Nation")], ["all", T("All")]].map(([v, t]) => h("option", { value: v, text: t }))), nation = UI.pick("nation", "", { placeholder: T("The Suggested One") }), foot = h("p", { class: "note" });
@@ -308,7 +332,7 @@
   // ---------------------------------------------------------------- the game exe
   A.newExe = guard(async () => {
     if (!(await ready())) return; const s = await call("exeSettings", st.dir), KN = { nation: "Nation", club: "Club", comp: "Competition", award: "Award", colour: "Colour", continent: "Continent" };
-    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(/^swap/.test(p.id) ? "Swap" : "European Cups"), b: say(p.note), c: "" }))];
+    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(/^swap/.test(p.id) ? "Swap" : /^league-size/.test(p.id) ? "League Sizes" : "European Cups"), b: say(p.note), c: "" }))];
     dialog({ title: "Make Game Exe", big: list.length > 0, text: T(list.length ? "The game looks for nations, clubs and competitions by name. The new exe is the original one with all the names below changed, next to the Data folder. The original cm0102.exe does not change." : "No name that the game looks for is changed: this database plays with the original cm0102.exe."),
       body: list.length ? UI.table([{ label: "What", get: r => r.a }, { label: "Original Name", get: r => r.b }, { label: "New Name", get: r => r.c }], list) : null, fields: [{ key: "exe", label: "Name Of The New Exe", value: s.exe || "My Game.exe" }, { key: "base", label: "Original cm0102.exe (3.9.68)", type: "path", filters: EXE, value: s.base }], ok: "Make Exe",
       run: async v => { const r = await callAs("", "makeExe", st.dir, v.exe, v.base || undefined); await APP.state(); return [T("Ready: {0}", r.file), T("Patches and another start year go on this exe afterwards, with CM Patch Manager and CM Start Year."), notes(r.notes.filter(n => !/^\w+ ".*" (?:→|->) ".*"/.test(n)))].filter(Boolean).join("\n"); } });

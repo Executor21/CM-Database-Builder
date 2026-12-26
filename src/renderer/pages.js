@@ -247,7 +247,7 @@
     } })) : [{ label: "Text", draw(_, F) { area(F, p.file, p.text, "text", /^euro\.cfg$/i.test(p.file) ? "Every * line is a European nation with its English name, followed by its clubs. A wrong line makes the game hang at its start, so it is checked when you save." : /^events_/i.test(p.file) ? "The texts of the match commentary. A wrong line can stop a match." : "The game reads this file when a new game starts."); } }]),
     save: async (p, ch, all) => {
       if (!p.setup) return APP.callSave("cfgWrite", p.file, p.crlf ? ch.text.replace(/\n/g, "\r\n") : ch.text);
-      const lines = Object.entries(p.setup.types).flatMap(([type, cols]) => (("setup:" + type) in all ? all["setup:" + type].map(l => ({ type, fields: cols.map((_, i) => l["f" + i]) })).filter(l => l.fields.some(x => String(x).trim())) : p.setup.lines.filter(l => l.type === type).map(l => ({ type, fields: l.fields }))));
+      const lines = Object.entries(p.setup.types).flatMap(([type, cols]) => (("setup:" + type) in all ? all["setup:" + type].map(l => ({ type, fields: cols.map((_, i) => l["f" + i] ?? "") })).filter(l => l.fields.some(x => String(x).trim())) : p.setup.lines.filter(l => l.type === type).map(l => ({ type, fields: l.fields })))).concat(p.setup.lines.filter(l => !p.setup.types[l.type]).map(l => ({ type: l.type, fields: l.fields })));
       return APP.callSave("setupWrite", lines);
     },
   };

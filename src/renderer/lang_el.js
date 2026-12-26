@@ -1,5 +1,16 @@
 // Greek texts of the window. The key is the English text; {0}, {1} are filled in.
 window.LANG_EL = {
+  "League Sizes": "Μεγέθη Πρωταθλημάτων",
+  "Now: Sizes Of 1980-81": "Τώρα: Μεγέθη Του 1980-81",
+  "Now: Sizes Of The Game": "Τώρα: Μεγέθη Του Παιχνιδιού",
+  "Game": "Παιχνίδι",
+  "Tick the nations that should play with the numbers of clubs of 1980-81. Without the tick a nation plays with the numbers of the game. The best clubs go up and the weakest go down, no more than needed. You see everything first, and Undo brings it back.": "Τσέκαρε τις χώρες που θα παίζουν με τον αριθμό ομάδων του 1980-81. Χωρίς το τσεκ η χώρα παίζει με τους αριθμούς του παιχνιδιού. Οι καλύτερες ομάδες ανεβαίνουν και οι πιο αδύναμες πέφτουν, όσες χρειάζονται. Πρώτα τα βλέπεις όλα, και η Αναίρεση τα φέρνει πίσω.",
+  "Nothing is different: tick a nation, or take a tick away.": "Δεν άλλαξε τίποτα: τσέκαρε μια χώρα ή βγάλε ένα τσεκ.",
+  "The divisions have these numbers of clubs already. Only the game exe changes.": "Οι κατηγορίες έχουν ήδη αυτούς τους αριθμούς ομάδων. Αλλάζει μόνο το exe του παιχνιδιού.",
+  "After this the database needs its own game exe: with the original one these leagues do not start. Make it once, when all your changes are done (Tools > Make Game Exe).": "Μετά από αυτό η βάση χρειάζεται δικό της exe: με το αρχικό αυτά τα πρωταθλήματα δεν ξεκινούν. Φτιάξε το μία φορά, όταν τελειώσεις με όλες τις αλλαγές (Εργαλεία > Δημιουργία Exe).",
+  "The leagues have their new sizes.": "Τα πρωταθλήματα έχουν τα νέα τους μεγέθη.",
+  "The Leagues Are Ready": "Τα Πρωταθλήματα Είναι Έτοιμα",
+  "Changed: {0}. The game needs a new exe for them. Start a new game with it.": "Άλλαξαν: {0}. Το παιχνίδι θέλει νέο exe για αυτά. Ξεκίνα με αυτό νέο παιχνίδι.",
   "Old Nations": "Παλιές Χώρες",
   "Clubs Without A Nation": "Ομάδες Χωρίς Χώρα",
   "Only Clubs Without A Nation": "Μόνο Ομάδες Χωρίς Χώρα",

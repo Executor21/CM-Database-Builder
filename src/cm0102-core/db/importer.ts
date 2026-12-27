@@ -4,6 +4,9 @@ import { dateGet, dateSet, parseDate } from "./dates";
 import { encodeText, canEncodeCp } from "./text";
 import * as S from "./schema";
 import { progress } from "./progress";
+import { FilePairs } from "./fileids";
+import { moveAllLinks } from "./links";
+import { divisionProblems } from "./rules";
 
 export type ImportKind = "players" | "nonplayers" | "staff" | "clubs";
 export type InRow = Record<string, string>;
@@ -28,6 +31,7 @@ export interface Plan {
   duplicates: DupGroup[];
   dupSkipped: number;
   unknown: Map<string, { label: string; value: string; rows: number[] }>;
+  notes?: string[];
 }
 
 export interface DupRow { row: number; summary: string; kept: boolean }
@@ -39,6 +43,8 @@ export interface ImportOptions {
   autoFix?: boolean;
   /** ignore the staff_id column: every row creates a new person (for filling a blank database from an export) */
   ignoreStaffId?: boolean;
+  /** the numbers of people in the file (staff_id, pref_...) are those of another database */
+  otherNumbers?: boolean;
   /** rows that still have an error are left out and listed, instead of blocking the whole import */
   skipInvalid?: boolean;
   fallbackNation?: string;      // used when a new person has no nation and no club to take it from
@@ -62,7 +68,7 @@ const squash = (x: string) => x.replace(/(.)\1+/g, "$1");
 const ODD = /[^a-z0-9 \-.'&,()]/;
 const fuzzyCache = new WeakMap<Map<string, number>, { odd: [RegExp, number][]; byKey: Map<string, number> }>();
 /** names with unknown characters on either side ("Br?ndbyernes" vs "Brondbyernes", "Weiß" vs "Weis") - must be unambiguous */
-export function fuzzyFind(lookup: Map<string, number>, name: string): number | undefined {
+export function fuzzyFind(lookup: Map<string, number>, name: string, guess = true): number | undefined {
   let c = fuzzyCache.get(lookup);
   if (!c) {
     c = { odd: [], byKey: new Map() };
@@ -81,6 +87,7 @@ export function fuzzyFind(lookup: Map<string, number>, name: string): number | u
     for (const [k, id] of lookup) if (re.test(k)) found.add(id);
   }
   if (found.size === 0) {
+    if (!guess) return undefined;
     // last resort: a very small number of edits (names degraded by other tools: d->o, thorn->y, ae->a ...), unique best match only
     const maxD = n.length >= 12 ? 2 : 1;
     let best = 99, bestIds = new Set<number>();
@@ -109,13 +116,18 @@ export function editDistance(a: string, b: string, max: number): number {
   return prev[b.length];
 }
 const looseCache = new WeakMap<Map<string, number>, Map<string, number>>();
+let curPairs: { club?: FilePairs; nation?: FilePairs; comp?: FilePairs } = {};
 let curRow = 0, curAliases: Record<string, string> = {}, curUnknown: Plan["unknown"] | null = null;
-function resolveFk(db: Database, row: InRow, base: string, lookup: Map<string, number>, label: string): number | null {
+function resolveFk(db: Database, row: InRow, base: string, lookup: Map<string, number>, label: string, current?: number): number | null {
   const idv = row[base + "_id"] ?? "";
   let name = row[base] ?? "";
   const alias = name !== "" ? curAliases[`${label}|${norm(name)}`] : undefined;
   if (alias !== undefined) name = alias;
-  if (idv !== "") return toInt(idv, base + "_id");
+  if (idv !== "") {
+    const id = toInt(idv, base + "_id"), pairs = label === "club" ? curPairs.club : curPairs.nation;
+    const use = !pairs || name === "" ? id : alias !== undefined && pairs.pick(id, row[base], undefined) === null ? null : alias !== undefined ? id : pairs.pick(id, name, current);
+    if (use !== null) return use;
+  }
   if (name === "") return null;
   if (["-", "(none)", "none", "free agent"].includes(name.toLowerCase())) {
     const nv = NONE_VALUE[base];
@@ -123,13 +135,20 @@ function resolveFk(db: Database, row: InRow, base: string, lookup: Map<string, n
     return nv;
   }
   let v = lookup.get(norm(name));
+  if (v !== undefined && label === "club") {   // several clubs with this name: the name alone does not say which
+    const same = db.clubsNamed(name);
+    if (same.length > 1) {
+      if (current !== undefined && same.includes(current)) return current;
+      throw new CMError(`${same.length} clubs are called "${name}": write the club_id (${same.slice(0, 6).map(c => `${c} ${db.nationName(clubNation(db, c))}`).join(", ")})`);
+    }
+  }
   if (v === undefined) {
     // fallback: compare only letters/digits (names with odd characters); must be unambiguous
     let m = looseCache.get(lookup);
     if (!m) { m = new Map(); for (const [k, id] of lookup) { const lk = loose(k); if (!m.has(lk)) m.set(lk, id); else if (m.get(lk) !== id) m.set(lk, -999); } looseCache.set(lookup, m); }
     const lv = m.get(loose(name));
     if (lv !== undefined && lv !== -999) v = lv;
-    else if (lv === undefined) v = fuzzyFind(lookup, name);
+    else if (lv === undefined) v = fuzzyFind(lookup, name, !(label === "club" && curPairs.club?.other));   // a file of another database has clubs that are not here: "Ellon United" is not "Alton United"
   }
   if (v === undefined) {
     if (curUnknown) {
@@ -205,9 +224,8 @@ function planExisting(db: Database, kind: ImportKind, row: InRow, sid: number, d
 
   for (const [base, off, lookup, lab] of [["nation1", S.S_NATION1, db.nationId, "nation"], ["nation2", S.S_NATION2, db.nationId, "nation"],
     ["club", S.S_CLUB, db.clubId, "club"]] as [string, number, Map<string, number>, string][]) {
-    const v = resolveFk(db, row, base, lookup, lab);
+    const old = db.sbuf.readInt32LE(o + off), v = resolveFk(db, row, base, lookup, lab, old);
     if (v === null) continue;
-    const old = db.sbuf.readInt32LE(o + off);
     if (!checkFk(db, base, v, old)) continue;
     ch.push(setChange(base + "_id", old, v, "i", sb, o + off));
   }
@@ -222,6 +240,10 @@ function planExisting(db: Database, kind: ImportKind, row: InRow, sid: number, d
   const effClub = newClub ?? db.sbuf.readInt32LE(o + S.S_CLUB), effJob = newJob ?? db.sbuf.readInt8(o + S.S_JOB_CLUB);
   if (effClub >= 0 && (newClub !== undefined || newJob !== undefined) && !(effJob >= 1 && effJob <= 17))
     throw new CMError(`club_job must be set (1..17) for a person who belongs to a club (now ${effJob})`);
+  if (newJob !== undefined && newJob >= 11 && newJob <= 15 && po < 0)
+    throw new CMError(`job ${newJob} is for people with player data, and this person has none: use "Change role", which adds it`);
+  if (kind === "staff" && effClub >= 0 && newJob !== undefined && newJob !== 11 && !db.hasNp(sid))
+    throw new CMError(`job ${newJob} is for people with staff data, and this person has none: use "Change role", which adds it`);
   if (kind === "players" && effClub >= 0 && ![11, 12, 13, 14, 15].includes(effJob) && newJob !== undefined && !db.hasNp(sid))
     throw new CMError(`a player needs a player job (11..15), not ${effJob}: to make him staff use "Change role", which adds his staff data`);
 
@@ -400,6 +422,7 @@ function prepareNew(db: Database, kind: ImportKind, row0: InRow, futureSid: numb
   // a player row with a staff job (e.g. a Coach who also has player data, as in the SI databases): created with
   // player data and staff data, so that he can work as a coach and still sign as a player
   if (person === "player" && job !== -1 && !(job >= 1 && job <= 17)) throw new CMError(`a player needs a job 1..17 (11 = player), not ${job}`);
+  if (person === "nonplayer" && cl >= 0 && job === S.JOB_PLAYER) throw new CMError("a new non-player cannot have job 11 (player): import players from the Players sheet");
   if (cl >= 0 && !(job >= 1 && job <= 17)) throw new CMError("club_job (1..17) is required for a new non-player who joins a club");
   const spec: CreateSpec = { row, person, nation1: nat, nation2: n2, club: cl, job: cl >= 0 ? job : (person === "player" ? (job >= 1 && job <= 17 ? job : S.JOB_PLAYER) : -1), dob, first, second, common, futureSid };
   // validate every numeric column on a record that already has the defaults
@@ -408,6 +431,24 @@ function prepareNew(db: Database, kind: ImportKind, row0: InRow, futureSid: numb
   const rec = person === "player" ? defaultPlayer(0) : defaultNonPlayer(0);   // built once (not once per column)
   numChanges(row, person === "player" ? S.PLAYER_FIELDS : S.NONPLAYER_FIELDS, () => rec, 0);
   return spec;
+}
+
+const rowName = (r: InRow) => (r.common_name || `${r.first_name ?? ""} ${r.second_name ?? ""}`).trim();
+const nameFits = (db: Database, r: InRow, sid: number): boolean => {
+  const o = db.so(sid), full = norm(`${db.nameText("first", db.sbuf.readInt32LE(o + S.S_FIRST))} ${db.nameText("second", db.sbuf.readInt32LE(o + S.S_SECOND))}`), common = norm(db.nameText("common", db.sbuf.readInt32LE(o + S.S_COMMON)));
+  return (!!r.common_name && norm(r.common_name) === common) || (!!(r.first_name || r.second_name) && norm(`${r.first_name ?? ""} ${r.second_name ?? ""}`) === full);
+};
+const dobFits = (db: Database, r: InRow, sid: number): boolean => { try { const d = parseDate(r.dob ?? ""); return !!d && d === dateGet(db.sbuf, db.so(sid) + S.S_DOB); } catch { return false; } };
+const samePerson = (db: Database, r: InRow, sid: number): boolean => nameFits(db, r, sid) && (dobFits(db, r, sid) || !(r.dob ?? ""));
+/** Are the staff_ids of the file those of another database? Yes when many of them have another name AND another date of birth here. */
+export function staffIdsOfAnother(db: Database, rows: InRow[]): boolean {
+  let seen = 0, other = 0;
+  for (const r of rows) {
+    if (!/^\d+$/.test(r.staff_id ?? "") || !(r.dob ?? "") || !rowName(r)) continue;
+    const id = parseInt(r.staff_id, 10); if (id >= db.nStaff) continue;
+    seen++; if (!nameFits(db, r, id) && !dobFits(db, r, id)) other++;
+  }
+  return other >= 3 && other > seen * 0.1;
 }
 
 /** Groups of rows of the file that describe the same person: same staff_id, or same name + date of birth + nation. */
@@ -438,8 +479,16 @@ function rowSummary(r: InRow): string {
 export function planPeople(db: Database, kind: ImportKind, rows: InRow[], opt: ImportOptions): Plan {
   const plan: Plan = { changes: [], creates: [], clubEdits: [], errors: [], fixes: {}, skipped: [], rowErrors: new Map(), rowFixes: new Map(), touched: new Set(), sim: new Map(), duplicates: [], dupSkipped: 0, unknown: new Map() };
   curAliases = opt.aliases ?? {}; curUnknown = plan.unknown;
+  curPairs = { club: new FilePairs("club", rows, ["club"], id => [db.clubName(id), id < db.nDom ? db.clubShort[id] ?? "" : ""], db.clubId), nation: new FilePairs("nation", rows, ["nation1", "nation2"], id => [db.nationName(id)], db.nationId) };
+  const useIds = !(opt.ignoreStaffId && opt.allowCreate && kind !== "staff"), fromOther = useIds && staffIdsOfAnother(db, rows), otherNumbers = opt.otherNumbers || !useIds || fromOther;
+  let prefsLeft = 0, byName = 0;
+  if (kind === "nonplayers") rows = rows.map(r => {   // a manager's preferred player of each position is a staff_id too
+    let c: InRow | null = null;
+    for (const f of S.NP_PREF_NAMES) { const v = (r[f] ?? "").trim(); if (!/^\d+(\.0+)?$/.test(v) || (!otherNumbers && parseInt(v, 10) < db.nStaff)) continue; c ??= { ...r }; c[f] = ""; prefsLeft++; }
+    return c ?? r;
+  });
   const seen = new Set<number>();
-  const nameIdx = opt.matchByName ? personIndex(db, kind) : null;
+  const nameIdx = opt.matchByName && kind !== "staff" ? personIndex(db, kind) : null;
   let playerIdx: Map<string, number[]> | null = null;
   plan.duplicates = findFileDuplicates(db, kind, rows, opt);
   const dupSkip = new Set<number>(opt.skipRows ?? plan.duplicates.flatMap(g => g.rows.slice(1).map(r => r.row)));
@@ -503,8 +552,12 @@ export function planPeople(db: Database, kind: ImportKind, rows: InRow[], opt: I
           if (!opt.allowCreate || kind === "staff") throw new CMError(`staff_id ${sid} does not exist` + (kind === "staff" ? "" : " (enable \"create new people\" to add it as a new person)"));
           sid = null; // unknown staff_id -> create as a new person (gets the next free id)
           unknownId = true;
+        } else if (fromOther && !samePerson(db, row, sid)) {   // the number belongs to somebody else here
+          if (!nameIdx) throw new CMError(`staff_id ${sid} is ${db.fullName(sid)} in this database, not ${rowName(row)}: the file comes from another database` + (kind === "staff" ? "" : ` (turn on "Match by name + date of birth", or choose "Add as new")`));
+          sid = null; byName++;
         }
-      } else if (opt.matchByName && kind !== "staff") {
+      }
+      if (sid === null && nameIdx && !unknownId) {
         let d = "";
         try { d = parseDate(row.dob ?? ""); } catch { d = ""; }
         const keys: string[] = [];
@@ -560,6 +613,9 @@ export function planPeople(db: Database, kind: ImportKind, rows: InRow[], opt: I
       } else throw e;
     }
   });
+  plan.notes = [...curPairs.club!.notes("club"), ...curPairs.nation!.notes("nation"),
+    ...(byName ? [`${byName} rows: the staff_id of the file belongs to somebody else in this database, so the person was looked up by name and date of birth.`] : []),
+    ...(prefsLeft ? [`${prefsLeft} preferred players of managers were left out: their numbers are not those of this database.`] : [])];
   // roster capacity: every person we move / add must still fit
   const moved = new Set<number>();
   for (const c of plan.changes) if (c.ch.some(x => x.name === "club_id" || x.name === "club_job")) moved.add(c.id);
@@ -592,16 +648,20 @@ export function planPeople(db: Database, kind: ImportKind, rows: InRow[], opt: I
 export function planClubs(db: Database, rows: InRow[]): Plan {
   const plan: Plan = { changes: [], creates: [], clubEdits: [], errors: [], fixes: {}, skipped: [], rowErrors: new Map(), rowFixes: new Map(), touched: new Set(), sim: new Map(), duplicates: [], dupSkipped: 0, unknown: new Map() };
   curAliases = {}; curUnknown = plan.unknown;
+  const clubs = new FilePairs("club", rows.map(r => ({ club_id: r.club_id ?? "", club: r.long_name ?? "" })), ["club"], id => [db.clubName(id), id < db.nDom ? db.clubShort[id] ?? "" : ""], db.clubId);
+  const comps = new FilePairs("division", rows, ["division", "last_division", "reserve_division"], id => [db.compName(id)], db.compId);
   const seen = new Set<number>();
   const cb = () => db.cbuf;
   rows.forEach((row, i) => {
     const n = i + 2; curRow = n;
     try {
       let cid: number;
-      if ((row.club_id ?? "") !== "") cid = toInt(row.club_id, "club_id");
+      const given = (row.club_id ?? "") !== "" ? clubs.pick(toInt(row.club_id, "club_id"), row.long_name ?? "") : null;
+      if (given !== null) cid = given;
       else {
-        const v = db.clubId.get(norm(row.long_name ?? ""));
+        const v = db.clubId.get(norm(row.long_name ?? "")), same = db.clubsNamed(row.long_name ?? "");
         if (v === undefined) throw new CMError(`club "${row.long_name ?? ""}" not found`);
+        if (same.length > 1) throw new CMError(`${same.length} clubs are called "${row.long_name}": write the club_id (${same.slice(0, 6).join(", ")})`);
         cid = v;
       }
       if (!(cid >= 0 && cid < db.nDom)) throw new CMError(`club_id ${cid} does not exist`);
@@ -611,8 +671,9 @@ export function planClubs(db: Database, rows: InRow[]): Plan {
       const ch = numChanges(row, S.CLUB_FIELDS, cb, base);
       for (const [col, off] of [["division", S.C_DIV], ["last_division", S.C_LASTDIV], ["reserve_division", S.C_RESDIV]] as [string, number][]) {
         let v: number | null = null;
-        if ((row[col + "_id"] ?? "") !== "") v = toInt(row[col + "_id"], col + "_id");
-        else if ((row[col] ?? "") !== "") {
+        if ((row[col + "_id"] ?? "") !== "") v = comps.pick(toInt(row[col + "_id"], col + "_id"), row[col] ?? "", db.cbuf.readInt32LE(base + off));
+        if (v === null && (row[col] ?? "") === "") continue;
+        if (v !== null) { /* the number */ } else if ((row[col] ?? "") !== "") {
           const x = db.compId.get(norm(row[col]));
           if (x === undefined) throw new CMError(`${col} "${row[col]}" not found`);
           v = x;
@@ -635,6 +696,10 @@ export function planClubs(db: Database, rows: InRow[]): Plan {
       if (e instanceof CMError) { plan.errors.push(`row ${n}: ${e.message}`); plan.rowErrors.set(n, [{ msg: e.message, skipped: false }]); } else throw e;
     }
   });
+  plan.notes = [...clubs.notes("club"), ...comps.notes("division")];
+  // the leagues of the game have fixed sizes: what counts is how they stand after all rows
+  const moves = new Map<number, number>(); for (const e of plan.clubEdits) for (const c of e.ch) if (c.name === "division_id") moves.set(e.id, c.new as number);
+  for (const p of divisionProblems(db, moves)) plan.errors.push(p.text);
   return plan;
 }
 
@@ -650,6 +715,8 @@ function attachNonPlayers(db: Database, sids: number[]): void {
 }
 
 function createPeople(db: Database, plan: Plan): number[] {
+  // a link past the last person points to nobody; it must not start to point to one of the new people
+  moveAllLinks(db, "staff", v => v >= db.nStaff ? -1 : v);
   const ids: number[] = [];
   const stNew: Buffer[] = [], plNew: Buffer[] = [], npNew: Buffer[] = [], pfNew: Buffer[] = [];
   let ci = 0;

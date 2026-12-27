@@ -103,6 +103,7 @@ export function buildReport(db: Database, kind: ImportKind, plan: Plan, rowsRead
     duplicates: plan.duplicates.slice(0, 100000), dupSkipped: plan.dupSkipped,
     unknown: [...plan.unknown.values()].sort((a, b) => b.rows.length - a.rows.length).slice(0, 300).map(u => ({ key: `${u.label}|${norm(u.value)}`, label: u.label, value: u.value, count: u.rows.length, rows: u.rows.slice(0, 5), suggestions: suggestNames(db, u.label, u.value) })),
   };
+  rep.notes.push(...plan.notes ?? []);
   if (plan.errors.length > 500) rep.errors.push(`... and ${plan.errors.length - 500} more errors`);
   for (const e of edits.slice(0, PREVIEW_ROWS))
     rep.changes.push({ row: e.row, id: e.id, title: kind === "clubs" ? db.clubNames[e.id] : db.fullName(e.id), fields: e.ch.map(c => DATE_COLS.has(c.name) ? { name: c.name, old: dmy(String(c.old)), new: dmy(String(c.new)) } : { name: c.name, old: c.old, new: c.new }) });
@@ -196,7 +197,7 @@ export async function importPeople(dir: string, kind: "players" | "nonplayers", 
         if (pick >= 0) { used.add(pick); matched++; }
         row.staff_id = pick >= 0 ? String(pick) : "";
       });
-      opt.matchByName = false;
+      opt.matchByName = false; opt.otherNumbers = idMismatch > 0;
     }
     plan = planPeople(db, kind, rows, opt);
     rep = buildReport(db, kind, plan, rows.length);

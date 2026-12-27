@@ -161,10 +161,13 @@
   });
 
   // ---------------------------------------------------------------- import, export
+  const OTHER_DB = / \(turn on "Match by name.*$/;   // a hint about buttons of CM Database Tool: this window has its own
   const KINDS = [["players", "Players"], ["nonplayers", "Staff"], ["newclubs", "New Clubs"], ["clubs", "Clubs That Are There (Change)"], ["newnations", "New Nations"]];
   A.import = guard(async file => {
     if (!(await ready())) return; const isP = v => /players/.test(v.kind); let checked = "";
-    const errors = r => (r.errors ?? []).map(say).join("\n");
+    const errors = r => (r.errors ?? []).map(e => say(e.replace(OTHER_DB, ""))).join("\n");
+    // what the core says about numbers of another database; how many rows are new, change or are in the database already stands above it
+    const fileNotes = r => (r.notes ?? []).filter(n => !/^Only the first /.test(n)).map(n => n.replace(/^Merge: .*? are new and are added\.\s*/, "")).filter(Boolean).map(say);
     const d = dialog({ title: "Import From Excel / CSV", big: true, text: T("No file yet? Make Import File gives you one with the right columns and an explanation of each. Fill it in and come back here."), more: T("The first row has the names of the columns. An empty cell leaves the old value.\nThe whole file is checked first. With one wrong row nothing is written, and all wrong rows are listed."), ok: "Check And Import",
       fields: [{ key: "file", label: "File", type: "path", filters: XF, value: typeof file === "string" ? file : "" }, { key: "kind", label: "What Is In The File", type: "select", options: KINDS.map(([a, b]) => [a, T(b)]), value: st.tab === "clubs" ? "newclubs" : st.tab === "nation" ? "newnations" : st.staffKind }, { key: "mode", label: "People Who Are There Already", type: "select", show: isP, options: [["merge", T("Change Them, Add The Rest")], ["update", T("Change Them Only (By staff_id)")], ["new", T("Add All As New People")]] }],
       buttons: [{ label: "Make Import File…", run: async v => A.template(isP(v) ? v.kind : /nation/.test(v.kind) ? "nations" : "clubs") }],
@@ -173,9 +176,9 @@
         if (/^new/.test(v.kind)) { const r = await APP.write(label, v.kind === "newclubs" ? "importNewClubs" : "importNewNations", v.file); await APP.refresh(); return notes(r.notes); }
         const args = isP(v) ? ["importPeople", v.kind, v.file, v.mode] : ["importFile", "clubs", v.file, { allowCreate: false, matchByName: true, deriveFromValue: false }];
         const r = await callAs(label, args[0], st.dir, args[1], args[2], args[3], false);
-        if (!r.ok) throw new Error(T("Nothing was imported. Problems: {0}", num(r.errors.length)) + "\n" + errors(r) + (v.mode === "new" && isP(v) ? "\n" + T("If these people are in the database already, choose \"Change Them, Add The Rest\".") : ""));
+        if (!r.ok) throw new Error(T("Nothing was imported. Problems: {0}", num(r.errors.length)) + (v.mode === "update" && isP(v) && r.errors.some(e => OTHER_DB.test(e)) ? "\n" + T("The file comes from another database, where these staff_ids belong to other people. Choose \"Change Them, Add The Rest\", which looks at the name and the date of birth.") : "") + "\n" + errors(r) + (v.mode === "new" && isP(v) ? "\n" + T("If these people are in the database already, choose \"Change Them, Add The Rest\".") : ""));
         if (!r.rowsToCreate && !r.rowsToChange) return T("Nothing to do: the file matches the database ({0} rows).", num(r.rowsRead));
-        const text = [T("{0} rows were read: {1} are new and {2} change.", num(r.rowsRead), num(r.rowsToCreate), num(r.rowsToChange)), r.dupSkipped ? T("{0} duplicate rows are left out.", num(r.dupSkipped)) : "", r.ignoredColumns?.length ? T("Columns that are not used: {0}", r.ignoredColumns.join(", ")) : ""].filter(Boolean).join("\n");
+        const text = [T("{0} rows were read: {1} are new and {2} change.", num(r.rowsRead), num(r.rowsToCreate), num(r.rowsToChange)), r.dupSkipped ? T("{0} duplicate rows are left out.", num(r.dupSkipped)) : "", r.ignoredColumns?.length ? T("Columns that are not used: {0}", r.ignoredColumns.join(", ")) : "", ...fileNotes(r)].filter(Boolean).join("\n");
         if ((await ask("Import", text, ["Import", "Cancel"])) !== 0) return T("Nothing was imported.");
         const a = await APP.write(label, ...args, true); if (!a.ok) throw new Error(errors(a)); await APP.refresh(); return T("Imported.") + "\n" + text;
       } }); void checked; void d;

@@ -198,6 +198,15 @@ export class Database {
     if (cid >= this.nDom && cid < this.nDom + this.nNat) return decodeText(this.ncbuf, (cid - this.nDom) * S.CLUB_SIZE + S.C_NAME, 51);
     return "";
   }
+  private clubsBy: Map<string, number[]> | null = null;
+  /** every club with this long name, else every club with this short name */
+  clubsNamed(name: string): number[] {
+    if (!this.clubsBy) {
+      this.clubsBy = new Map();
+      for (const [k, l] of [["l", this.clubNames], ["s", this.clubShort]] as const) l.forEach((n, i) => { const x = k + norm(n), a = this.clubsBy!.get(x); if (a) a.push(i); else this.clubsBy!.set(x, [i]); });
+    }
+    return this.clubsBy.get("l" + norm(name)) ?? this.clubsBy.get("s" + norm(name)) ?? [];
+  }
   nationName(i: number): string { return i >= 0 && i < this.nations.length ? this.nations[i] : ""; }
   compName(i: number): string { return i >= 0 && i < this.comps.length ? this.comps[i] : ""; }
   clubBuf(cid: number): [Buffer, number] | null {

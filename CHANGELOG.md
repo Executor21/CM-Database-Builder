@@ -1,5 +1,17 @@
 # Changelog
 
+## 4.3
+Import From Excel / CSV put people in the wrong clubs when the file came from another database. This is corrected.
+- **Players and staff:** the numbers in the file (club_id, nation1_id, staff_id) are those of the database it came from. Now a number is used only when it fits the name beside it, else the name is used, and the window says so before anything is written.
+- A club that is not in your database is listed as an error, with its row. The program does not put the person in a club with a similar name.
+- **Change Them Only (By staff_id)** with a file of another database would have turned people into somebody else. The program now stops and tells you which choice to use.
+- **Preferred players of managers** are left out when their numbers are not those of your database.
+- **Clubs That Are There (Change):** clubs that go up and down between two divisions change places together. The import stops when a division would end with too few clubs for the game, or the English Conference with more than 22.
+- Several clubs with the same name: the program asks for the club_id and does not take the first one.
+- A job that needs player or staff data is refused when the person does not have it.
+- New people no longer inherit old links that pointed past the last person (CM 70-71 has 450).
+- Built on cm0102-core 3.0.
+
 ## 4.2
 The check of the database finds seven more things that can close the game. The causes were explained by the CM0102 Rust project (version 2.2).
 - **English Conference with more than 22 clubs:** the FA Cup has 22 places for them, writes over other clubs and stops at a round.

@@ -394,6 +394,14 @@ function personCards(db: Database, dir: string, groups: number[][]) {
       value: base.value, contract_end: base.contract_end, history: hc.get(s) ?? 0, player: !!pl, staff: !!np };
   }));
 }
+/** Gives the career lines of the people who go to the one who stays (`keepOf`). A season at a club that the other already has is not added again;
+ *  two lines of the same person for one season and club (a loan and then a transfer) both stay. Returns how many moved. */
+function moveCareer(h: HistRec[], keepOf: Map<number, number>): number {
+  const from = new Map<string, number>(), key = (s: number, r: HistRec) => s + "|" + r.year + "|" + r.club; let moved = 0;
+  for (const r of h) if (!keepOf.has(r.staff)) from.set(key(r.staff, r), r.staff);
+  for (const r of h) { const k = keepOf.get(r.staff); if (k === undefined) continue; const x = key(k, r), o = from.get(x); if (o !== undefined && o !== r.staff) continue; from.set(x, r.staff); r.staff = k; moved++; }
+  return moved;
+}
 /** keeps one person, moves the others' career history to them (if asked) and deletes the others */
 export function edMerge(dir: string, keep: number, remove: number[], moveHistory: boolean) {
   noJournal(dir);
@@ -401,11 +409,10 @@ export function edMerge(dir: string, keep: number, remove: number[], moveHistory
   const db = new Database(dir); healthy(db);
   let moved = 0, histIn: HistRec[] | undefined;
   if (moveHistory && hasHistory(db)) {
-    const h = readHistory(dir), years = new Set(h.filter(r => r.staff === keep).map(r => r.year + "|" + r.club));
-    for (const r of h) if (remove.includes(r.staff)) { if (!years.has(r.year + "|" + r.club)) { r.staff = keep; moved++; years.add(r.year + "|" + r.club); } }
+    const h = readHistory(dir); moved = moveCareer(h, new Map(remove.map(s => [s, keep])));
     if (moved) histIn = h;
   }
-  const r = edDelete(dir, remove, histIn);   // one backup for the whole merge
+  const r = edDelete(dir, remove, histIn, new Map(remove.map(s => [s, keep])));   // one backup for the whole merge
   return { ...r, moved };
 }
 
@@ -428,15 +435,10 @@ export function edMergeMany(dir: string, groups: number[][], which: number, move
   if (!remove.length) throw new CMError("nothing to merge");
   let moved = 0, histIn: HistRec[] | undefined;
   if (moveHistory && hasHistory(db)) {
-    const h = readHistory(dir), seen = new Set(h.map(r => r.staff + "|" + r.year + "|" + r.club));
-    for (const r of h) {
-      const k = keepOf.get(r.staff); if (k === undefined) continue;
-      const key = k + "|" + r.year + "|" + r.club;
-      if (!seen.has(key)) { r.staff = k; moved++; seen.add(key); }
-    }
+    const h = readHistory(dir); moved = moveCareer(h, keepOf);
     if (moved) histIn = h;
   }
-  const r = edDelete(dir, remove, histIn);   // one backup for the whole merge
+  const r = edDelete(dir, remove, histIn, keepOf);   // one backup for the whole merge
   return { ...r, moved, groups: groups.length - skipped, skipped };
 }
 

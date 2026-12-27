@@ -17,7 +17,8 @@
   UI.call = (fn, ...args) => UI.callAs("", fn, ...args);
   /** core messages: the common ones have a Greek text */
   UI.say = t => { t = String(t ?? "").replace(/^Error: /, ""); const full = /^(.*?): (\{"club".*\})$/s.exec(t); if (full) try { const j = JSON.parse(full[2]); return T("{0} has no free place for this job ({1}): {2}. Give one of them another job or club first.", j.club, T(j.job), j.holders.join(", ")); } catch { /* as it is */ }
-    if (!/^\w+\.\w/.test(t)) t = t.charAt(0).toUpperCase() + t.slice(1); if (UI.lang !== "el") return t; return t.split("\n").map(l => { for (const [re, by] of window.LANG_EL_PATTERNS) if (re.test(l)) return l.replace(re, by); return l; }).join("\n"); };
+    if (!/^\w+\.\w/.test(t)) t = t.charAt(0).toUpperCase() + t.slice(1); if (UI.lang !== "el") return t; const greek = l => { for (const [re, by] of window.LANG_EL_PATTERNS) if (re.test(l)) return l.replace(re, by); return null; };
+    return t.split("\n").map(l => { const row = /^row (\d+): (.*)$/i.exec(l), rest = row && greek(row[2]); return rest ? `Γραμμή ${row[1]}: ${rest}` : greek(l) ?? l; }).join("\n"); };
   /** a sentence as a title: every word with a capital; file names stay */
   UI.title = t => String(t).split(" ").map(w => (/^[a-z]\w*[._]\w/.test(w) ? w : w.replace(/^[("]?[a-zα-ωά-ώ]/, c => c.toUpperCase()))).join(" ");
   UI.plain = v => String(v ?? "").replace(/\s*\((?:id |#)\d+\)\s*$/, "");

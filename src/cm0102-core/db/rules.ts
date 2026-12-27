@@ -60,6 +60,22 @@ export function divisionMoveProblem(db: Database, club: number, from: number, to
   return null;
 }
 
+/** What is wrong with the divisions after all of these moves together (club -> new division). Clubs that change places are fine.
+ *  `clubs` = moves that can be left out to put it right. */
+export function divisionProblems(db: Database, moves: Map<number, number>): { text: string; clubs: number[] }[] {
+  const before = divisionCounts(db), after = new Map(before), out: { text: string; clubs: number[] }[] = [], old = (c: number) => db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_DIV);
+  for (const [c, to] of moves) { const from = old(c); if (from === to) continue; if (from >= 0) after.set(from, (after.get(from) ?? 0) - 1); if (to >= 0) after.set(to, (after.get(to) ?? 0) + 1); }
+  for (const id of new Set([...before.keys(), ...after.keys()])) {
+    const name = db.comps[id] ?? "", min = minClubs(name), was = before.get(id) ?? 0, now = after.get(id) ?? 0, own = CONFIG.originalName("comp", name);
+    if (min && now < min && now < was) out.push({ text: `${name} must keep at least ${min} clubs (the game cannot start a new game with fewer) - it would have ${now}`, clubs: [...moves].filter(([c, to]) => old(c) === id && to !== id).map(x => x[0]) });
+    const into = [...moves].filter(([c, to]) => to === id && old(c) !== id).map(x => x[0]);
+    if (own === "American Major League" && into.length) out.push({ text: `the game knows only its own 12 clubs in the American Major League - ${into.map(c => db.clubNames[c]).join(", ")} cannot be put there`, clubs: into });
+    if (own === "English Conference" && now > CONFERENCE_MAX && now > was) out.push({ text: `${name} can have at most ${CONFERENCE_MAX} clubs (the game stops with more) - it would have ${now}`, clubs: into });
+  }
+  return out;
+}
+export const CONFERENCE_MAX = 22;
+
 /** the names of the "code" keys of Bosman Edition (found by name by the game's code, no box at the load) that no record holds */
 export function codeNameProblems(have: NameSources): string[] {
   const sets = Object.fromEntries(Object.entries(have).map(([k, v]) => [k, new Set((v as string[]).map(n => low(CONFIG.originalName(k, String(n ?? "").trim()))))])) as Record<KeyKind, Set<string>>;

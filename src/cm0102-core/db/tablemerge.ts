@@ -12,7 +12,7 @@ import { dateGet } from "./dates";
 import { decodeText, encodeText } from "./text";
 import * as S from "./schema";
 import { progress } from "./progress";
-import { divisionCounts, divisionMoveProblem } from "./rules";
+import { divisionProblems } from "./rules";
 
 export type TableName = "clubs" | "nations" | "club_comps" | "nation_comps" | "stadiums" | "cities" | "officials" | "colours";
 export const TABLES: TableName[] = ["clubs", "nations", "club_comps", "nation_comps", "stadiums", "cities", "officials", "colours"];
@@ -73,11 +73,14 @@ export interface TableRow { key: string; name: string; status: "CHANGED" | "ONLY
 export interface TableCompare { table: TableName; same: number; changed: number; onlyA: number; onlyB: number; rows: TableRow[] }
 
 interface Side { db: Database; buf: Buffer; spec: Spec; keys: Map<string, number>; dup: Map<string, number> }
-function side(dir: string, table: TableName): Side {
+/** club names that stand more than once in one of the two databases: these clubs are paired by name and nation */
+function twice(...dirs: string[]): Set<string> { const out = new Set<string>(); for (const d of dirs) { const seen = new Set<string>(); for (const n of new Database(d).clubNames) { const k = norm(n); if (seen.has(k)) out.add(k); seen.add(k); } } return out; }
+function side(dir: string, table: TableName, both?: Set<string>): Side {
   const db = new Database(dir), spec = SPECS[table], buf = table === "clubs" ? db.cbuf : table === "nations" ? db.nbuf : load(dir, spec.file), cities = table === "stadiums" ? cityNames(dir) : [];
   const keys = new Map<string, number>(), dup = new Map<string, number>(), n = spec.count(db, buf);
   for (let i = 0; i < n; i++) {
     let k = spec.key(db, buf, i, cities);
+    if (both?.has(k)) k += "|" + norm(db.nationName(buf.readInt32LE(i * S.CLUB_SIZE + S.C_NATION)));
     const c = dup.get(k) ?? 0; dup.set(k, c + 1); if (c) k += "#" + c;     // clubs with the same name: the first with the first
     keys.set(k, i);
   }
@@ -87,7 +90,7 @@ function side(dir: string, table: TableName): Side {
 /** compares the table of the other database (A) with the current one (B) */
 export function compareTable(dirA: string, dirB: string, table: TableName): TableCompare {
   progress("collect", 0, 0, true);
-  const a = side(dirA, table), b = side(dirB, table), rows: TableRow[] = [];
+  const both = table === "clubs" ? twice(dirA, dirB) : undefined, a = side(dirA, table, both), b = side(dirB, table, both), rows: TableRow[] = [];
   let same = 0, changed = 0, onlyA = 0, onlyB = 0;
   for (const [k, ia] of a.keys) {
     const ib = b.keys.get(k);
@@ -140,6 +143,7 @@ export function mergeTable(dirA: string, dirB: string, table: TableName, keys: s
   const a = side(dirA, table), b = side(dirB, table);
   if (b.db.problems.length) throw new CMError("the database is damaged: " + b.db.problems.join("; "));
   const skipped: string[] = []; let updated = 0, fields = 0;
+  const stays = table === "clubs" && (!fieldsOnly || fieldsOnly.includes("division")) ? divisionsThatStay(a, b, cmp.rows.filter(r => r.status === "CHANGED" && (!want || want.has(r.key)))) : new Map<number, string>();
   for (const r of cmp.rows) {
     if (r.status !== "CHANGED" || (want && !want.has(r.key))) continue;
     let any = false;
@@ -157,8 +161,7 @@ export function mergeTable(dirA: string, dirB: string, table: TableName, keys: s
         const v = a.db.compName(a.buf.readInt32LE(r.idA * S.CLUB_SIZE + f.off)), id = v ? b.db.compId.get(norm(v)) : -1;
         if (id === undefined) { skipped.push(`${r.name}: ${f.name} "${v}" is not in this database`); continue; }
         if (f.name === "division") {
-          const cur = b.db.cbuf.readInt32LE(r.idB * S.CLUB_SIZE + S.C_DIV);
-          const mv = divMoveCheck(b.db, r.idB, cur, id);
+          const mv = stays.get(r.idB);
           if (mv) { skipped.push(`${r.name}: ${mv}`); continue; }
         }
       }
@@ -177,10 +180,13 @@ export function mergeTable(dirA: string, dirB: string, table: TableName, keys: s
   return { updated, fields, skipped, backup };
 }
 
-function divMoveCheck(db: Database, club: number, from: number, to: number): string | null {
-  const counts = counted.get(db) ?? (counted.set(db, divisionCounts(db)), counted.get(db)!);
-  const p = divisionMoveProblem(db, club, from, to, counts);
-  if (!p) { if (from >= 0) counts.set(from, (counts.get(from) ?? 1) - 1); if (to >= 0) counts.set(to, (counts.get(to) ?? 0) + 1); }
-  return p;
+/** The clubs that cannot change division, and why. All moves are looked at together, so clubs that change places between two divisions can go;
+ *  when a division would end up with too few or too many, moves are left out until it fits. */
+function divisionsThatStay(a: Side, b: Side, rows: TableRow[]): Map<number, string> {
+  const moves = new Map<number, number>(), out = new Map<number, string>();
+  for (const r of rows) if (r.diffs.some(d => d.field === "division")) { const v = a.db.compName(a.buf.readInt32LE(r.idA * S.CLUB_SIZE + S.C_DIV)), id = v ? b.db.compId.get(norm(v)) : -1; if (id !== undefined) moves.set(r.idB, id); }
+  for (;;) {
+    const p = divisionProblems(b.db, moves).find(x => x.clubs.length); if (!p) return out;
+    const c = p.clubs[p.clubs.length - 1]; moves.delete(c); out.set(c, p.text);
+  }
 }
-const counted = new WeakMap<Database, Map<number, number>>();

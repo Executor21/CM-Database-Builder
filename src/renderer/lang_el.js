@@ -427,6 +427,7 @@ window.LANG_EL = {
   "Change Job": "Αλλαγή Θέσης",
   "Change Many People": "Αλλαγή Πολλών Ατόμων",
   "Change Many People At Once": "Αλλαγή Πολλών Ατόμων Μαζί",
+  "The file comes from another database, where these staff_ids belong to other people. Choose \"Change Them, Add The Rest\", which looks at the name and the date of birth.": "Το αρχείο είναι από άλλη βάση, όπου αυτά τα staff_id ανήκουν σε άλλους. Διάλεξε «Αλλαγή Τους, Προσθήκη Των Υπόλοιπων», που κοιτάζει το όνομα και την ημερομηνία γέννησης.",
   "Change Them Only (By staff_id)": "Μόνο Αλλαγή Τους (Με staff_id)",
   "Change Them, Add The Rest": "Αλλαγή Τους, Προσθήκη Των Υπόλοιπων",
   "Changes the nation, its national teams and euro.cfg. All names are kept, and the game exe is made once at the end (Tools > Make Game Exe).": "Αλλάζει τη χώρα, τις εθνικές της ομάδες και το euro.cfg. Όλα τα ονόματα κρατιούνται και το exe του παιχνιδιού φτιάχνεται μία φορά στο τέλος (Εργαλεία > Δημιουργία Exe Παιχνιδιού).",
@@ -1224,6 +1225,20 @@ window.LANG_EL = {
 };
 // texts of the core (saving, checking a file): the beginning or the whole line, with what goes in its place
 window.LANG_EL_PATTERNS = [
+  // import of a file from another database (cm0102-core 3.0)
+  [/^(\d+) rows: the club number of the file belongs.*$/i, "$1 γραμμές: ο αριθμός ομάδας του αρχείου ανήκει σε άλλη ομάδα σε αυτή τη βάση, οπότε μετράει το όνομα."],
+  [/^(\d+) rows: the nation number of the file belongs.*$/i, "$1 γραμμές: ο αριθμός χώρας του αρχείου ανήκει σε άλλη χώρα σε αυτή τη βάση, οπότε μετράει το όνομα."],
+  [/^(\d+) rows: the division number of the file belongs.*$/i, "$1 γραμμές: ο αριθμός κατηγορίας του αρχείου ανήκει σε άλλη κατηγορία σε αυτή τη βάση, οπότε μετράει το όνομα."],
+  [/^(\d+) rows: the (club|nation|division) number and the .* name do not agree.*$/i, (_, n, w) => `${n} γραμμές: ο αριθμός και το όνομα δεν ταιριάζουν (${({ club: "ομάδα", nation: "χώρα", division: "κατηγορία" })[w.toLowerCase()]}). Μετράει ο αριθμός.`],
+  [/^(\d+) rows had a staff_id that belongs to somebody else here.*$/i, "$1 γραμμές είχαν staff_id που εδώ ανήκει σε άλλον: βρέθηκαν με το όνομα και την ημερομηνία γέννησης, ή προστέθηκαν."],
+  [/^(\d+) preferred players of managers were left out.*$/i, "$1 προτιμώμενοι παίκτες προπονητών έμειναν έξω: οι αριθμοί τους δεν είναι αυτής της βάσης."],
+  [/^row (\d+): staff_id (\d+) is (.*) in this database, not (.*): the file comes from another database$/i, "Γραμμή $1: το staff_id $2 είναι $3 σε αυτή τη βάση, όχι $4"],
+  [/^a new non-player cannot have job 11.*$/i, "ένα νέο άτομο χωρίς στοιχεία παίκτη δεν παίρνει τη θέση 11 (παίκτης): βάλ' το με το αρχείο των παικτών"],
+  [/^row (\d+): (\d+) clubs are called "(.*)": write the club_id \((.*)\)$/i, "Γραμμή $1: $2 ομάδες λέγονται «$3»: γράψε το club_id ($4)"],
+  [/^row (\d+): (club|nation|division) is "(.*)" but .*_id (\d+) is (.*) in this database: empty the one that is wrong$/i, (_, n, w, a, id, b) => `Γραμμή ${n}: το ${w} είναι «${a}», αλλά το ${w}_id ${id} είναι ${b === "nobody" ? "κενό" : b} σε αυτή τη βάση: άδειασε το λάθος από τα δύο`],
+  [/^(.*) must keep at least (\d+) clubs .* it would have (\d+)$/i, "Η κατηγορία $1 θέλει τουλάχιστον $2 ομάδες, αλλιώς το παιχνίδι δεν ξεκινά: θα είχε $3"],
+  [/^(.*) can have at most (\d+) clubs .* it would have (\d+)$/i, "Η κατηγορία $1 χωράει το πολύ $2 ομάδες, αλλιώς το παιχνίδι σταματά: θα είχε $3"],
+  [/^the game knows only its own 12 clubs in the American Major League - (.*) cannot be put there$/i, "Το παιχνίδι ξέρει μόνο τις δικές του 12 ομάδες στην American Major League: δεν μπαίνουν εκεί $1"],
   // Players And Staff Pool
   [/^season (.*): choose a club$/i, "Σεζόν $1: διάλεξε ομάδα"], [/^season (.*): choose a job$/i, "Σεζόν $1: διάλεξε θέση"], [/^season (.*): games and goals go from 0 to 255$/i, "Σεζόν $1: οι αγώνες και τα γκολ πάνε από 0 έως 255"], [/^season (.*): he was (-?\d+) years old then$/i, "Σεζόν $1: ήταν τότε $2 χρονών"],
   [/^the season "(.*)" is not right: .*$/i, "Η σεζόν \"$1\" δεν είναι σωστή: γράψε την πρώτη της χρονιά, 1985 για το 1985-86"], [/^the date of birth "(.*)" is not right: .*$/i, "Η ημερομηνία γέννησης \"$1\" δεν είναι σωστή: γράψ' τη σαν 1980-12-31"], [/^the year of birth (.*) is not right$/i, "Η χρονιά γέννησης $1 δεν είναι σωστή"],

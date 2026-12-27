@@ -344,8 +344,9 @@ function applyExtra(db: Database, dir: string, names: Map<number, Partial<Record
 // ---------------------------------------------------------------- deleting
 /** Deletes people. Everybody after them is renumbered; unlike the bulk delete of the Database Tool, the career history and the
  *  award history of the people who stay are kept (renumbered), only the deleted people's entries are removed. */
-/** `history`: the career history to use instead of the file (a merge moves lines first); written in the same backup */
-export function edDelete(dir: string, ids: number[], history?: HistRec[]): { removed: number; remaining: number; historyRemoved: number; titlesCleared: number; backup: string } {
+/** `history`: the career history to use instead of the file (a merge moves lines first); written in the same backup.
+ *  `into`: a merge: who stays in the place of each person who goes; links and awards go to them */
+export function edDelete(dir: string, ids: number[], history?: HistRec[], into?: Map<number, number>): { removed: number; remaining: number; historyRemoved: number; titlesCleared: number; backup: string } {
   { const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`); }
   const gone = new Set(ids);
   if (!gone.size) throw new CMError("nobody selected");
@@ -361,7 +362,7 @@ export function edDelete(dir: string, ids: number[], history?: HistRec[]): { rem
   const histOld = withHist ? (history ?? readHistory(dir)) : [];
   const cp = path.join(dir, COMP_HIST_FILE), compOld = fs.existsSync(cp) ? fs.readFileSync(cp) : null;
   progress("apply", 0, 0, true);
-  const r = compactPeople(dir, (_db, sid) => !gone.has(sid), true, true, true);   // keeps the journal: the history files follow
+  const r = compactPeople(dir, (_db, sid) => !gone.has(sid), true, true, true, into);   // keeps the journal: the history files follow
   try {
     for (const f of [HIST_FILE, COMP_HIST_FILE]) { const p = path.join(dir, f); if (r.backup && fs.existsSync(p)) fs.copyFileSync(p, path.join(r.backup, f)); }
     const db = new Database(dir);
@@ -385,7 +386,7 @@ export function edDelete(dir: string, ids: number[], history?: HistRec[]): { rem
         for (const o of COMP_HIST_STAFF) {
           const s = c.readInt32LE(i + o);
           if (s < 0) continue;
-          const n = newOf.get(s);
+          const n = newOf.get(s) ?? newOf.get(into?.get(s) ?? -1);
           if (n === undefined) titlesCleared++;
           c.writeInt32LE(n ?? -1, i + o);
         }

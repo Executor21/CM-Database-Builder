@@ -1,5 +1,14 @@
 # Changelog
 
+## 4.1
+- **New season in the Time Machine, 1970-71:** the database goes back to the summer of 1970, with the same 15 nations as the other seasons. Clubs, last tables, winners, European cups, names and dates are those of that summer.
+- **Sizes of the time:** England 22, 22, 24 and 24 clubs with 20 of the best non-league clubs, Greece 18 and 20, Italy 16 and 20, West Germany 18 and 18, the Soviet Union 18 and 22, Yugoslavia 18 and two groups of 18, Czechoslovakia 16 and 16, East Germany 14 and two divisions of 16, Hungary 16 and 18, Spain 16 and 20, France 20 and 20, Holland 18 and 16, Belgium 16 and 16, Portugal 14 and 18, Scotland 18 and 20 with 16 clubs of the Highland League and 10 other non-league clubs. Two points for a win in all of them, and two up and two down between the first two divisions of England and West Germany.
+- **EPA Larnaca in the Greek league:** the champions of Cyprus really played in Greece that season.
+- **Real players of 1970-71** from the Players And Staff Pool 1.2 or from your old databases. With the pool every club of the first divisions has 11 real players or more, only in Greece it is 8 of 18 clubs, and the second divisions outside England, Italy and Yugoslavia have few. Players with made-up names fill the rest.
+- **Tournaments:** World Cups of 1974 in West Germany, 1978 in Argentina, 1982 in Spain and 1986 in Mexico, European Championships of 1972 in Belgium, 1976 in Yugoslavia, 1980 in Italy and 1984 in France. The third European cup has its name of then, Inter-Cities Fairs Cup.
+- **Three choices of ours:** the Soviet first division had 17 clubs in 1970, so Karpaty Lvov, who came up that year, make 18. The Scottish Second Division had 19 clubs, so Ferranti Thistle make 20. The strongest clubs of the parallel second divisions fill one or two national ones, as in the other seasons.
+- Fixed: the champions of Hungary from 1969 on were missing in the history of the other three seasons.
+
 ## 4.0
 - **The important leagues of the time in the Time Machine:** nine more nations are playable in 1977-78, 1980-81 and 1984-85, so there are 15 with England, Greece, Italy, West Germany, the Soviet Union and Yugoslavia. New are Czechoslovakia, East Germany, Hungary, Spain, France, Holland, Belgium, Portugal and Scotland.
 - **The clubs of that time:** each first and second division has its clubs of the season, with the names they had. Clubs that the database did not have are added. Where the second level was played in parallel groups (Czechoslovakia, East Germany, Hungary, Portugal), one or two national divisions stand for it.

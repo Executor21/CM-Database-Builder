@@ -1,11 +1,12 @@
 // 3.1: Time Machine as one change of the Builder: preview, write, game exe, checks with the start year, Undo, Redo.
 import test from "node:test"; import assert from "node:assert"; import * as fs from "fs"; import * as os from "os"; import * as path from "path";
 import * as api from "../src/core/api"; import { readPatches, readNames } from "../src/core/names"; import { Database } from "../src/cm0102-core/db/database"; import { CONFIG } from "../src/cm0102-core/db/config";
-import { placeOfNation } from "../src/cm0102-core/db/swap"; import * as S1977 from "../src/core/seasons/1977.json"; import * as S1980 from "../src/core/seasons/1980.json"; import * as S1984 from "../src/core/seasons/1984.json";
-const CLEAN = process.env.CM_CLEAN_DATA, EXE = process.env.CM_ORIGINAL_EXE, skip = !CLEAN, SEASONS: Record<number, any> = { 1977: (S1977 as any).default ?? S1977, 1980: (S1980 as any).default ?? S1980, 1984: (S1984 as any).default ?? S1984 };
+import { placeOfNation } from "../src/cm0102-core/db/swap"; import * as S1970 from "../src/core/seasons/1970.json"; import * as S1977 from "../src/core/seasons/1977.json"; import * as S1980 from "../src/core/seasons/1980.json"; import * as S1984 from "../src/core/seasons/1984.json";
+const CLEAN = process.env.CM_CLEAN_DATA, EXE = process.env.CM_ORIGINAL_EXE, skip = !CLEAN, SEASONS: Record<number, any> = { 1970: (S1970 as any).default ?? S1970, 1977: (S1977 as any).default ?? S1977, 1980: (S1980 as any).default ?? S1980, 1984: (S1984 as any).default ?? S1984 };
 // the leagues of the time that every season has; Hungary had 16 clubs in 1984-85
 const LEAGUES = (hungary: number) => ({ Czechoslovakia: [16, 16], "East Germany": [14, 16, 16], Hungary: [hungary, 20], Spain: [18, 20], France: [20, 20], Holland: [18, 18], Belgium: [18, 18], Portugal: [16, 18], Scotland: [10, 14, 14, 10] });
 const WANT: Record<number, { sizes: Record<string, number[]>; clubs: string[]; hist: number }> = {
+  1970: { sizes: { England: [22, 22, 24, 24, 20], Greece: [18, 20], Italy: [16, 20, 18, 18], "West Germany": [18, 18, 18, 18], "Soviet Union": [18, 22], Yugoslavia: [18, 18, 18], Czechoslovakia: [16, 16], "East Germany": [14, 16, 16], Hungary: [16, 18], Spain: [16, 20], France: [20, 20], Holland: [18, 16], Belgium: [16, 16], Portugal: [14, 18], Scotland: [18, 20, 16, 10] }, clubs: ["EPA Larnaca", "Bournemouth & Boscombe Athletic", "Karpaty Lvov", "Ferranti Thistle"], hist: 1972 },
   1977: { sizes: { England: [22, 22, 24, 24, 20], Greece: [18, 20], Italy: [16, 20], "West Germany": [18, 18, 18, 18], "Soviet Union": [16, 20], Yugoslavia: [18, 18, 18], ...LEAGUES(18) }, clubs: ["Nottingham Forest", "Wimbledon", "Lanerossi Vicenza"], hist: 1979 },
   1980: { sizes: { England: [22, 22, 24, 24, 20], Greece: [18, 20], Italy: [16, 20], "West Germany": [18, 18, 18, 18], "Soviet Union": [18, 24], Yugoslavia: [18, 16, 16], ...LEAGUES(18) }, clubs: ["Ipswich Town", "Kastoria"], hist: 1982 },
   1984: { sizes: { England: [22, 22, 24, 24, 22], Greece: [16, 20], Italy: [16, 20, 18, 18], "West Germany": [18, 20, 18, 18], "Soviet Union": [18, 22], Yugoslavia: [18, 18, 18], ...LEAGUES(16) }, clubs: ["Chester City", "Oxford United", "Rodos", "Hellas Verona"], hist: 1986 } };
@@ -15,7 +16,7 @@ const same = (a: Map<string, string>, b: Map<string, string>) => { for (const [f
 const go = (d: string, a: { year: number; fill?: boolean }) => { api.useNames(d); return api.logged(d, "timeMachineApply", "1980-81", [d, a], () => api.timeMachineApply(d, a)); };
 const found = (d: string) => new Map(api.edValidate(d).filter(c => c.count).map(c => [c.id, c]));
 
-for (const Y of [1977, 1980, 1984]) { const SEASON = SEASONS[Y];
+for (const Y of [1970, 1977, 1980, 1984]) { const SEASON = SEASONS[Y];
 test(`${Y}: the data of the season fit together`, () => {
   const fits = (b: any) => { assert.equal(b.old.length, b.new.length); assert.match(b.new, /^([0-9a-f]{2})+$/); assert.ok(b.at > 0 && b.at < 0x700000); };
   Object.values(SEASON.patches).flat().forEach(fits); SEASON.startYear.forEach(fits); SEASON.era.bytes.forEach(fits);
@@ -48,7 +49,7 @@ test(`${Y}: the preview is what comes, no new problem, the exe has the bytes, Un
   api.redo(d); same(now, all(d)); assert.equal(CONFIG.startYear, Y);
 });
 }
-for (const Y of [1977, 1980, 1984]) test(`${Y} with new people for clubs that have too few`, { skip }, async () => {
+for (const Y of [1970, 1977, 1980, 1984]) test(`${Y} with new people for clubs that have too few`, { skip }, async () => {
   const d = copy(), { report: r } = await go(d, { year: Y }), db = new Database(d); assert.match(r.notes[r.notes.length - 1], /made-up names/);
   const divs = new Set(r.divisions.map(x => db.comps.indexOf(x.name))), rows = new Set(db.clubNames.map((_, c) => c).filter(c => c < db.nDom && divs.has(db.cbuf.readInt32LE(c * 581 + 87)))), n = new Map<number, number>();
   for (let s = 0; s < db.nStaff; s++) { const o = db.so(s), c = db.sbuf.readInt32LE(o + 57); if (rows.has(c) && db.po(s) >= 0) n.set(c, (n.get(c) ?? 0) + 1); }

@@ -28,6 +28,7 @@ import { setEuroPending, setNamesPending } from "./preflight";
 import { readNames, readPatches, writeNames, setExePatch, useNames, RenameEntry, RenameKind, NAMES_FILE } from "./names";
 import { applyRealPlayers, planRealPlayers, LeagueClub, OldDatabase, RealPlan, RealReport } from "./realplayers";
 import { planPoolPlayers } from "./poolplayers";
+import season1970 from "./seasons/1970.json";
 import season1977 from "./seasons/1977.json";
 import season1980 from "./seasons/1980.json";
 import season1984 from "./seasons/1984.json";
@@ -41,7 +42,7 @@ interface Season {
   year: number; /** old nations (keys of oldnations.ts), and those that get a league */ old: string[]; leagues: string[]; /** places of League Sizes */ sizes: string[];
   /** leagues of the time that take the place of another nation's league: whose place, and the names of its competitions there (name in the original game -> name) */ places?: { nation: string; slot: string; names: Record<string, string> }[];
   england: { divisions: string[]; clubs: number[][]; /** row -> tier and place of the season before */ last: Record<string, number[]>; /** where the clubs go that leave */ down: Record<string, number[]> };
-  /** hosts of the World Cups and European Championships after the start, for the list of changes */ world: string; /** leagues with two points for a win, when they are not those of 1977 and 1980 */ points?: string;
+  /** hosts of the World Cups and European Championships after the start, for the list of changes */ world: string; /** leagues with two points for a win, when they are not those of 1977 and 1980 */ points?: string; /** places up and down in England, West Germany and Italy, when they are not those of the other seasons */ rules?: string;
   /** divisions with sizes that League Sizes does not have, by the name in the original database */ extraSizes?: { division: string; clubs: number; bytes: Bytes[] }[]; sizesNote?: string;
   /** exe changes of the leagues that only this season has: sizes, rounds, points and places */ era?: { note: string; sizes: Record<string, number>; bytes: Bytes[] };
   /** nation -> its clubs, best division first (two groups of one tier take turns) */ deal: Record<string, Ref[][]>;
@@ -50,7 +51,7 @@ interface Season {
   /** name in the original database, name, short name, three letters */ comps: string[][]; awards: string[][]; nations: string[][]; euro: Record<string, number[]>; patches: Record<string, Bytes[]>; startYear: Bytes[];
   history: { comps: (string | number)[][]; awards: (string | number)[][] };
 }
-const SEASONS: Record<number, Season> = { 1977: season1977 as unknown as Season, 1980: season1980 as unknown as Season, 1984: season1984 as unknown as Season };
+const SEASONS: Record<number, Season> = { 1970: season1970 as unknown as Season, 1977: season1977 as unknown as Season, 1980: season1980 as unknown as Season, 1984: season1984 as unknown as Season };
 
 export interface TimeMachineArgs { year: number; /** births, contracts and careers of the people move with the start year (default yes) */ dates?: boolean; /** clubs of the leagues with too few people get new ones (default yes) */ fill?: boolean; /** old databases of the user: the real players of the season come from them */ players?: OldDatabase[]; /** file of the Players And Staff Pool: players and staff of the season come from it, and the old databases are not needed */ pool?: string }
 export interface TimeMachineChoice { year: number; season: string; nations: string[]; /** "" = it can be done */ why: string }
@@ -248,7 +249,7 @@ function go(dir: string, a: TimeMachineArgs, opened: (p: RealPlan["read"]) => vo
   }
   if (a.fill !== false) { const r = fillClubs(dir, { divisions: divs.map(d => db.comps[d]), players: 18, manager: true, coaches: 1, physios: 1, year: a.dates === false ? STARTS : s.year }); if (r.added) out.notes.push(`${r.players} players and ${r.staff} staff with made-up names fill the clubs of these leagues that had too few people.`); }
   // ---- the exe
-  for (const [id, note, parts] of EXE) { const n = id === "points" && s.points ? s.points : note.replace("{year}", String(s.year)).replace("{world}", s.world); setExePatch(dir, `${ID}:${id}`, { id: `${ID}:${id}`, note: n, ...(id === "start-year" ? { year: s.year } : {}), bytes: parts.length ? parts.flatMap(p => s.patches[p] ?? []) : s.startYear }); out.exe.push(n); }
+  for (const [id, note, parts] of EXE) { const n = id === "points" && s.points ? s.points : id === "places" && s.rules ? s.rules : note.replace("{year}", String(s.year)).replace("{world}", s.world); setExePatch(dir, `${ID}:${id}`, { id: `${ID}:${id}`, note: n, ...(id === "start-year" ? { year: s.year } : {}), bytes: parts.length ? parts.flatMap(p => s.patches[p] ?? []) : s.startYear }); out.exe.push(n); }
   useNames(dir);
   // ---- what came out
   const c = new Database(dir), wantNations = ["England", ...Object.keys(s.deal)];

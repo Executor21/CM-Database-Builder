@@ -22,6 +22,7 @@ export * from "./compsapply";
 export * from "./timemachine";
 export { findOldDatabases } from "./realplayers";
 export * from "./copygame";
+export * from "./poolapi";
 import { installGuard } from "./preflight";
 installGuard();
 export * from "./exekeys";

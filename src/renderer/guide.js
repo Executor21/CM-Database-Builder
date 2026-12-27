@@ -30,6 +30,7 @@
     ]],
     ["Older Times", [
       { name: "Time Machine", line: "The whole database goes back to season 1977-78, 1980-81 or 1984-85.", act: "timeMachine", exe: true, find: "retro 1977 1980 1984 year real players squads πραγματικοί παίκτες ρόστερ παλιά σεζόν χρονιά" },
+      { name: "Players And Staff Pool", line: "Every player and coach of all times in one list: search, add, correct.", act: "pool", find: "all players history career retired legends encyclopedia παίκτες προσωπικό καριέρα παλιοί βάση όλοι προπονητές" },
       { name: "Old Nations", line: "Soviet Union, West Germany, Yugoslavia and others.", act: "oldNations", exe: true, find: "ussr czechoslovakia east zaire σοβιετική γερμανία γιουγκοσλαβία τσεχοσλοβακία" },
       { name: "Clubs Without A Nation", line: "Old clubs that are only in lists of winners play again.", act: "oldClubs", find: "defunct dead παλιές ομάδες" },
       { name: "Import History", line: "Winners and awards of past seasons, from a file.", act: "importHistory", find: "winners honours titles excel τίτλοι νικητές βραβεία" },
@@ -70,6 +71,7 @@
     const strip = h("ol", { class: "steps" }, ...l.map((x, i) => h("li", { class: x.done ? "done" : i === next ? "now" : "" }, h("div", { class: "stephead" }, h("b", { text: x.done ? "✓" : String(i + 1) }), h("span", { text: T(x.title) })), h("p", { text: x.text }), x.buttons.length ? h("div", { class: "btns" }, ...x.buttons) : null)));
     if (!st.dir) {
       box.replaceChildren(h("div", { class: "homein" }, h("div", { class: "hello" }, h("img", { src: "icon.png", alt: "" }), h("div", {}, h("h2", { text: "CM Database Builder" }), h("p", { text: T("Changes the database of Championship Manager 01/02: players, clubs, nations, leagues and cups. You can also drop a folder here.") }))), strip,
+        h("section", {}, h("h3", { text: T("Without A Database") }), h("div", { class: "tasks" }, h("button", { class: "task", onclick: () => run("pool") }, h("b", { text: T("Players And Staff Pool") }), h("span", { class: "nocap", text: T("Every player and coach of all times in one list: search, add, correct.") })))),
         rec.length ? h("div", { class: "recent" }, h("h3", { text: T("Recent Databases") }), ...rec.map(r => h("button", { text: r, title: r, onclick: () => APP.openDb(r).catch(APP.fail) }))) : null)); return;
     }
     const q = h("input", { value: query, placeholder: T("Search: Player, Cup, League, Year…"), spellcheck: false }), cards = h("div");

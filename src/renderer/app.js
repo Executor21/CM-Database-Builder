@@ -249,6 +249,7 @@
   document.addEventListener("keydown", async e => {
     if (UI.dialogOpen()) return; const t = e.target, text = /INPUT|TEXTAREA|SELECT/.test(t.tagName), ctrl = e.ctrlKey && !e.altKey, key = e.key.toLowerCase();
     if (text && !t.readOnly) return;
+    if (APP.poolOpen()) { if (ctrl && (key === "z" || key === "y")) { e.preventDefault(); APP.poolKeys(key === "y" || e.shiftKey ? "redo" : "undo"); } return; }
     if (ctrl && key === "z") { e.preventDefault(); return e.shiftKey ? APP.acts.redo() : APP.acts.undo(); } if (ctrl && key === "y") { e.preventDefault(); return APP.acts.redo(); }
     if (text || e.altKey || e.metaKey || !st.dir || st.home) return;
     if (ctrl && key === "a") { e.preventDefault(); return APP.selectAll().catch(fail); } if (ctrl) return;

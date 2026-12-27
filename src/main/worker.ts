@@ -15,7 +15,7 @@ async function run(fn: string, args: unknown[], label: string): Promise<void> {
       try { fs.appendFileSync(logPath, `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}.${z(d.getMilliseconds(), 3)}   [worker] ${m}\r\n`); } catch { /* ignore */ }
     });
     const dir = typeof args[0] === "string" ? args[0] : "";
-    api.useNames(dir);   // the checks know the renamed records by the names that the original exe looks for
+    if (!/^pool/.test(fn)) api.useNames(dir);   // the checks know the renamed records by the names that the original exe looks for
     const writes = fn in api.WRITERS && !(/^import(File|People)$/.test(fn) && args[4] !== true);
     const result = writes ? await api.logged(dir, fn, label, args, () => f(...args)) : await f(...args);
     parentPort!.postMessage({ ok: true, result });

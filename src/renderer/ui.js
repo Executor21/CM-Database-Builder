@@ -37,7 +37,7 @@
     if (room < REST + 8 * ROW) box.style.top = Math.max(6, innerHeight - REST - 12 * ROW - 6) + "px"; else if (below >= Math.min(above, REST + 12 * ROW)) box.style.top = r.bottom + 3 + "px"; else box.style.bottom = innerHeight - r.top + 3 + "px";
     list.style.maxHeight = (room < REST + 8 * ROW ? 12 : Math.min(18, Math.floor(((box.style.top ? below : above) - REST) / ROW))) * ROW + "px";
     document.body.append(box); const me = pop = { box, anchor }; let rows = [], total = 0, asked = new Set(), on = 0, seq = 0, timer = null, text = "", mouse = "";
-    const page = (offset, t) => (typeof kind === "function" ? kind(t) : UI.call("pickList", UI.dir(), kind, t, PAGE, offset));
+    const page = (offset, t) => (typeof kind === "function" ? kind(t, offset) : UI.call("pickList", UI.dir(), kind, t, PAGE, offset));
     const fail = e => { foot.textContent = UI.say(e.message); };
     const draw = () => {
       const a = Math.max(0, Math.floor(list.scrollTop / ROW) - 4), b = Math.min(total, Math.ceil((list.scrollTop + list.clientHeight) / ROW) + 4), out = [];

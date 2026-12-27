@@ -16,6 +16,7 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 - **League Sizes**: England, Germany, Greece, Italy, Russia (Soviet Union) and Croatia (Yugoslavia) with the numbers of clubs of the early 1980s, with the clubs moved, the dates, the cups and the exe.
 - **Promotion And Relegation**: other numbers of clubs up and down in 20 nations, or no play-offs.
 - **Cups**: how each round of 51 cups is played, prize money, draw, number of clubs, small cups left out.
+- **Players And Staff Pool**: every player and coach of all databases once, with his whole career, in one separate file. Search, add, correct, import from Excel; the Time Machine takes the people of a season from it
 - **Time Machine**: the whole database goes back to season 1977-78, 1980-81 or 1984-85: nations, clubs with their old names in their divisions, leagues, awards, winners, European cups, dates and the exe with its start year, for England, Greece, Italy, West Germany, the Soviet Union and Yugoslavia.
 - **Clubs Without A Nation**: old clubs that stand only in the lists of winners get their nation back and play again.
 - **Undo, Redo and Restore Backup**: every change makes a backup first.
@@ -61,9 +62,18 @@ For 1977-78 three things of the game had to change, and the season file has them
 
 Real players (`src/core/realplayers.ts`): the user shows a folder with old databases for CM 01/02. Clubs are matched by the careers that two databases share (same person, season, games and goals), then by name. The squad of a season comes from the database of that season, from the careers, or, as an estimate, from the last database before. People whose year of birth was only moved (many in CM 89-90) are left out. No data of these databases is in the program.
 
+## Players And Staff Pool
+
+Game World > Players And Staff Pool. The pool is one file (`.cmpool`), a separate download, never inside the exe. The page reads it only while it is open and draws only the rows on the screen. The user's changes go to `<pool> - My Changes.json` next to it, so a newer pool keeps them (`src/core/pool.ts`).
+
+- One person is one entry: the same name and date of birth is the same man, the same name alone is asked. Two people can be joined and separated again, and one can be made two. Undo and Redo go through all changes.
+- The job stands in every line of a career, so the same man is a player in 1975 and a manager in 1990.
+- A season that no source knows, between two that are known, is an estimate: the same club when it is the same before and after, else the earlier club for the first half and the later one after it (`src/core/poolseason.ts`). More than 8 seasons without a club are no estimate: such careers are listed as maybe two people.
+- Potential is one number for the whole life, that of the database nearest to his best years and never below his best ability. The ability of a season comes from the databases around it, moved by age with a curve that was measured on people who are in two databases (`src/core/poolplayers.ts`, `shape` in `src/core/realplayers.ts`).
+
 ## Build
 
-`npm ci`, `npm run build`, `npm start`; `npm run dist` (x64), `dist32`, `dist:win7`. Tests: `npm test` (some need `CM_CLEAN_DATA` = a clean 3.9.68 Data folder and `CM_ORIGINAL_EXE` = the original cm0102.exe).
+`npm ci`, `npm run build`, `npm start`; `npm run dist` (x64), `dist32`, `dist:win7`. Tests: `npm test` (some need `CM_CLEAN_DATA` = a clean 3.9.68 Data folder and `CM_ORIGINAL_EXE` = the original cm0102.exe, `CM_POOL` = the pool file).
 
 The database and exe code is the shared library cm0102-core (`src/cm0102-core`).
 
@@ -74,6 +84,8 @@ The database and exe code is the shared library cm0102-core (`src/cm0102-core`).
 - League sizes: Cam F, bruebous and Saturn (champman0102 forum) showed that they can be changed. Causes of faults in the cups: maxevans60 (CM 01/02 Bosman Edition). The code, the tables and the dates are our own.
 - Promotion, relegation and cups: the function map and the source of CM 01/02 Bosman Edition by maxevans60 showed what the league and cup code reads. The loop, the tables and the numbers are our own.
 - Old databases that the Time Machine can read: Cam F, bruebous, guidocimm, Simon Treanor (CM 89-90) and the other makers of the champman0102 forum. The squads are their work.
+- The pool: the databases of CM 98-99, 99-00, 00-01 and 01-02 by Sports Interactive; the old seasons by the makers named above and davdav; the updates of the CM 01/02 Update Team, Saturn, Sawczuk Update, maxevans60 and others. The makers of CM 91-92 to 00-01 are not known: many hands, their names were lost in time. Who finds his work here can tell us: his name comes in, or his data go out.
+- Careers in the pool: English Wikipedia and its contributors (CC BY-SA 4.0), Wikidata (CC0) and RSSSF (rsssf.org), its authors are named in the file of the pool. The pool is not under the MIT licence of this program: its sources and terms are in the file "Sources And Terms" next to it.
 - Clubs, tables and winners of 1977, 1980 and 1984: English Wikipedia and its contributors (CC BY-SA 4.0). Second leagues of Yugoslavia 1977-78 and 1984-85, Greece, Soviet Union 1984: RSSSF (rsssf.org), Rec.Sport.Soccer Statistics Foundation. National teams: martj42/international_results (CC0).
 - What the league code reads: CM0102 Rust by Lucas Pacheco and contributors (MIT) and the function map by maxevans60 (CC BY 4.0).
 

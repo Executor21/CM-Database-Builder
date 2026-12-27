@@ -65,7 +65,7 @@
   };
   window.cm.onClosing(async writing => {
     if (writing) { window.cm.closeAnswer(false); return msg(T("A change is being written. The window can close when it is done."), true); }
-    try { if (!(await APP.leave()) || !(await A.exeReminder())) return window.cm.closeAnswer(false); window.cm.closeAnswer(true); } catch { window.cm.closeAnswer(true); }
+    try { if (!(await APP.poolLeave()) || !(await APP.leave()) || !(await A.exeReminder())) return window.cm.closeAnswer(false); window.cm.closeAnswer(true); } catch { window.cm.closeAnswer(true); }
   });
 
   // ---------------------------------------------------------------- finding
@@ -358,19 +358,24 @@
       return h("div", { class: "oldnation" + (c.why ? " off" : "") }, h("label", { class: "nocap oldhead" }, on, h("b", { text: T("Season {0}", c.season) })), h("p", { class: "note", text: c.why ? say(c.why) : T("With all their clubs of that season: {0}", c.nations.map(T).join(", ")) }));
     };
     const fill = h("input", { type: "checkbox", checked: true });
-    // the real players come from the old databases that the user has: he shows their folder once
-    let found = []; const KEY = "oldDatabases", where = h("p", { class: "note" }), listed = h("details", { style: "display: none" }), clear = h("button", { text: T("Without Them"), style: "display: none", onclick: () => { localStorage.removeItem(KEY); found = []; show(""); } });
+    // where the real players come from: the pool, the old databases that the user has, or nowhere. The choice of the last time stays
+    let found = [], from = "none"; const KEY = "oldDatabases", FROM = [["pool", "Players And Staff Pool", "Players, managers and staff of the season go to their clubs. This is the easiest: it needs one file."], ["old", "Old Databases", "Such as CM 77-78 or CM 84-85, if you have them unzipped in a folder. Players only."], ["none", "Without Real Players", "The players stay those of 2001, with their dates moved back to the season."]];
+    const info = { pool: h("p", { class: "note nocap" }), old: h("p", { class: "note nocap" }) }, listed = h("details", { style: "display: none" }), marks = {};
+    const mark = v => { from = v; marks[v].checked = true; }, poolFile = () => store.get("poolFile", ""), showPool = () => { info.pool.textContent = poolFile() ? T("File: {0}", poolFile()) : T("No pool file is chosen yet."); };
     const show = root => {
-      const good = found.filter(d => !d.why); clear.style.display = root ? "" : "none"; listed.style.display = found.length ? "" : "none"; listed.replaceChildren(h("summary", { text: T("Old Databases") + ` (${num(good.length)})` }), h("p", { class: "note", style: "white-space: pre-line", text: found.map(d => `${d.name}: ${d.why ? say(d.why) : T("season {0}, {1} people, {2} lines of careers", d.year + "-" + String((d.year + 1) % 100).padStart(2, "0"), num(d.people), num(d.careers))}`).join("\n") }));
-      where.textContent = !root ? T("Without old databases the players stay those of 2001, with their dates moved back to the season.") : good.length ? T("{0} old databases found in {1}. Their players of the season go to their clubs, and all other players get made-up names.", num(good.length), root) : T("No old database was found in {0}.", root);
+      const good = found.filter(d => !d.why); listed.style.display = found.length ? "" : "none"; listed.replaceChildren(h("summary", { text: T("Old Databases") + ` (${num(good.length)})` }), h("p", { class: "note", style: "white-space: pre-line", text: found.map(d => `${d.name}: ${d.why ? say(d.why) : T("season {0}, {1} people, {2} lines of careers", d.year + "-" + String((d.year + 1) % 100).padStart(2, "0"), num(d.people), num(d.careers))}`).join("\n") }));
+      info.old.textContent = !root ? T("No folder is chosen yet.") : good.length ? T("{0} old databases found in {1}.", num(good.length), root) : T("No old database was found in {0}.", root);
     };
     const look = async root => { const l = await call("findOldDatabases", root); found = l; localStorage.setItem(KEY, root); show(root); };
-    const choose = h("button", { text: T("Choose Folder…"), onclick: guard(async () => { const d = await window.cm.pickFolder(T("Folder With The Old Databases"), localStorage.getItem(KEY) || undefined); if (d) await look(d); }) });
-    show(""); if (localStorage.getItem(KEY)) try { await look(localStorage.getItem(KEY)); } catch { found = []; show(""); }   // the folder of the last time may be gone
+    const choose = { pool: h("button", { text: T("Choose Pool File…"), onclick: guard(async () => { const f = await window.cm.pickOpen(T("Pool File"), [{ name: "Players And Staff Pool", extensions: ["cmpool"] }]); if (f) { await UI.call("poolInfo", f); if (!APP.poolOpen()) await UI.call("poolClose"); store.set("poolFile", f); showPool(); mark("pool"); } }) }), old: h("button", { text: T("Choose Folder…"), onclick: guard(async () => { const d = await window.cm.pickFolder(T("Folder With The Old Databases"), localStorage.getItem(KEY) || undefined); if (d) { await look(d); mark("old"); } }) }) };
+    const sources = FROM.map(([v, name, line]) => h("div", { class: "source" }, h("label", { class: "nocap oldhead" }, marks[v] = h("input", { type: "radio", name: "people", onchange: () => { from = v; store.set("timePeople", v); } }), h("b", { text: T(name) }), choose[v]), h("p", { class: "note", text: T(line) }), info[v], v === "old" ? listed : null));
+    showPool(); show(""); if (localStorage.getItem(KEY)) try { await look(localStorage.getItem(KEY)); } catch { found = []; show(""); }   // the folder of the last time may be gone
+    const last = store.get("timePeople", ""); mark(last && (last !== "pool" || poolFile()) ? last : poolFile() ? "pool" : found.length ? "old" : "none");
     dialog({ title: "Time Machine", big: true, ok: "Show What Changes…", flow: ["look", 0], text: T("Takes the whole database back to an earlier season. Use it on the original database, before other changes. Next you see what changes (one or two minutes)."), more: T("It brings the nations of that time, the clubs with their old names in their divisions, the names of the leagues and awards, the winners up to then and the clubs of the European cups.\nUndo brings everything back in one step."),
       body: h("div", {}, h("div", { class: "oldnations" }, ...l.map(line)), h("label", { class: "nocap oldhead", style: "margin-top: 14px" }, fill, T("Fill Clubs That Have Too Few People")), h("p", { class: "note", text: T("Clubs with fewer than 18 players get new ones with made-up names.") }),
-        h("div", { class: "card", style: "margin-top: 14px" }, h("h3", { text: T("Real Players") }), h("p", { class: "note", text: T("Do you have old databases, such as CM 77-78 or CM 84-85? Unzip them and show the folder that has them all. Seasons 1977-78 and 1984-85 have a database of their own (CM 77-78, CM 84-85). For the others the careers say who played where.") }), where, listed, h("div", { class: "btns", style: "margin-top: 8px" }, choose, clear))),
-      run: async () => { const t = ticks.find(x => x.on.checked); if (!t) throw new Error(T("This database cannot go to an earlier season.")); const a = { year: t.c.year, fill: fill.checked, players: found.filter(d => !d.why) }, p = await call("previewTimeMachine", st.dir, a); setTimeout(() => timePlan(a, p)); return true; } });
+        h("div", { class: "card", style: "margin-top: 14px" }, h("h3", { text: T("Real Players") }), ...sources)),
+      run: async () => { const t = ticks.find(x => x.on.checked); if (!t) throw new Error(T("This database cannot go to an earlier season.")); const good = found.filter(d => !d.why); if (from === "pool" && !poolFile()) throw new Error(T("Choose the pool file first, or another source of players.")); if (from === "old" && !good.length) throw new Error(T("Choose the folder with the old databases first, or another source of players."));
+        const a = { year: t.c.year, fill: fill.checked, ...(from === "pool" ? { pool: poolFile() } : from === "old" ? { players: good } : {}) }, p = await call("previewTimeMachine", st.dir, a); setTimeout(() => timePlan(a, p)); return true; } });
   });
   function timePlan(a, p) {
     const pairs = (title, l) => (l.length ? h("details", {}, h("summary", { text: `${T(title)} (${num(l.length)})` }), h("div", { class: "swapnames" }, ...l.flatMap(x => [h("span", { text: x.from || "-" }), h("span", { text: x.to })]))) : null);
@@ -380,9 +385,9 @@
       body: h("div", { class: "swapbox" }, h("div", { class: "card" }, h("h3", { text: T("Season {0}", p.season) }), ...p.notes.map(n => h("p", { class: "note", text: say(n) })),
         pairs("Nations With Another Name", p.nations), pairs("Clubs With Another Name", p.clubs), pairs("Competitions With Another Name", p.competitions), lines("New Clubs", p.added), lines("Old Clubs That Play Again", p.woken),
         lines("Last Winners", p.holders.map(x => `${x.name}: ${x.text}`)), lines("Clubs In Europe", p.europe.map(x => `${x.nation}: ${x.clubs.join(", ")}`)), lines("Changes Of The Game Exe", p.exe.map(say))),
-        p.real ? h("div", { class: "card" }, h("h3", { text: T("Real Players") }), h("p", { class: "note", text: T("From: {0}. The squads are the work of the people who made these databases.", p.real.sources.map(x => x.name).join(", ")) }),
+        p.real ? h("div", { class: "card" }, h("h3", { text: T("Real Players") }), h("p", { class: "note", text: T("From: {0}. The squads are the work of the people who made these databases.", p.real.sources.map(x => T(x.name)).join(", ")) }),
           ...p.real.divisions.map(d => h("details", {}, h("summary", { text: `${T(d.nation)}, ${d.name}: ` + T("{0} of {1} clubs with 11 real players or more", num(d.clubs.filter(c => c.real + c.estimate >= 11).length), num(d.clubs.length)) }),
-            UI.table([{ label: "Club", get: c => c.club }, { label: "Known", get: c => c.real, right: true }, { label: "Estimate", get: c => c.estimate, right: true }, { label: "Made Up", get: c => c.madeUp, right: true }], d.clubs, {})))) : null,
+            UI.table([{ label: "Club", get: c => c.club }, ...(p.real.staff ? [{ label: "Manager", get: c => c.manager ?? T("Made Up") }] : []), { label: "Known", get: c => c.real, right: true }, { label: "Estimate", get: c => c.estimate, right: true }, { label: "Made Up", get: c => c.madeUp, right: true }], d.clubs, {})))) : null,
         ...nations.map(n => h("div", { class: "swapside" }, h("h2", { text: T(n) }), h("div", { class: "swapcols" }, ...p.divisions.filter(d => d.nation === n).map(d => clubList(d.name, d.clubs)))))),
       run: async () => {
         await APP.write(p.season, "timeMachineApply", a); APP.forget(); await APP.refresh(); msg(T("The database is in season {0}.", p.season));
@@ -478,6 +483,12 @@
 
   const turn = n => { const i = APP.tabs.indexOf(st.tab); APP.goTab(APP.tabs[(i + n + APP.tabs.length) % APP.tabs.length]).catch(fail); };
   A.nextTab = () => turn(1); A.prevTab = () => turn(-1);
-  window.cm.onMenu(a => { if (a.startsWith("theme:")) return APP.setTheme(a.slice(6)); if (UI.dialogOpen()) return; const i = a.indexOf(":"), k = i > 0 ? a.slice(0, i) : a, v = a.slice(i + 1); if (st.home && st.dir && /^(find|filter|conditions|resetFilter|newItem|deleteItem|bulk|copyAttr|pasteAttr|export)$/.test(a)) { APP.home(false); if (/^(deleteItem|bulk|copyAttr|pasteAttr)$/.test(a)) return msg(T("Choose a record of the list first."), true); } if (k === "tab") needDb() && APP.goTab(v).catch(fail); else if (k === "lang") APP.setLang(v).catch(fail); else if (k === "recent") APP.openDb(v).catch(fail); else A[a]?.(); });
+  /** the page of the pool is open: true = it did the menu item itself. The other items leave the page first; the help and the views work above it */
+  function poolMenu(a) {
+    if (/^(undo|redo|save|find|newItem)$/.test(a)) { APP.poolKeys(a); return true; } if (/^(about|keys|pool)$/.test(a)) return a === "pool"; if (a.startsWith("lang:")) { APP.poolLang(a.slice(5)).catch(fail); return true; }
+    APP.poolClose().then(ok => { if (ok) menuItem(a); }, fail); return true;
+  }
+  const menuItem = a => { if (a.startsWith("theme:")) return APP.setTheme(a.slice(6)); if (UI.dialogOpen()) return; if (APP.poolOpen() && poolMenu(a)) return; const i = a.indexOf(":"), k = i > 0 ? a.slice(0, i) : a, v = a.slice(i + 1); if (st.home && st.dir && /^(find|filter|conditions|resetFilter|newItem|deleteItem|bulk|copyAttr|pasteAttr|export)$/.test(a)) { APP.home(false); if (/^(deleteItem|bulk|copyAttr|pasteAttr)$/.test(a)) return msg(T("Choose a record of the list first."), true); } if (k === "tab") needDb() && APP.goTab(v).catch(fail); else if (k === "lang") APP.setLang(v).catch(fail); else if (k === "recent") APP.openDb(v).catch(fail); else A[a]?.(); };
+  window.cm.onMenu(menuItem);
   APP.start().catch(fail);
 })();

@@ -1,5 +1,13 @@
 # Changelog
 
+## 3.9
+- **New, Players And Staff Pool (Game World > Players And Staff Pool):** every player and coach of all databases once, with his whole career, also those who retired long ago. It is a separate file of its own ("Players And Staff Pool"), so the program stays small. Search by name, season, club, nation, role and position.
+- **Add and correct:** by hand or many at once from Excel or CSV, players and staff. Who is there already is completed, not added again. People who may be the same man are shown side by side and you decide; joining and separating go back with Undo. Your changes are in a file of their own and stay when a newer pool comes.
+- **The Time Machine takes its people from the pool:** players, managers and staff of the season go to their clubs, each with the job that he had then. The old databases still work as before.
+- **Seasons that no source knows:** who was at one club before and at another after is active in between, marked as an estimate that you can correct.
+- **Ability and potential:** the potential is the same whichever season you start in. The ability is that of the season, with a new age curve measured on people who are in two databases. The real players from old databases use it too.
+- The first page has the pool also when no database is open.
+
 ## 3.8
 - **New season in the Time Machine, 1984-85:** choose 1977-78, 1980-81 or 1984-85. England with 22, 22, 24 and 24 clubs and 22 in the Alliance Premier League, Greece with 16 and 20, Italy with 16 and 20, West Germany with 18 and 20, the Soviet Union with 18 and 22, Yugoslavia with 18 and two second leagues of 18. The third level comes too: two groups of the Oberliga in West Germany and, for the first time, both groups of Serie C1 in Italy, with 18 clubs each. Clubs, last tables, winners, European cups, names and dates are those of the summer of 1984.
 - **Real players of 1984-85** from the old databases that you have. With CM 84-85 among them, all clubs of these divisions have 11 real players or more: the five of England, the first two of Italy, West Germany and the Soviet Union, Serie C1, all three of Yugoslavia and the first of Greece. In the second division of Greece 13 of 20, in the two groups of the Oberliga 31 of 36.

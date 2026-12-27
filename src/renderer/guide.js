@@ -29,7 +29,7 @@
       { name: "Cups", line: "Rounds, replays, prize money and draw of 51 cups.", act: "cups", exe: true, find: "money knockout κύπελλο έπαθλα χρήματα κλήρωση" },
     ]],
     ["Older Times", [
-      { name: "Time Machine", line: "The whole database goes back to season 1977-78, 1980-81 or 1984-85.", act: "timeMachine", exe: true, find: "retro 1977 1980 1984 year real players squads πραγματικοί παίκτες ρόστερ παλιά σεζόν χρονιά" },
+      { name: "Time Machine", line: "The whole database goes back to season 1977-78, 1980-81 or 1984-85, with 15 nations whose leagues have their clubs of that time.", act: "timeMachine", exe: true, find: "retro 1977 1980 1984 czechoslovakia east germany hungary soviet τσεχοσλοβακία ανατολική γερμανία ουγγαρία πρωταθλήματα year real players squads πραγματικοί παίκτες ρόστερ παλιά σεζόν χρονιά" },
       { name: "Players And Staff Pool", line: "Every player and coach of all times in one list: search, add, correct.", act: "pool", find: "all players history career retired legends encyclopedia παίκτες προσωπικό καριέρα παλιοί βάση όλοι προπονητές" },
       { name: "Old Nations", line: "Soviet Union, West Germany, Yugoslavia and others.", act: "oldNations", exe: true, find: "ussr czechoslovakia east zaire σοβιετική γερμανία γιουγκοσλαβία τσεχοσλοβακία" },
       { name: "Clubs Without A Nation", line: "Old clubs that are only in lists of winners play again.", act: "oldClubs", find: "defunct dead παλιές ομάδες" },

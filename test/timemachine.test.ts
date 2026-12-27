@@ -1,12 +1,14 @@
 // 3.1: Time Machine as one change of the Builder: preview, write, game exe, checks with the start year, Undo, Redo.
 import test from "node:test"; import assert from "node:assert"; import * as fs from "fs"; import * as os from "os"; import * as path from "path";
 import * as api from "../src/core/api"; import { readPatches, readNames } from "../src/core/names"; import { Database } from "../src/cm0102-core/db/database"; import { CONFIG } from "../src/cm0102-core/db/config";
-import * as S1977 from "../src/core/seasons/1977.json"; import * as S1980 from "../src/core/seasons/1980.json"; import * as S1984 from "../src/core/seasons/1984.json";
+import { placeOfNation } from "../src/cm0102-core/db/swap"; import * as S1977 from "../src/core/seasons/1977.json"; import * as S1980 from "../src/core/seasons/1980.json"; import * as S1984 from "../src/core/seasons/1984.json";
 const CLEAN = process.env.CM_CLEAN_DATA, EXE = process.env.CM_ORIGINAL_EXE, skip = !CLEAN, SEASONS: Record<number, any> = { 1977: (S1977 as any).default ?? S1977, 1980: (S1980 as any).default ?? S1980, 1984: (S1984 as any).default ?? S1984 };
+// the leagues of the time that every season has; Hungary had 16 clubs in 1984-85
+const LEAGUES = (hungary: number) => ({ Czechoslovakia: [16, 16], "East Germany": [14, 16, 16], Hungary: [hungary, 20], Spain: [18, 20], France: [20, 20], Holland: [18, 18], Belgium: [18, 18], Portugal: [16, 18], Scotland: [10, 14, 14, 10] });
 const WANT: Record<number, { sizes: Record<string, number[]>; clubs: string[]; hist: number }> = {
-  1977: { sizes: { England: [22, 22, 24, 24, 20], Greece: [18, 20], Italy: [16, 20], "West Germany": [18, 18, 18, 18], "Soviet Union": [16, 20], Yugoslavia: [18, 18, 18] }, clubs: ["Nottingham Forest", "Wimbledon", "Lanerossi Vicenza"], hist: 1979 },
-  1980: { sizes: { England: [22, 22, 24, 24, 20], Greece: [18, 20], Italy: [16, 20], "West Germany": [18, 18, 18, 18], "Soviet Union": [18, 24], Yugoslavia: [18, 16, 16] }, clubs: ["Ipswich Town", "Kastoria"], hist: 1982 },
-  1984: { sizes: { England: [22, 22, 24, 24, 22], Greece: [16, 20], Italy: [16, 20, 18, 18], "West Germany": [18, 20, 18, 18], "Soviet Union": [18, 22], Yugoslavia: [18, 18, 18] }, clubs: ["Chester City", "Oxford United", "Rodos", "Hellas Verona"], hist: 1986 } };
+  1977: { sizes: { England: [22, 22, 24, 24, 20], Greece: [18, 20], Italy: [16, 20], "West Germany": [18, 18, 18, 18], "Soviet Union": [16, 20], Yugoslavia: [18, 18, 18], ...LEAGUES(18) }, clubs: ["Nottingham Forest", "Wimbledon", "Lanerossi Vicenza"], hist: 1979 },
+  1980: { sizes: { England: [22, 22, 24, 24, 20], Greece: [18, 20], Italy: [16, 20], "West Germany": [18, 18, 18, 18], "Soviet Union": [18, 24], Yugoslavia: [18, 16, 16], ...LEAGUES(18) }, clubs: ["Ipswich Town", "Kastoria"], hist: 1982 },
+  1984: { sizes: { England: [22, 22, 24, 24, 22], Greece: [16, 20], Italy: [16, 20, 18, 18], "West Germany": [18, 20, 18, 18], "Soviet Union": [18, 22], Yugoslavia: [18, 18, 18], ...LEAGUES(16) }, clubs: ["Chester City", "Oxford United", "Rodos", "Hellas Verona"], hist: 1986 } };
 const copy = () => { const d = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "b31-")), "Data"); fs.cpSync(CLEAN!, d, { recursive: true }); api.useNames(d); return d; };
 const all = (d: string) => new Map(fs.readdirSync(d).filter(f => /\.(dat|cfg)$/i.test(f)).map(f => [f, fs.readFileSync(path.join(d, f)).toString("latin1")]));
 const same = (a: Map<string, string>, b: Map<string, string>) => { for (const [f, t] of a) assert.ok(b.get(f) === t, f); };
@@ -16,7 +18,9 @@ const found = (d: string) => new Map(api.edValidate(d).filter(c => c.count).map(
 for (const Y of [1977, 1980, 1984]) { const SEASON = SEASONS[Y];
 test(`${Y}: the data of the season fit together`, () => {
   const fits = (b: any) => { assert.equal(b.old.length, b.new.length); assert.match(b.new, /^([0-9a-f]{2})+$/); assert.ok(b.at > 0 && b.at < 0x700000); };
-  Object.values(SEASON.patches).flat().forEach(fits); SEASON.startYear.forEach(fits);
+  Object.values(SEASON.patches).flat().forEach(fits); SEASON.startYear.forEach(fits); SEASON.era.bytes.forEach(fits);
+  // two changes never write the same byte
+  const at = [...Object.values(SEASON.patches).flat(), ...SEASON.startYear, ...SEASON.era.bytes, ...(SEASON.extraSizes ?? []).flatMap((x: any) => x.bytes)].map((b: any) => [b.at, b.at + b.old.length / 2]).sort((a, b) => a[0] - b[0]); at.forEach((x, i) => assert.ok(!i || at[i - 1][1] <= x[0], x[0].toString(16)));
   const refs = [...SEASON.england.clubs.flat(), ...(Object.values(SEASON.deal) as any[]).flat(2)]; assert.equal(new Set(refs).size, refs.length);
   for (const r of refs) if (typeof r === "number") assert.ok(SEASON.was[r], String(r)); else assert.ok(SEASON.add.some((a: any) => "+" + a[0] === r), r);
   assert.deepEqual(SEASON.england.clubs.map((l: any[]) => l.length), WANT[Y].sizes.England);
@@ -29,6 +33,7 @@ test(`${Y}: the preview is what comes, no new problem, the exe has the bytes, Un
   const size = (n: string) => r.divisions.filter(x => x.nation === n).map(x => x.clubs.length);
   for (const [n, l] of Object.entries(WANT[Y].sizes)) assert.deepEqual(size(n), l, n);
   for (const n of WANT[Y].clubs) assert.ok(r.divisions.some(x => x.clubs.includes(n)), n);
+  for (const [n, slot] of [["Czechoslovakia", "Northern Ireland"], ["East Germany", "Denmark"], ["Hungary", "Turkey"], ["Greece", "Greece"]]) assert.equal(placeOfNation(d, n), slot, n);
   // the checks count from the season: nothing that the clean database has not, but cups between continents that began later have no winner yet (the game does not ask for one)
   const c1 = found(d); for (const [id, c] of c1) { if (id === "hist_more") { assert.ok(c.count <= 7); continue; } assert.ok(c0.has(id), id); if (id === "dob_range" || id === "hist_year") assert.ok(c.count <= c0.get(id)!.count, id); if (c.level === "stop") assert.ok(c0.get(id)!.level === "stop", id); }
   // the tournaments that the game plays itself in the first months are not in the history already

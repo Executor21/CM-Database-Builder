@@ -82,7 +82,7 @@ function clubs(P: Pool, db: Database, year: number, extra: { name: string; short
   const mine = new Set(league.map(l => l.id)), size = new Map<number, number>(); to.forEach((r, c) => { if (r >= 0) size.set(r, (size.get(r) ?? 0) + people[c]); });
   const more: LeagueClub[] = [...league, ...extra.map((e, i) => ({ id: db.nDom + i, names: [e.name, e.short], nation: e.nation })), ...[...also].map(([id, l]) => ({ id, names: l, nation: nation(id) }))];
   for (const l of more) {
-    if ((size.get(l.id) ?? 0) >= 30) continue; const past = PAST.has(norm(l.nation)), all = [...new Set(l.names.flatMap(n => by.get(plain(n)) ?? []))].filter(c => !(to[c] >= 0 && (mine.has(to[c]) || to[c] === l.id)) && people[c] > (size.get(l.id) ?? 0)), here = all.filter(c => norm(names[c].nation) === norm(l.nation)), fit = here.length ? here : past ? all : [];
+    if ((size.get(l.id) ?? 0) >= 30) continue; const past = PAST.has(norm(l.nation)), all = [...new Set(l.names.flatMap(n => by.get(plain(n)) ?? []))].filter(c => !(to[c] >= 0 && (mine.has(to[c]) || to[c] === l.id)) && people[c] > (size.get(l.id) ?? 0)), here = all.filter(c => norm(names[c].nation) === norm(l.nation)), open = all.filter(c => !names[c].nation), /* the pool does not know the nation of some clubs that are gone: one of that name is enough */ fit = here.length ? here : open.length === 1 ? open : past ? all : [];
     if (!fit.length || (past && !here.length && fit.length > 1)) continue; const c = fit.sort((a, b) => people[b] - people[a])[0]; to[c] = l.id; size.set(l.id, (size.get(l.id) ?? 0) + people[c]);
   }
   const of = (c: number) => (to[c] >= 0 ? to[c] : -2 - c); return { to, of, named: (n, x) => { for (const c of P.clubsOf(x ? `${n} [${x}]` : n)) return of(c); return rows.get(key(n, x)) ?? -1; } };

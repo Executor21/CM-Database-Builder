@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0
+- **The important leagues of the time in the Time Machine:** nine more nations are playable in 1977-78, 1980-81 and 1984-85, so there are 15 with England, Greece, Italy, West Germany, the Soviet Union and Yugoslavia. New are Czechoslovakia, East Germany, Hungary, Spain, France, Holland, Belgium, Portugal and Scotland.
+- **The clubs of that time:** each first and second division has its clubs of the season, with the names they had. Clubs that the database did not have are added. Where the second level was played in parallel groups (Czechoslovakia, East Germany, Hungary, Portugal), one or two national divisions stand for it.
+- **Sizes of the time:** Czechoslovakia 16 and 16 clubs, East Germany 14 and two divisions of 16, Hungary 18 (16 in 1984-85) and 20, Spain 18 and 20, France 20 and 20, Holland 18 and 18, Belgium 18 and 18, Portugal 16 and 18, Scotland 10, 14 and 14 with ten clubs of the Highland League where the Third Division was. Two points for a win in all of them.
+- **The places in the exe:** Czechoslovakia takes that of Northern Ireland, East Germany that of Denmark and Hungary that of Turkey. The leagues of these three cannot be played in these seasons.
+- The real players from your old databases also find clubs that those databases call by another name, for example Dukla Praha as "ASVS Dukla Praha".
+- The Players And Staff Pool also fills clubs whose nation it does not know, for example Meadowbank Thistle, when only one club has that name.
+
 ## 3.9
 - **New, Players And Staff Pool (Game World > Players And Staff Pool):** every player and coach of all databases once, with his whole career, also those who retired long ago. It is a separate file of its own ("Players And Staff Pool"), so the program stays small. Search by name, season, club, nation, role and position.
 - **Add and correct:** by hand or many at once from Excel or CSV, players and staff. Who is there already is completed, not added again. People who may be the same man are shown side by side and you decide; joining and separating go back with Undo. Your changes are in a file of their own and stay when a newer pool comes.

@@ -18,6 +18,7 @@ import { oldNationChoices } from "../cm0102-core/db/oldnations";
 import { filterEuroCfg, euroNations } from "../cm0102-core/db/eurocfg";
 import { oldNationsApply } from "./oldnationsapply";
 import { sizesApply } from "./sizesapply";
+import { swapApply } from "./swapapply";
 import { addClubs } from "./build";
 import { cityRow, stadiumRow } from "./build3";
 import { setupWrite } from "./build4";
@@ -38,9 +39,11 @@ interface Bytes { at: number; old: string; new: string }
 type Ref = number | string;
 interface Season {
   year: number; /** old nations (keys of oldnations.ts), and those that get a league */ old: string[]; leagues: string[]; /** places of League Sizes */ sizes: string[];
+  /** leagues of the time that take the place of another nation's league: whose place, and the names of its competitions there (name in the original game -> name) */ places?: { nation: string; slot: string; names: Record<string, string> }[];
   england: { divisions: string[]; clubs: number[][]; /** row -> tier and place of the season before */ last: Record<string, number[]>; /** where the clubs go that leave */ down: Record<string, number[]> };
   /** hosts of the World Cups and European Championships after the start, for the list of changes */ world: string; /** leagues with two points for a win, when they are not those of 1977 and 1980 */ points?: string;
   /** divisions with sizes that League Sizes does not have, by the name in the original database */ extraSizes?: { division: string; clubs: number; bytes: Bytes[] }[]; sizesNote?: string;
+  /** exe changes of the leagues that only this season has: sizes, rounds, points and places */ era?: { note: string; sizes: Record<string, number>; bytes: Bytes[] };
   /** nation -> its clubs, best division first (two groups of one tier take turns) */ deal: Record<string, Ref[][]>;
   names: Record<string, string[]>; /** row, or "+name" of a new club -> its name in the old databases, when neither of the two others is like it */ aka?: Record<string, string>; /** row -> name in the original database */ was: Record<string, string>;
   /** name, short name, nation, city, stadium, capacity, reputation */ add: (string | number)[][]; /** latitude, longitude, attraction */ cities: Record<string, number[]>;
@@ -217,9 +220,11 @@ function go(dir: string, a: TimeMachineArgs, opened: (p: RealPlan["read"]) => vo
   // ---- nations and league sizes
   const old = oldNationChoices(dir).filter(o => s.old.includes(o.key) && (o.state === "ready" || o.state === "named"));
   if (old.length) for (const r of oldNationsApply(dir, old.map(o => ({ key: o.key, merge: true, rename: true, league: s.leagues.includes(o.key) }))).reports) { for (const p of r.parts) parts.set(norm(p), r.nation); out.nations.push(...r.renames.filter(x => x.kind === "nation" && norm(x.to) === norm(r.nation)).map(({ from, to }) => ({ from, to }))); if (!out.nations.some(n => n.to === r.nation)) out.nations.push({ from: r.parts.join(", "), to: r.nation }); }
+  for (const p of s.places ?? []) if (placeOfNation(dir, p.nation) !== p.slot) { swapApply(dir, { slot: p.slot, nation: p.nation, names: p.names }); useNames(dir); }
   const sizes = sizeChoices(dir), no = sizes.find(c => s.sizes.includes(c.place) && c.why); if (no) throw new CMError(`${no.place}: ${no.why}`);
   const todo = sizes.filter(c => s.sizes.includes(c.place) && !c.on).map(c => ({ place: c.place, on: true })); if (todo.length) sizesApply(dir, todo);
   if (s.extraSizes?.length) { setExePatch(dir, `${ID}:sizes`, { id: `${ID}:sizes`, note: s.sizesNote!, sizes: Object.fromEntries(s.extraSizes.map(x => [x.division, x.clubs])), bytes: s.extraSizes.flatMap(x => x.bytes) }); useNames(dir); out.exe.push(s.sizesNote!); }
+  if (s.era) { setExePatch(dir, `${ID}:leagues`, { id: `${ID}:leagues`, note: s.era.note, sizes: s.era.sizes, bytes: s.era.bytes }); useNames(dir); out.exe.push(s.era.note); }
   for (const n of Object.keys(s.deal)) if (!placeOfNation(dir, n)) throw new CMError(`${n} has no league in this database`);
   // ---- clubs
   const added = addMissing(dir, s, out), row = findClubs(new Database(dir), s).row, at = (r: Ref): number => { const c = typeof r === "number" ? row.get(r) : added.get(r.slice(1)); if (c === undefined) throw new CMError(`the club ${typeof r === "number" ? s.was[r] ?? r : r.slice(1)} is not in the database`); return c; };

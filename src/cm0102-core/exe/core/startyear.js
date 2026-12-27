@@ -52,6 +52,18 @@ const YEAR_SITES = [
 const LONG_AGO = [0x43ce77, 0x439bbc];   // assess_club_squad, constructor of the lists
 const LONG_AGO_BACK = 4;
 
+// The first season whose fixtures the game reads (FIXTURE_MANAGER::load_fixtures, 0x5ac3da: cmp [year], 1980).
+// It keeps the fixtures of a year in a file and leaves out every year before 1980 without a message: a game
+// that starts earlier runs, but no league match is played and the tables stay at zero. The makers of the
+// databases 65-66, 70-71 and 77-78 changed this number in their exes.
+const FIXTURES_FROM = 0x1ac3e1;
+const FIXTURES_FROM_BASE = 1980;
+// The first year of the qualifiers for the World Cup (a campaign begins every 4 years: 2000, 2004...): Europe,
+// South America, Asia. The game starts none before 2004. CM0102Patcher moves the first two when the start year
+// is itself such a year, and all three for the years of QUALIFIERS_PATCHER; the rest is written here.
+const QUALIFIERS = [0x5182dc, 0x52036e, 0x511cb8];
+const QUALIFIERS_PATCHER = [1989, 1991, 1993, 1994, 1995, 1996, 1997];
+
 // The two texts with the season, kept the same length: window title "01/02" and main menu "2001/02".
 const TITLE_SHORT = 0x5cd33d;
 const TITLE_LONG = 0x68029d;
@@ -138,7 +150,7 @@ function undoYear(buf) {
   if (year !== BASE_YEAR && year >= MIN_YEAR && year <= MAX_YEAR) {
     const rec = new Map();
     writeYear(Uint8Array.from(buf), year, rec);
-    writeLongAgo(Uint8Array.from(buf), year, rec);
+    writeOldYears(Uint8Array.from(buf), year, rec);
     for (const [o, v] of rec) {
       if (buf[o] === v && ORIGINAL_BYTES.has(o) && buf[o] !== ORIGINAL_BYTES.get(o)) { buf[o] = ORIGINAL_BYTES.get(o); undone++; }
     }
@@ -187,6 +199,26 @@ function writeLongAgo(buf, year, rec) {
   const w = writer(buf, rec);
   for (const o of LONG_AGO) w.u16(o, year - LONG_AGO_BACK);
 }
+
+// [offset, year] of the season numbers that this tool adds to CM0102Patcher's change: fixtures and qualifiers.
+function seasonSites(year) {
+  const out = [];
+  if (year >= BASE_YEAR) return out;
+  if (year < FIXTURES_FROM_BASE) out.push([FIXTURES_FROM, year]);
+  if (!QUALIFIERS_PATCHER.includes(year)) {
+    const first = Math.ceil(year / 4) * 4;
+    for (const o of year % 4 === 0 ? QUALIFIERS.slice(2) : QUALIFIERS) out.push([o, first]);
+  }
+  return out;
+}
+// true when the season numbers are what this tool writes for the start year of the file
+function seasonsRight(buf) { return seasonSites(currentYear(buf)).every(([o, y]) => u16(buf, o) === y); }
+function writeSeasons(buf, year, rec) {
+  const w = writer(buf, rec);
+  for (const [o, y] of seasonSites(year)) w.u16(o, y);
+}
+// Everything that this tool adds to CM0102Patcher's year change for years before 2001.
+function writeOldYears(buf, year, rec) { writeLongAgo(buf, year, rec); writeSeasons(buf, year, rec); }
 
 function writeBefore2001(buf, w, year) {
   // Euro
@@ -281,7 +313,7 @@ function inspect(buf) {
   const ok = isV3968(buf);
   if (!ok) return { ok: false };
   const shift = hasDateShift(buf);
-  return { ok: true, year: currentYear(buf), dateShift: shift.any, keepHistory: shift.any && !shift.history, longAgoRight: longAgoRight(buf), titles: titles(buf), size: buf.length };
+  return { ok: true, year: currentYear(buf), dateShift: shift.any, keepHistory: shift.any && !shift.history, longAgoRight: longAgoRight(buf), seasonsRight: seasonsRight(buf), titles: titles(buf), size: buf.length };
 }
 
 // Change the start year. Returns the new file contents (the input is not changed).
@@ -295,7 +327,7 @@ function setStartYear(input, year, { titles: doTitles = true, dateShift = false,
   const removed = hasDateShift(buf).any;
   if (removed) removeDateShift(buf);
   const undo = undoYear(buf);
-  if (year !== BASE_YEAR) { writeYear(buf, year); writeLongAgo(buf, year); }
+  if (year !== BASE_YEAR) { writeYear(buf, year); writeOldYears(buf, year); }
   if (dateShift) {
     if (year < 2001) throw new Error('The date-shift code only works from 2001 on.');
     if (year !== BASE_YEAR) addDateShift(buf, false, keepHistory);
@@ -308,6 +340,6 @@ function setStartYear(input, year, { titles: doTitles = true, dateShift = false,
 
 module.exports = {
   BASE_YEAR, MIN_YEAR, MAX_YEAR, EXE_SIZE, PRISTINE_SHA256, START_YEAR, YEAR_SITES,
-  TITLE_SHORT, TITLE_LONG, isV3968, currentYear, hasDateShift, addDateShift, nationStepCode, removeDateShift, undoYear, writeYear, writeLongAgo, longAgo, longAgoRight, LONG_AGO, writeTitles, titles,
+  TITLE_SHORT, TITLE_LONG, isV3968, currentYear, hasDateShift, addDateShift, nationStepCode, removeDateShift, undoYear, writeYear, writeLongAgo, longAgo, longAgoRight, LONG_AGO, seasonSites, seasonsRight, writeSeasons, writeOldYears, FIXTURES_FROM, QUALIFIERS, writeTitles, titles,
   inspect, setStartYear, PATCHES, NATION_STEP_AT,
 };

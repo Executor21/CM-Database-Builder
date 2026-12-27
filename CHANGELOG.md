@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.2
+The check of the database finds seven more things that can close the game. The causes were explained by the CM0102 Rust project (version 2.2).
+- **English Conference with more than 22 clubs:** the FA Cup has 22 places for them, writes over other clubs and stops at a round.
+- **Republic of Ireland:** the Leinster Senior Cup needs exactly 12 clubs of the first two divisions from Leinster. With 13 the game closes without a message when you choose Ireland. The October 2021 update has 13.
+- **Nation reputation that is a multiple of 256,** such as 6400: the game closes without a message.
+- **More than 60 nations in Europe:** the game has no room for them.
+- **Senior national side with fewer than 15 players** in a nation with more than 500 people: the game makes up no players for it.
+- **Common names of 32 letters or more:** "Edit Nickname" in the game damages the memory with them.
+- **Names with [ or {:** a hint only, the original database has three.
+- Each finding says what to change. Nothing is changed by itself.
+- **You see that the program is working:** while the Time Machine reads the players from the pool, and in every other window that needs time, a moving bar, the step and the time that has passed now stand above the buttons. Before, the bar was at the end of the text, where nobody saw it.
+- **Fixed, Promotion And Relegation and Cups after the Time Machine:** you could choose other rules for Scotland or East Germany, and then Make Game Exe stopped with "the exe does not hold the expected bytes". The leagues and cups that the season gave its own rules now say so and cannot change. Rules that you chose before the Time Machine and do not fit the season go out by themselves, with a note.
+- Built on cm0102-core 2.9.
+
 ## 4.1
 - **New season in the Time Machine, 1970-71:** the database goes back to the summer of 1970, with the same 15 nations as the other seasons. Clubs, last tables, winners, European cups, names and dates are those of that summer.
 - **Sizes of the time:** England 22, 22, 24 and 24 clubs with 20 of the best non-league clubs, Greece 18 and 20, Italy 16 and 20, West Germany 18 and 18, the Soviet Union 18 and 22, Yugoslavia 18 and two groups of 18, Czechoslovakia 16 and 16, East Germany 14 and two divisions of 16, Hungary 16 and 18, Spain 16 and 20, France 20 and 20, Holland 18 and 16, Belgium 16 and 16, Portugal 14 and 18, Scotland 18 and 20 with 16 clubs of the Highland League and 10 other non-league clubs. Two points for a win in all of them, and two up and two down between the first two divisions of England and West Germany.

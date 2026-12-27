@@ -39,6 +39,11 @@ export function assertRename(kind: KeyKind, oldName: string, newName: string) { 
 /** fewest clubs a division must have (0: any number) */
 export function minClubs(divisionName: string): number { const n = CONFIG.originalName("comp", String(divisionName ?? "").trim()), min = DIVISION_MIN_CLUBS[n] ?? 0; return min ? CONFIG.divisionClubs(n, min) : 0; }
 
+/** the towns that count as Leinster for the game (0x6399c0): the stadium's city begins with "Dubl" or is one of these */
+export function cityInLeinster(name: string): boolean { return /^Dubl/.test(name) || ["Bray", "Longford", "Dundalk", "Drogheda", "Athlone", "Kilkenny"].includes(name); }
+/** Premier and First Division clubs of Leinster that the Leinster Senior Cup needs, no more and no less (0x636a80) */
+export const LEINSTER_CLUBS = 12;
+
 export function divisionCounts(db: Database): Map<number, number> {
   const m = new Map<number, number>();
   for (let c = 0; c < db.nDom; c++) { const d = db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_DIV); if (d >= 0) m.set(d, (m.get(d) ?? 0) + 1); }

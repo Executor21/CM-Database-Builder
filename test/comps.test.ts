@@ -30,3 +30,17 @@ test("after the Time Machine: its rules for England and Italy show, and one of t
   const d = copy(); await run(d, "timeMachineApply", { year: 1980, fill: false }); const on = (p: string) => api.promotionChoices(d).find(c => c.place === p)!.on; assert.equal(on("England"), 1); assert.equal(on("Italy"), 0);
   await places(d, [["England", -1]]); assert.equal(on("England"), -1); assert.equal(on("Italy"), 0); assert.ok(!ids(d).includes("time-machine:places")); await cups(d, [["ItaCup", { seeded: false }], ["GreSuper", { off: true }]]); if (EXE) exe(d);
 });
+// 4.2: what the Time Machine wrote in the exe stays; everything else can still change, and the game exe is always made
+for (const year of [1970, 1977, 1980, 1984]) test(`4.2: ${year}: promotion and cups next to the Time Machine`, { skip: !CLEAN || !EXE }, () => {
+  const d = copy(); api.placesApply(d, [{ place: "Scotland", option: 0 }, { place: "England", option: 0 }]);
+  const r = api.timeMachineApply(d, { year, fill: false }); assert.ok(r.notes.some(n => /own rules there/.test(n)), r.notes.join("|"));
+  const ids = readPatches(d).map(p => p.id); assert.ok(!ids.includes("places:Scotland")); exe(d);
+  const places = api.promotionChoices(d), off = places.filter(c => c.why).map(c => c.place); console.log(year, "places", off.join(", "));
+  for (const p of ["Scotland", "Denmark", "Northern Ireland"]) assert.ok(off.includes(p), p); for (const p of ["England", "Italy"]) assert.ok(!off.includes(p), p);
+  assert.throws(() => api.placesApply(d, [{ place: "Scotland", option: 0 }]), /rules of the season/);
+  const cups = api.cupsChoices(d); console.log(year, "cups", cups.filter(c => c.why).map(c => c.name + ": " + c.why).join(", "));
+  // every option of every place, every shape of every cup that is free
+  for (let i = 0; i < Math.max(...places.map(c => c.options.length)); i++) { api.placesApply(d, places.filter(c => !c.why && c.options[i]).map(c => ({ place: c.place, option: i }))); exe(d); }
+  for (let i = 0; i < Math.max(...cups.map(c => c.shapes.length)); i++) { const l = cups.filter(c => !c.why && c.shapes[i] && !c.shapes[i].why); if (l.length) api.cupsApply(d, l.map(c => ({ key: c.key, state: { shape: i, money: c.shapes[i].rounds.map(() => [1000, 500] as [number, number]) } }))); exe(d); }
+  api.cupsApply(d, cups.filter(c => !c.why && c.canStop).map(c => ({ key: c.key, state: { off: true } }))); exe(d); fs.rmSync(path.dirname(d), { recursive: true, force: true });
+});

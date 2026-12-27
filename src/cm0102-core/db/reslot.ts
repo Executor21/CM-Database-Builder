@@ -12,7 +12,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { decodeText } from "./text";
 import { KEY_SLOTS } from "./gamekeys";
-import { minClubs } from "./rules";
+import { minClubs, cityInLeinster } from "./rules";
 import { UPDATE_NAMES } from "./updatenames";
 
 const CLUB = 581, COMP = 107, NATION = 290;
@@ -197,7 +197,7 @@ export function reslot(c: ReslotCtx): ReslotResult {
     const prem = outComp.get(keyOf("Irish Premier Division")), first = outComp.get(keyOf("Irish First Division")), lg = outComp.get(keyOf("Irish Leinster Senior League"));
     const ire = outNation.get("republic of ireland");
     if (prem !== undefined && first !== undefined && lg !== undefined && ire !== undefined) {
-      const inLeinster = (r: number) => { const sid = cb.readInt32LE(r * CLUB + 0x69); if (sid < 0 || (sid + 1) * 78 > st.length) return false; const ci = st.readInt32LE(sid * 78 + 0x38); if (ci < 0 || (ci + 1) * 56 > ct.length) return false; const n = decodeText(ct, ci * 56 + 4, 51).trim(); return /^Dubl/.test(n) || ["Bray", "Longford", "Dundalk", "Drogheda", "Athlone", "Kilkenny"].includes(n); };
+      const inLeinster = (r: number) => { const sid = cb.readInt32LE(r * CLUB + 0x69); if (sid < 0 || (sid + 1) * 78 > st.length) return false; const ci = st.readInt32LE(sid * 78 + 0x38); if (ci < 0 || (ci + 1) * 56 > ct.length) return false; return cityInLeinster(decodeText(ct, ci * 56 + 4, 51).trim()); };
       const top: number[] = [], lgc: number[] = [], n2 = cb.length / CLUB;
       for (let r = 0; r < n2; r++) { if (cb.readInt32LE(r * CLUB + 83) !== ire) continue; const d = cb.readInt32LE(r * CLUB + 87); if (d === prem || d === first) top.push(r); else if (d === lg) lgc.push(r); }
       const swap = (a: number, b: number) => { for (const off of [87, 91, 96]) { const t = cb.readInt32LE(a * CLUB + off); cb.writeInt32LE(cb.readInt32LE(b * CLUB + off), a * CLUB + off); cb.writeInt32LE(t, b * CLUB + off); } };

@@ -84,6 +84,7 @@ th.r,td.r{text-align:right}tr.click:hover td{background:var(--rowhover)}tr.sel t
 .dlgtext{color:var(--text2);line-height:19px;white-space:pre-wrap;user-select:text}
 .dlgform{display:grid;grid-template-columns:200px minmax(0,1fr);gap:8px 12px;align-items:center}.dlgform label{color:var(--text2)}
 .dlgform .two{display:flex;gap:8px;align-items:center}
+.dlgwork{padding:0 20px;display:flex;flex-direction:column;gap:8px}.dlgwork>:first-child{margin-top:4px}.dlgwork .dlgmsg{margin-bottom:12px}
 .dlgmsg{white-space:pre-wrap;user-select:text;line-height:19px;color:var(--good);max-height:300px;overflow:auto}.dlgmsg.bad{color:var(--bad)}.dlgmsg.busy{color:var(--dim)}.dlgmsg:empty{display:none}
 .dlgbtns{padding:11px 20px;border-top:1px solid var(--line);background:var(--card);display:flex;gap:8px;justify-content:flex-end}.dlgbtns .left{margin-right:auto;display:flex;gap:8px}
 .path{display:flex;gap:5px}.path button{width:34px;padding:0}

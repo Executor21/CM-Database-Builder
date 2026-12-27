@@ -17,7 +17,9 @@ import { moveDates } from "../cm0102-core/db/movedates";
 import { oldNationChoices } from "../cm0102-core/db/oldnations";
 import { filterEuroCfg, euroNations } from "../cm0102-core/db/eurocfg";
 import { oldNationsApply } from "./oldnationsapply";
+import { progress } from "../cm0102-core/db/progress";
 import { sizesApply } from "./sizesapply";
+import { dropTaken } from "./compsapply";
 import { swapApply } from "./swapapply";
 import { addClubs } from "./build";
 import { cityRow, stadiumRow } from "./build3";
@@ -210,15 +212,21 @@ const EXE: [string, string, string[]][] = [["start-year", "The game starts in {y
   ["places", "England without play-offs (3 up and 3 down, 4 from the Fourth Division, nobody leaves the League), Italy with 3 down from Serie A and 4 from Serie B", ["England:places", "Italy:places"]],
   ["world", "{world}, two points in the qualifiers", ["world"]]];
 
+/** what the Time Machine is doing, for the window: a new line for every part, so that everybody sees that it goes on */
+const STEPS = ["Reading the real players", "Nations and league sizes", "Clubs and divisions", "Winners and names", "Birth dates and contracts", "Real players go to their clubs", "New players for clubs with too few", "Checking what came out"];
+const step = (i: number) => progress(`${i + 1}/${STEPS.length} ${STEPS[i]}`, 0, 0, true);
+
 /** Makes the database one of an earlier season. When any part fails, `logged` puts everything back. */
 export function timeMachineApply(dir: string, a: TimeMachineArgs): { report: TimeMachineReport; notes: string[] } { let people: RealPlan["read"] | null = null; try { return go(dir, a, p => { people = p; }); } finally { (people as RealPlan["read"] | null)?.close(); } }
 function go(dir: string, a: TimeMachineArgs, opened: (p: RealPlan["read"]) => void): { report: TimeMachineReport; notes: string[] } {
   const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`);
   const s = SEASONS[a.year]; if (!s) throw new CMError(`the Time Machine has no season that starts in ${a.year}`); const why = timeMachineChoices(dir).find(c => c.year === a.year)!.why; if (why) throw new CMError(why);
   const out: TimeMachineReport = { year: s.year, season: seasonName(s.year), divisions: [], nations: [], clubs: [], added: [], woken: [], competitions: [], holders: [], europe: [], exe: [], notes: [] };
+  if (a.pool || a.players?.length) step(0);
   // ---- who played where: read while the clubs still have the names and the people of the original database
   const real = a.pool || a.players?.length ? readPlayers(dir, s, a) : null, parts = new Map<string, string>(); if (real) opened(real.read);
   // ---- nations and league sizes
+  step(1);
   const old = oldNationChoices(dir).filter(o => s.old.includes(o.key) && (o.state === "ready" || o.state === "named"));
   if (old.length) for (const r of oldNationsApply(dir, old.map(o => ({ key: o.key, merge: true, rename: true, league: s.leagues.includes(o.key) }))).reports) { for (const p of r.parts) parts.set(norm(p), r.nation); out.nations.push(...r.renames.filter(x => x.kind === "nation" && norm(x.to) === norm(r.nation)).map(({ from, to }) => ({ from, to }))); if (!out.nations.some(n => n.to === r.nation)) out.nations.push({ from: r.parts.join(", "), to: r.nation }); }
   for (const p of s.places ?? []) if (placeOfNation(dir, p.nation) !== p.slot) { swapApply(dir, { slot: p.slot, nation: p.nation, names: p.names }); useNames(dir); }
@@ -228,30 +236,35 @@ function go(dir: string, a: TimeMachineArgs, opened: (p: RealPlan["read"]) => vo
   if (s.era) { setExePatch(dir, `${ID}:leagues`, { id: `${ID}:leagues`, note: s.era.note, sizes: s.era.sizes, bytes: s.era.bytes }); useNames(dir); out.exe.push(s.era.note); }
   for (const n of Object.keys(s.deal)) if (!placeOfNation(dir, n)) throw new CMError(`${n} has no league in this database`);
   // ---- clubs
+  step(2);
   const added = addMissing(dir, s, out), row = findClubs(new Database(dir), s).row, at = (r: Ref): number => { const c = typeof r === "number" ? row.get(r) : added.get(r.slice(1)); if (c === undefined) throw new CMError(`the club ${typeof r === "number" ? s.was[r] ?? r : r.slice(1)} is not in the database`); return c; };
   settle(dir, s, at, out); england(dir, s, at);
   for (const [n, tiers] of Object.entries(s.deal)) { const l = tiers.flat().map(at), mine = new Set(l); redealLeague(dir, n, [...l, ...orderWith(dir, n, []).filter(c => !mine.has(c))]); }
   // ---- winners up to the start, then the names
+  step(3);
   const rows = s.history, comps = rows.comps.map(r => ({ name: String(r[0]), year: Number(r[1]), season: !!r[2], who: [r[3], r[4], r[5]].map(String), points: [0, 0, 0], host: String(r[6] ?? ""), check: 0 })), prizes = rows.awards.map(r => ({ name: String(r[0]), year: Number(r[1]), season: false, who: [r[2], r[3], r[4]].map(String), points: [r[5], r[6], r[7]].map(Number), host: "", check: 0 }));
   const data: FileData = { comps, awards: prizes, marked: false, faults: null, bad: [] }, plan = importHistoryData(dir, data, { start: s.year }).plan;
   dropLaterCups(dir, s.year);
   out.woken.push(...plan.woken.map(w => `${w.club} (${w.nation})`)); if (plan.removed) out.notes.push(`${plan.removed} winners after the start of ${s.year} are taken out of the history, ${plan.added} earlier ones come in.`);
   rename(dir, s, row, out);
   // ---- people
+  step(4);
   const by = s.year - STARTS; if (a.dates !== false || real) { moveDates(dir, { years: by, what: ["births", "contracts", "careers"], scope: "all" }); out.notes.push(`Everybody was born ${-by} years earlier, and contracts and careers moved with them.`); }
   if (fs.existsSync(path.join(dir, "player_setup.cfg"))) { setupWrite(dir, []); out.notes.push(`player_setup.cfg is empty now: its injuries, loans and transfers belong to ${STARTS}.`); }
   const db = new Database(dir), divs = [...new Set([...s.england.clubs, ...Object.values(s.deal)].flat(2).map(at).map(c => u32(db.cbuf, c * CLUB + S.C_DIV)))].filter(d => d >= 0 && sizeOf(db, d) <= 24);
   if (real) {
-    for (const [from, to] of s.nations) parts.set(norm(from), to);
+    step(5); for (const [from, to] of s.nations) parts.set(norm(from), to);
     const r = out.real = applyRealPlayers(dir, real, { leagues: new Set(divs), nations: parts, added, seed: s.year });
     out.notes.push(`${r.players} real players are in ${r.clubs} clubs: ${r.careers} by ${a.pool ? "their careers in the pool" : "the squads and careers of the old databases"}${r.estimates ? (a.pool ? `, ${r.estimates} by an estimate, because no source knows this season of them` : `, ${r.estimates} because they were there in the last database before ${s.year} and nothing later is known (an estimate)`) : ""}. The players of ${STARTS} are gone from these clubs, and the other players have made-up names.`); if (r.ages) out.notes.push(`${r.ages} of the real players have no date of birth in the old databases: their age is a guess.`);
     if (r.staff) out.notes.push(`${r.staff.managers} real managers and ${r.staff.others} other real staff have the jobs of that season. All other staff has made-up names.`); if (r.free) out.notes.push(`${r.free} real players are free: they were active, but no source knows their club or it is not in the database.`);
   }
-  if (a.fill !== false) { const r = fillClubs(dir, { divisions: divs.map(d => db.comps[d]), players: 18, manager: true, coaches: 1, physios: 1, year: a.dates === false ? STARTS : s.year }); if (r.added) out.notes.push(`${r.players} players and ${r.staff} staff with made-up names fill the clubs of these leagues that had too few people.`); }
+  if (a.fill !== false) { step(6); const r = fillClubs(dir, { divisions: divs.map(d => db.comps[d]), players: 18, manager: true, coaches: 1, physios: 1, year: a.dates === false ? STARTS : s.year }); if (r.added) out.notes.push(`${r.players} players and ${r.staff} staff with made-up names fill the clubs of these leagues that had too few people.`); }
   // ---- the exe
   for (const [id, note, parts] of EXE) { const n = id === "points" && s.points ? s.points : id === "places" && s.rules ? s.rules : note.replace("{year}", String(s.year)).replace("{world}", s.world); setExePatch(dir, `${ID}:${id}`, { id: `${ID}:${id}`, note: n, ...(id === "start-year" ? { year: s.year } : {}), bytes: parts.length ? parts.flatMap(p => s.patches[p] ?? []) : s.startYear }); out.exe.push(n); }
+  for (const n of dropTaken(dir)) out.notes.push(`Taken out of the changes for the exe, because the season has its own rules there: ${n}.`);
   useNames(dir);
   // ---- what came out
+  step(7);
   const c = new Database(dir), wantNations = ["England", ...Object.keys(s.deal)];
   for (const n of wantNations) { const nat = c.nationId.get(norm(n))!; for (const d of divs.filter(x => c.cbuf && clubsIn(c, x).some(k => u32(c.cbuf, k * CLUB + S.C_NATION) === nat)).sort((x, y) => tierOf(s, at, c, x) - tierOf(s, at, c, y) || x - y)) out.divisions.push({ nation: n, name: c.comps[d], clubs: clubsIn(c, d).map(k => c.clubNames[k]).sort((x, y) => x.localeCompare(y)) }); }
   for (const l of plan.lines) if (l.kind === "club" && l.after) { const i = out.competitions.find(x => norm(x.from) === norm(l.name)); out.holders.push({ name: i?.to ?? l.name, text: l.after }); }

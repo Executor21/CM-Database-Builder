@@ -162,28 +162,55 @@
 
   // ---------------------------------------------------------------- import, export
   const OTHER_DB = / \(turn on "Match by name.*$/;   // a hint about buttons of the page Adapt
-  const KINDS = [["players", "Players"], ["nonplayers", "Staff"], ["newclubs", "New Clubs"], ["clubs", "Clubs That Are There (Change)"], ["newnations", "New Nations"]];
-  A.import = guard(async file => {
-    if (!(await ready())) return; const isP = v => /players/.test(v.kind); let checked = "";
+  const KINDS = [["people", "Players And Staff (Two Files)"], ["players", "Players"], ["nonplayers", "Staff"], ["staff", "All People (Basic Data, Change)"], ["newclubs", "New Clubs"], ["clubs", "Clubs That Are There (Change)"], ["oldclubs", "Clubs Of Another Game: Money, Crowds, Reputation"], ["newnations", "New Nations"], ["nations", "Nations That Are There (Change)"], ["club_competitions", "Club Competitions"], ["nation_competitions", "International Competitions"], ["referees", "Referees"], ["cities", "Cities"], ["stadiums", "Stadiums"], ["comp_history", "Winners Of Competitions"], ["award_history", "Winners Of Awards"], ["career_history", "Careers Of People"]];
+  const RECORDS = new Set(["nations", "club_competitions", "nation_competitions", "referees", "cities", "stadiums"]), isHist = k => /_history$/.test(k), canAdd = k => /^(referees|cities|stadiums)$/.test(k);
+  const isP = v => /^(people|players|nonplayers)$/.test(v.kind), isOther = v => isP(v) && /^old-/.test(v.mode);
+  /** kind, files: what is chosen on the page Excel */
+  A.import = guard(async (file, kind, files) => {
+    if (!(await ready())) return; const have = k => files?.[k] ?? "";
     const errors = r => (r.errors ?? []).map(e => say(e.replace(OTHER_DB, ""))).join("\n");
     // what the core says about numbers of another database; how many rows are new, change or are in the database already stands above it
     const fileNotes = r => (r.notes ?? []).filter(n => !/^Only the first /.test(n)).map(n => n.replace(/^Merge: .*? are new and are added\.\s*/, "")).filter(Boolean).map(say);
-    const d = dialog({ title: "Import From Excel / CSV", big: true, text: T("No file yet? Make Import File gives you one with the right columns and an explanation of each. Fill it in and come back here."), more: T("The first row has the names of the columns. An empty cell leaves the old value.\nThe whole file is checked first. With one wrong row nothing is written, and all wrong rows are listed."), ok: "Check And Import",
-      fields: [{ key: "file", label: "File", type: "path", filters: XF, value: typeof file === "string" ? file : "" }, { key: "kind", label: "What Is In The File", type: "select", options: KINDS.map(([a, b]) => [a, T(b)]), value: st.tab === "clubs" ? "newclubs" : st.tab === "nation" ? "newnations" : st.staffKind }, { key: "mode", label: "People Who Are There Already", type: "select", show: isP, options: [["merge", T("Change Them, Add The Rest")], ["update", T("Change Them Only (By staff_id)")], ["new", T("Add All As New People")]] }],
-      buttons: [{ label: "Make Import File…", run: async v => A.template(isP(v) ? v.kind : /nation/.test(v.kind) ? "nations" : "clubs") }],
+    /** the call that checks one file, and with true at the end writes it */
+    const job = (k, f, v) => (isP({ kind: k }) ? (isOther(v) ? ["nxBring", k, f, { mode: v.mode.slice(4), contractYears: int(v.years, -40, 40, "Years To Add To Contracts") }] : ["importPeople", k, f, v.mode])
+      : RECORDS.has(k) ? ["importWorld", k, f, { add: canAdd(k) && v.add === "1" }] : isHist(k) ? ["nxBring", k, f, { history: v.history || "add" }] : k === "oldclubs" ? ["nxBring", "clubs", f, {}]
+      : k === "staff" ? ["importFile", "staff", f, { allowCreate: false, matchByName: false, deriveFromValue: false }] : ["importFile", "clubs", f, { allowCreate: false, matchByName: true, deriveFromValue: false }]);
+    dialog({ title: "Import From Excel / CSV", big: true, text: T("No file yet? Make Import File gives you one with the right columns and an explanation of each. Fill it in and come back here."), more: T("The first row has the names of the columns. An empty cell leaves the old value.\nThe whole file is checked first. With one wrong row nothing is written, and all wrong rows are listed."), ok: "Check And Import",
+      fields: [{ key: "kind", label: "What Is In The File", type: "select", options: KINDS.map(([a, b]) => [a, T(b)]), value: kind ?? (st.tab === "clubs" ? "newclubs" : st.tab === "nation" ? "newnations" : st.staffKind) },
+        { key: "file", label: "File", type: "path", filters: XF, value: (typeof file === "string" ? file : "") || have(kind === "people" ? "players" : /clubs$/.test(kind ?? "") ? "clubs" : kind === "newnations" ? "nations" : kind) }, { key: "staffFile", label: "File With Staff", type: "path", filters: XF, value: have("nonplayers"), show: v => v.kind === "people" },
+        { key: "mode", label: "People Who Are There Already", type: "select", show: isP, options: [["merge", T("Change Them, Add The Rest")], ["update", T("Change Them Only (By staff_id)")], ["new", T("Add All As New People")], ["old-missing", T("Another Game: Add Who Is Missing")], ["old-merge", T("Another Game: Add And Update")]] }, { key: "years", label: "Years To Add To Contracts", value: "0", show: isOther },
+        { key: "add", label: "Records Of The File", type: "select", show: v => canAdd(v.kind), options: [["", T("Change Those That Are There")], ["1", T("Change Them, Add The Rest")]] }, { key: "history", label: "Rows Of The File", type: "select", show: v => isHist(v.kind), options: [["add", T("Add And Change, Nothing Goes")], ["replace", T("Replace The Whole History Of Those In The File")]] }],
+      onchange: (v, i) => { i.file.parentElement.previousSibling.textContent = T(v.kind === "people" ? "File With Players" : "File"); },
+      buttons: [{ label: "Make Import File…", run: async v => { const k = v.kind; if (k === "staff" || k === "oldclubs") throw new Error(T("This kind takes a file that was exported with the same columns: use Export first.")); return A.template(k === "people" ? "players" : k === "nations" ? "records" : k === "newnations" ? "nations" : /clubs$/.test(k) ? "clubs" : k); } }],
       run: async v => {
-        if (!v.file) throw new Error(T("Choose a file.")); const label = v.file.split(/[\\/]/).pop();
-        if (/^new/.test(v.kind)) { const r = await APP.write(label, v.kind === "newclubs" ? "importNewClubs" : "importNewNations", v.file); await APP.refresh(); return notes(r.notes); }
-        const args = isP(v) ? ["importPeople", v.kind, v.file, v.mode] : ["importFile", "clubs", v.file, { allowCreate: false, matchByName: true, deriveFromValue: false }];
-        const r = await callAs(label, args[0], st.dir, args[1], args[2], args[3], false);
-        if (!r.ok) throw new Error(T("Nothing was imported. Problems: {0}", num(r.errors.length)) + (v.mode === "update" && isP(v) && r.errors.some(e => OTHER_DB.test(e)) ? "\n" + T("The file comes from another database, where these staff_ids belong to other people. Choose \"Change Them, Add The Rest\", which looks at the name and the date of birth.") : "") + "\n" + errors(r) + (v.mode === "new" && isP(v) ? "\n" + T("If these people are in the database already, choose \"Change Them, Add The Rest\".") : ""));
-        if (!r.rowsToCreate && !r.rowsToChange) return T("Nothing to do: the file matches the database ({0} rows).", num(r.rowsRead));
-        const text = [T("{0} rows were read: {1} are new and {2} change.", num(r.rowsRead), num(r.rowsToCreate), num(r.rowsToChange)), r.dupSkipped ? T("{0} duplicate rows are left out.", num(r.dupSkipped)) : "", r.ignoredColumns?.length ? T("Columns that are not used: {0}", r.ignoredColumns.join(", ")) : "", ...fileNotes(r)].filter(Boolean).join("\n");
-        if ((await ask("Import", text, ["Import", "Cancel"])) !== 0) return T("Nothing was imported.");
-        const a = await APP.write(label, ...args, true); if (!a.ok) throw new Error(errors(a)); await APP.refresh(); return T("Imported.") + "\n" + text;
-      } }); void checked; void d;
+        const l = (v.kind === "people" ? [["players", v.file], ["nonplayers", v.staffFile]] : [[v.kind, v.file]]).filter(x => x[1]); if (!l.length) throw new Error(T("Choose a file.")); const base = f => f.split(/[\\/]/).pop();
+        if (/^new/.test(v.kind)) { const r = await APP.write(base(v.file), v.kind === "newclubs" ? "importNewClubs" : "importNewNations", v.file); await APP.refresh(); return notes(r.notes); }
+        const todo = [], text = [];
+        for (const [k, f] of l) {
+          const args = job(k, f, v), r = await callAs(base(f), args[0], st.dir, args[1], args[2], args[3], false), head = l.length > 1 ? base(f) + ": " : "";
+          if (!r.ok) throw new Error(head + T("Nothing was imported. Problems: {0}", num(r.errors.length)) + (v.mode === "update" && isP(v) && r.errors.some(e => OTHER_DB.test(e)) ? "\n" + T("The file comes from another database, where these staff_ids belong to other people. Choose \"Change Them, Add The Rest\", which looks at the name and the date of birth.") : "") + "\n" + errors(r) + (v.mode === "new" && isP(v) ? "\n" + T("If these people are in the database already, choose \"Change Them, Add The Rest\".") : ""));
+          if (!r.rowsToCreate && !r.rowsToChange) { text.push(head + T("Nothing to do: the file matches the database ({0} rows).", num(r.rowsRead))); continue; }
+          todo.push([f, args]); text.push(head + T("{0} rows were read: {1} are new and {2} change.", num(r.rowsRead), num(r.rowsToCreate), num(r.rowsToChange)), ...[r.dupSkipped ? T("{0} duplicate rows are left out.", num(r.dupSkipped)) : "", r.ignoredColumns?.length ? T("Columns that are not used: {0}", r.ignoredColumns.join(", ")) : "", ...fileNotes(r)].filter(Boolean));
+        }
+        const all = text.join("\n"); if (!todo.length) return all;
+        if ((await ask("Import", all, ["Import", "Cancel"])) !== 0) return T("Nothing was imported.");
+        for (const [f, args] of todo) { const a = await APP.write(base(f), ...args, true); if (!a.ok) throw new Error(errors(a)); } await APP.refresh(); return T("Imported.") + "\n" + all;
+      } });
   });
-  A.template = guard(async kind => { if (!needDb()) return; const names = { players: "Players", nonplayers: "Staff", clubs: "New Clubs", nations: "New Nations", history: "Competition And Award History" }; if (typeof kind !== "string") return dialog({ title: "Make Import File", text: T("An Excel file with the right columns, an explanation of each one and the lists of names that the database knows."), ok: "Save…", fields: [{ key: "kind", label: "For", type: "select", options: Object.entries(names).map(([a, b]) => [a, T(b)]) }], run: v => A.template(v.kind) }); const f = await window.cm.pickSave(T("Make Import File"), names[kind] + ".xlsx", [{ name: "Excel", extensions: ["xlsx"] }]); if (!f) return; const r = await callAs("", "importTemplate", st.dir, kind, f, UI.lang); window.cm.show(r.file); return T("Saved: {0}", r.file); });
+  /** every kind of the page Excel, with every setting: the separator of a CSV file, staff who play too, the basic data of all people */
+  const OUT = [["people", "Players And Staff"], ["players", "Players"], ["nonplayers", "Staff"], ["staff", "All People (Basic Data)"], ["clubs", "Teams"], ...KINDS.filter(([k]) => RECORDS.has(k) || isHist(k)).map(([k, n]) => [k, k === "nations" ? "Nations" : n])], byNation = v => !/^(nations|nation_competitions|comp_history|award_history)$/.test(v.kind), byClub = v => isP(v) || v.kind === "staff" || v.kind === "career_history";
+  A.exportMore = guard(async (o = {}) => {
+    if (!(await ready())) return;
+    dialog({ title: "Export With More Options", big: true, ok: "Export…", text: T("Choose what goes to the file. Leave the nation and the club empty to take everything."),
+      fields: [{ key: "kind", label: "What To Export", type: "select", options: OUT.map(([a, b]) => [a, T(b)]), value: o.kind ?? "people" }, { key: "nation", label: "Nation", type: "pick", kind: "nation", value: o.nation ?? "", placeholder: T("All Nations"), show: byNation }, { key: "club", label: "Club", type: "pick", kind: "club", value: o.club ?? "", placeholder: T("All Clubs"), show: byClub },
+        { key: "format", label: "Kind Of File", type: "select", options: [["xlsx", "Excel (.xlsx)"], ["csv;", T("CSV With ; Between The Columns")], ["csv,", T("CSV With , Between The Columns")]], value: o.format === "csv" ? "csv;" : "xlsx" }, { key: "all", label: "Staff Who Are Players Too", type: "check", show: v => v.kind === "people" || v.kind === "nonplayers" }],
+      run: async v => {
+        const ext = v.format.slice(0, 4).replace(/[;,]/, ""), name = OUT.find(x => x[0] === v.kind)[1].replace(/ \(.*$/, ""), f = await window.cm.pickSave(T("Export To Excel"), name + "." + ext, [{ name: ext === "csv" ? "CSV" : "Excel", extensions: [ext] }]); if (!f) return; const done = [];
+        for (const [k, n] of v.kind === "people" ? [["players", "Players"], ["nonplayers", "Staff"]] : [[v.kind, ""]]) { const r = await callAs("", "nxExport", st.dir, k, n ? f.replace(/\.(xlsx|csv)$/i, "") + " - " + n + "." + ext : f, { nation: byNation(v) ? UI.plain(v.nation) : "", club: byClub(v) ? UI.plain(v.club) : "", delimiter: v.format.endsWith(",") ? "," : ";", all: v.all === "1" }); done.push(r); }
+        window.cm.show(done[0].file); return done.map(r => T("{0} rows were saved in {1}", num(r.rows), r.file)).join("\n");
+      } });
+  });
+  A.template = guard(async kind => { if (!needDb()) return; const names = { players: "Players", nonplayers: "Staff", clubs: "New Clubs", nations: "New Nations", history: "Competition And Award History", records: "Nations", club_competitions: "Club Competitions", nation_competitions: "International Competitions", referees: "Referees", cities: "Cities", stadiums: "Stadiums", comp_history: "Winners Of Competitions", award_history: "Winners Of Awards", career_history: "Careers Of People" }, rec = kind === "records" ? "nations" : kind; if (typeof kind !== "string") return dialog({ title: "Make Import File", text: T("An Excel file with the right columns, an explanation of each one and the lists of names that the database knows."), ok: "Save…", fields: [{ key: "kind", label: "For", type: "select", options: Object.entries(names).map(([a, b]) => [a, T(b)]) }], run: v => A.template(v.kind) }); const f = await window.cm.pickSave(T("Make Import File"), names[kind] + ".xlsx", [{ name: "Excel", extensions: ["xlsx"] }]); if (!f) return; const r = isHist(kind) ? await callAs("", "nxExport", st.dir, kind, f, { empty: true }) : kind === "records" || (RECORDS.has(rec) && kind !== "nations") ? await callAs("", "exportWorld", st.dir, rec, f, { ids: [] }) : await callAs("", "importTemplate", st.dir, kind, f, UI.lang); window.cm.show(r.file); return T("Saved: {0}", r.file); });
   A.export = guard(async () => {
     if (!needDb()) return; const k = { staff: st.staffKind, clubs: "clubs", nation: "nations", clcmp: "competitions" }[st.tab]; if (!k) return msg(T("Staff, clubs, nations and club competitions can be exported."), true); const sel = st.sel.size;
     const f = await window.cm.pickSave(T("Export List"), T(APP.kind().title) + " List.xlsx", [{ name: "Excel", extensions: ["xlsx"] }, { name: "CSV", extensions: ["csv"] }]); if (!f) return; msg(T("Working…")); const r = await callAs("", "exportList", st.dir, k, sel ? [...st.sel] : await APP.allIds(), f); msg(T("{0} rows were saved in {1}", num(r.rows), f)); window.cm.show(f);
@@ -317,6 +344,23 @@
         await APP.write(names, "placesApply", todo.map(p => ({ place: p.c.place, option: Number(p.sel.value) }))); await APP.refresh(); msg(T("The rules are ready for the game exe.")); exeNext("Promotion And Relegation Are Ready", T("Changed: {0}.", names), "direct"); return true;
       } });
   });
+  /** two or three points for a win, for each league of this database */
+  A.points = guard(async () => {
+    if (!(await ready())) return; const l = can(await call("pointsChoices", st.dir)), picks = [], groups = new Map(); for (const c of l) { const n = T(c.nation); if (!groups.has(n)) groups.set(n, []); groups.get(n).push(c); }
+    const line = c => {
+      const sel = h("select", { disabled: !!c.why }, c.win ? null : h("option", { value: "0", text: "-" }), ...[3, 2].map(v => h("option", { value: String(v), text: T(v === 3 ? "Three Points" : "Two Points") }))); sel.value = String(c.win); picks.push({ c, sel });
+      sel.onchange = () => { d.say(""); sel.closest("tr").classList.toggle("changed", Number(sel.value) !== c.win); };
+      return h("tr", {}, h("td", { text: c.division }), h("td", {}, sel), h("td", { class: "note", text: c.why ? say(c.why) : "" }));
+    };
+    const all = v => () => { for (const p of picks) if (!p.c.why && p.sel.value !== v) { p.sel.value = v; p.sel.onchange(); } };
+    const body = h("div", {}, h("div", { class: "btns", style: "margin-bottom:10px" }, h("button", { text: T("All With Two"), onclick: all("2") }), h("button", { text: T("All With Three"), onclick: all("3") })),
+      h("div", { class: "oldnations" }, ...[...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([n, x]) => h("div", { class: "oldnation" }, h("div", { class: "oldhead" }, h("b", { text: n })), h("table", { class: "sizes points" }, h("tbody", {}, ...x.map(line)))))));
+    const d = dialog({ title: "Points For A Win", big: true, ok: "Make The Change", flow: ["direct", 0], text: T("Choose for each league if a win gives two points, as in older times, or three."), more: T("A draw gives one point in both ways.\nThe Time Machine sets the points of its season by itself. Here you can change them.\nOnly the game exe changes, and Undo brings it back."), body,
+      run: async () => {
+        const todo = picks.filter(p => !p.c.why && Number(p.sel.value) && Number(p.sel.value) !== p.c.win); if (!todo.length) throw new Error(T("Nothing is different: choose other points for a league first.")); const names = short(todo.map(p => p.c.division));
+        await APP.write(names, "pointsApply", todo.map(p => ({ key: p.c.key, win: Number(p.sel.value) }))); await APP.refresh(); msg(T("The points are ready for the game exe.")); exeNext("Points For A Win Are Ready", T("Changed: {0}.", names), "direct"); return true;
+      } });
+  });
   const FORMATS = { single: "One Game, Extra Time And Penalties", penalties: "One Game, Penalties At Once", replay: "One Game And A Replay", replays: "Replays Until There Is A Winner", legs: "Two Games", legsPlain: "Two Games, No Away Goals Rule" }, LAST = { "-1": "Quarter-Final", "-2": "Semi-Final", "-3": "Final", "-4": "The Only Game" };
   A.cups = guard(async () => {
     if (!(await ready())) return; const l = can(await call("cupsChoices", st.dir)), edits = new Map(), state = c => edits.get(c.key) ?? c.state, box = h("div", { class: "cupbox" }), foot = h("p", { class: "note" });
@@ -356,12 +400,18 @@
       } }); if (nations.includes("England")) nation.value = "England"; list();
   });
   // ---------------------------------------------------------------- Time Machine
-  A.timeMachine = guard(async () => {
-    if (!(await ready())) return; const l = can(await call("timeMachineChoices", st.dir)), ticks = [];
-    const line = c => {
-      const on = h("input", { type: "radio", name: "season", checked: !c.why && !ticks.some(t => t.on.checked), disabled: !!c.why }); ticks.push({ c, on });
-      return h("div", { class: "oldnation" + (c.why ? " off" : "") }, h("label", { class: "nocap oldhead" }, on, h("b", { text: T("Season {0}", c.season) })), h("p", { class: "note", text: c.why ? say(c.why) : T("With all their clubs of that season: {0}", c.nations.map(T).join(", ")) }));
-    };
+  /** the seasons as small buttons, one row for each decade, and below them only the season that is chosen. value() = its choice, null when none can be done */
+  UI.seasonPicker = function (list, first, note) {
+    let now = list.find(c => !c.why && c.year === first) ?? list.find(c => !c.why) ?? null; const about = h("div", { class: "seasonabout", "aria-live": "polite" }), marks = [], decades = new Map();
+    for (const c of list) { const d = Math.floor(c.year / 10) * 10; if (!decades.has(d)) decades.set(d, []); decades.get(d).push(c); }
+    const show = () => { for (const m of marks) { const on = m.c === now; m.b.classList.toggle("on", on); m.b.setAttribute("aria-pressed", on); }
+      const c = now ?? list[0]; about.replaceChildren(...(c ? [h("b", { text: T("Season {0}", c.season) }), h("p", { class: "note", text: c.why ? say(c.why) : T("With all their clubs of that season: {0}", c.nations.map(T).join(", ")) }), ...(!c.why && note ? [note(c)] : [])] : [])); };
+    const button = c => { const b = h("button", { type: "button", class: "season", text: c.season, disabled: !!c.why, title: c.why ? say(c.why) : "", onclick: () => { now = c; show(); } }); marks.push({ c, b }); return b; };
+    const el = h("div", {}, h("div", { class: "seasons" }, ...[...decades].flatMap(([d, l]) => [h("span", { class: "decade", text: T("{0}s", d) }), h("div", { class: "seasonrow" }, ...l.map(button))])), about); show(); return { el, value: () => now };
+  };
+  /** what to choose for the Time Machine: the season and the source of its people. args() = the choice, for the page and for the window */
+  async function timeForm(year) {
+    const l = can(await call("timeMachineChoices", st.dir)), pick = UI.seasonPicker(l, typeof year === "number" ? year : store.get("timeSeason", 0));
     const fill = h("input", { type: "checkbox", checked: true });
     // where the real players come from: the pool, the old databases that the user has, or nowhere. The choice of the last time stays
     let found = [], from = "none"; const KEY = "oldDatabases", FROM = [["pool", "Players And Staff Pool", "Players, managers and staff of the season go to their clubs. This is the easiest: it needs one file."], ["old", "Old Databases", "Such as CM 77-78 or CM 84-85, if you have them unzipped in a folder. Players only."], ["none", "Without Real Players", "The players stay those of 2001, with their dates moved back to the season."]];
@@ -376,12 +426,26 @@
     const sources = FROM.map(([v, name, line]) => h("div", { class: "source" }, h("label", { class: "nocap oldhead" }, marks[v] = h("input", { type: "radio", name: "people", onchange: () => { from = v; store.set("timePeople", v); } }), h("b", { text: T(name) }), choose[v]), h("p", { class: "note", text: T(line) }), info[v], v === "old" ? listed : null));
     showPool(); show(""); if (localStorage.getItem(KEY)) try { await look(localStorage.getItem(KEY)); } catch { found = []; show(""); }   // the folder of the last time may be gone
     const last = store.get("timePeople", ""); mark(last && (last !== "pool" || poolFile()) ? last : poolFile() ? "pool" : found.length ? "old" : "none");
-    dialog({ title: "Time Machine", big: true, ok: "Show What Changes…", flow: ["look", 0], text: T("Takes the whole database back to an earlier season. Use it on the original database, before other changes. Next you see what changes (one or two minutes)."), more: T("It brings the nations of that time, the clubs with their old names in their divisions, the names of the leagues and awards, the winners up to then and the clubs of the European cups.\nUndo brings everything back in one step."),
-      body: h("div", {}, h("div", { class: "oldnations" }, ...l.map(line)), h("label", { class: "nocap oldhead", style: "margin-top: 14px" }, fill, T("Fill Clubs That Have Too Few People")), h("p", { class: "note", text: T("Clubs with fewer than 18 players get new ones with made-up names.") }),
-        h("div", { class: "card", style: "margin-top: 14px" }, h("h3", { text: T("Real Players") }), ...sources)),
-      run: async () => { const t = ticks.find(x => x.on.checked); if (!t) throw new Error(T("This database cannot go to an earlier season.")); const good = found.filter(d => !d.why); if (from === "pool" && !poolFile()) throw new Error(T("Choose the pool file first, or another source of players.")); if (from === "old" && !good.length) throw new Error(T("Choose the folder with the old databases first, or another source of players."));
-        const a = { year: t.c.year, fill: fill.checked, ...(from === "pool" ? { pool: poolFile() } : from === "old" ? { players: good } : {}) }, p = await call("previewTimeMachine", st.dir, a); setTimeout(() => timePlan(a, p)); return true; } });
+    const el = h("div", {}, pick.el, h("label", { class: "nocap oldhead", style: "margin-top: 14px" }, fill, T("Fill Clubs That Have Too Few People")), h("p", { class: "note", text: T("Clubs with fewer than 18 players get new ones with made-up names.") }),
+        h("div", { class: "card", style: "margin-top: 14px" }, h("h3", { text: T("Real Players") }), ...sources));
+    const args = () => { const t = pick.value(); if (!t) throw new Error(T("This database cannot go to an earlier season.")); store.set("timeSeason", t.year); const good = found.filter(d => !d.why); if (from === "pool" && !poolFile()) throw new Error(T("Choose the pool file first, or another source of players.")); if (from === "old" && !good.length) throw new Error(T("Choose the folder with the old databases first, or another source of players."));
+        const a = { year: t.year, fill: fill.checked, ...(from === "pool" ? { pool: poolFile() } : from === "old" ? { players: good } : {}) }; return a; };
+    return { el, args, can: !!pick.value() };
+  }
+  const TIME = "Takes the whole database back to an earlier season. Use it on the original database, before other changes. Next you see what changes (one or two minutes).", TIME_MORE = "It brings the nations of that time, the clubs with their old names in their divisions, the names of the leagues and awards, the winners up to then and the clubs of the European cups.\nUndo brings everything back in one step.";
+  A.timeMachine = guard(async year => {
+    if (typeof year !== "number" && window.NX) return window.NX.go("time");   // the menu and the first page open the page; the guide has its season already
+    if (!(await ready())) return; const f = await timeForm(year);
+    dialog({ title: "Time Machine", big: true, ok: "Show What Changes…", flow: ["look", 0], text: T(TIME), more: T(TIME_MORE), body: f.el, run: async () => { const a = f.args(), p = await call("previewTimeMachine", st.dir, a); setTimeout(() => timePlan(a, p)); return true; } });
   });
+  /** the page on the left */
+  let timeNo = 0;
+  UI.timePage = async box => {
+    const no = ++timeNo, dir = st.dir; box.replaceChildren(h("h2", { text: T("Time Machine") }), h("p", { class: "note", text: T(TIME) }), h("p", { class: "note", text: T("Looking at the database…") }));
+    const f = await timeForm(); if (no !== timeNo || dir !== st.dir) return;
+    const prog = h("div"), go = h("button", { class: "primary", text: T("Show What Changes…"), disabled: !f.can, onclick: guard(async () => { const a = f.args(); go.disabled = true; try { const p = await window.NX.track(prog, T("Time Machine"), null, () => call("previewTimeMachine", dir, a)); timePlan(a, p); } catch (e) { if (!e.cancelled) throw e; } finally { go.disabled = false; } }) });
+    box.replaceChildren(h("h2", { text: T("Time Machine") }), h("p", { class: "note", text: T(TIME) }), f.el, h("p", { class: "note", style: "white-space: pre-line", text: T(TIME_MORE) }), h("div", { class: "btns" }, go), prog);
+  };
   function timePlan(a, p) {
     const pairs = (title, l) => (l.length ? h("details", {}, h("summary", { text: `${T(title)} (${num(l.length)})` }), h("div", { class: "swapnames" }, ...l.flatMap(x => [h("span", { text: x.from || "-" }), h("span", { text: x.to })]))) : null);
     const lines = (title, l) => (l.length ? h("details", {}, h("summary", { text: `${T(title)} (${num(l.length)})` }), h("p", { class: "note", text: l.join("\n"), style: "white-space: pre-line" })) : null);

@@ -8,10 +8,10 @@
   NX.isDraft = d => /[\\/]Drafts[\\/]Draft [^\\/]+[\\/]Data$/.test(d ?? "");
 
   // ---------------------------------------------------------------- the pages
-  const ICON = { home: "M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6", make: "M4 20l10-10M14.5 4.5l5 5M12 7l5 5M5 5v3M3.500 6.500h3M19 15v4M17 17h4", db: "M4 5c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 5v14c0 1.700 3.600 3 8 3s8-1.300 8-3V5M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3", excel: "M4 4h16v16H4zM4 10h16M4 15h16M10 4v16", fix: "M9 12l2 2 4-4M4 4h16v16H4z" };
+  const ICON = { home: "M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6", make: "M4 20l10-10M14.5 4.5l5 5M12 7l5 5M5 5v3M3.500 6.500h3M19 15v4M17 17h4", db: "M4 5c0-1.700 3.600-3 8-3s8 1.300 8 3-3.600 3-8 3-8-1.300-8-3zM4 5v14c0 1.700 3.600 3 8 3s8-1.300 8-3V5M4 12c0 1.700 3.600 3 8 3s8-1.300 8-3", excel: "M4 4h16v16H4zM4 10h16M4 15h16M10 4v16", time: "M4 12a8 8 0 1 0 2.500-5.800M4 4v4h4M12 8v4l3 2", fix: "M9 12l2 2 4-4M4 4h16v16H4z" };
   const svg = n => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"), p = document.createElementNS("http://www.w3.org/2000/svg", "path"); s.setAttribute("viewBox", "0 0 24 24"); p.setAttribute("d", ICON[n]); s.append(p); return s; };
   /** [page, name, what it is for, needs an open database]. A page that cannot do anything now is not in the list */
-  const NAV = [["home", "Home", "Everything that you can do, with a search box"], ["make", "Create A Game", "Step by step: year, leagues, players, exe, patches"], null, ["db", "Edit Database", "Every field of every record", true], ["excel", "Excel", "Import and export players, staff, teams, nations and more", true], ["fix", "Check And Fix", "Every problem with its ways out, one of them recommended", true]];
+  const NAV = [["home", "Home", "Everything that you can do, with a search box"], ["make", "Create A Game", "Step by step: year, leagues, players, exe, patches"], null, ["db", "Edit Database", "Every field of every record", true], ["time", "Time Machine", "The whole database goes back to a season of the past, with its leagues, clubs and people", true], ["excel", "Excel", "Import and export players, staff, teams, nations and more", true], ["fix", "Check And Fix", "Every problem with its ways out, one of them recommended", true]];
   function side() {
     const on = NX.page, s = $("side"), dir = st.dir, name = dir.split(/[\\/]/).filter(Boolean);
     s.replaceChildren(h("div", { class: "brand" }, h("img", { src: "icon.png", alt: "" }), h("b", {}, "CM Database Builder", h("span", { text: "Championship Manager 01/02" }))),
@@ -36,8 +36,9 @@
   // the editor's own ways to a page (a menu item, a card of the first page) bring its page to the front
   const home = APP.home; APP.home = on => { const was = NX.page; NX.page = on === false ? "db" : "home"; home(on); if (was !== NX.page) show(); };
   for (const k of ["goTab", "go"]) { const f = APP[k]; APP[k] = (...a) => { if (NX.page !== "db" && NX.page !== "home") { NX.page = "db"; home(false); show(); } return f(...a); }; }
+  NX.pages.time = () => { if (!st.dir) return void NX.go("home"); const box = h("div", { class: "nxin" }); $("nxpage").replaceChildren(box); UI.timePage(box).catch(fail); };
   /** the database changed: the page that is open reads it again */
-  let sig = ""; NX.changed = () => { const s = JSON.stringify([st.dir, st.state?.undo, st.state?.redo, st.state?.exe, st.state?.pending]); if (s === sig) return; const dir = !sig || JSON.parse(sig)[0] !== st.dir; sig = s; side(); if (!NX.busy && (dir ? NX.pages[NX.page] : NX.page === "make" || NX.page === "fix")) NX.pages[NX.page](); };
+  let sig = ""; NX.changed = () => { const s = JSON.stringify([st.dir, st.state?.undo, st.state?.redo, st.state?.exe, st.state?.pending]); if (s === sig) return; const dir = !sig || JSON.parse(sig)[0] !== st.dir; sig = s; side(); if (!NX.busy && (dir ? NX.pages[NX.page] : /^(make|fix|time)$/.test(NX.page))) NX.pages[NX.page](); };
   UI.progress = p => NX.work?.(p);
 
   // ---------------------------------------------------------------- language, theme, menu, files dropped on the window
@@ -73,7 +74,8 @@
       if (!cur) { what.textContent = T("Starting…"); pct.textContent = "0%"; whole.value = 0; return; }
       const step = /^(\d+)\/(\d+) (.*)$/.exec(cur.stage), f = cur.total > 0 ? Math.min(1, cur.done / cur.total) : 0; let now, of, i;
       if (step) { i = Number(step[1]) - 1; of = Number(step[2]); now = step[3]; } else { const l = stages ?? []; i = l.indexOf(cur.stage); if (i < 0) i = Math.min(seen.length, Math.max(0, l.length - 1)); of = Math.max(l.length, 1); now = STAGE[cur.stage] ?? cur.stage; }
-      all = Math.max(all, Math.min(.99, (i + f) / of)); whole.value = Math.round(all * 1000); pct.textContent = Math.floor(all * 100) + "%";
+      if (step || stages) all = Math.max(all, Math.min(.99, (i + f) / of));   // a part without a number says nothing about the whole
+      whole.value = Math.round(all * 1000); pct.textContent = Math.floor(all * 100) + "%";
       what.textContent = (step ? T("Step {0} of {1}", i + 1, of) + ": " : "") + T(now) + "…"; stop.disabled = asked || cur.stage === "save";
       if (cur.total > 0) { const left = cur.done > 0 && Date.now() - p0 > 2500 ? (Date.now() - p0) / cur.done * (cur.total - cur.done) : 0, bytes = /cop(y|ies)/i.test(cur.stage) && cur.total > 1e6, n = v => (bytes ? UI.num(Math.round(v / 1e6)) + " MB" : UI.num(v)); pb.max = cur.total; pb.value = cur.done; count.textContent = [cur.total > 1 ? T("{0} of {1}", n(cur.done), n(cur.total)) : "", Math.floor(f * 100) + "%", left > 1500 ? T("about {0} left", time(left)) : ""].filter(Boolean).join("  ·  "); }
       else { pb.removeAttribute("value"); count.textContent = cur.done ? T("{0} rows", UI.num(cur.done)) : ""; }

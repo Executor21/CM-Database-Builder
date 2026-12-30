@@ -147,7 +147,7 @@ class Reader implements People {
 }
 
 /** a club of the season: its number in the plan, its names (of that time, and in the original database) and its nation */
-export interface LeagueClub { id: number; names: string[]; nation: string }
+export interface LeagueClub { id: number; names: string[]; nation: string; /** other clubs of the pool that hold its people that season */ pool?: string[] }
 /** The original database can have a club in two rows (a predecessor, a club that was founded again), and the careers may lead to the other one. In the databases
  *  close to the season the club stands under its name of that time: that row is the club of the season. */
 function sameClub(R: Reader, league: LeagueClub[]): Map<number, number> {

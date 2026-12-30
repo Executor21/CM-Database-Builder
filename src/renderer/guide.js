@@ -31,10 +31,11 @@
       { name: "Swap League Or Nation", line: "A nation without a league takes the place of one that has it.", act: "swap", exe: true, find: "playable add league exchange παίξιμη ανταλλαγή λίγκα" },
       { name: "League Sizes", line: "The numbers of clubs of the early 1980s, in six nations.", act: "leagueSizes", exe: true, find: "teams number 22 μέγεθος αριθμός ομάδων" },
       { name: "Promotion And Relegation", line: "How many clubs go up and down, in 20 nations.", act: "promotion", exe: true, find: "play-off playoff rules άνοδος υποβιβασμός μπαράζ" },
+      { name: "Points For A Win", line: "Two or three points, for each league.", act: "points", exe: true, find: "2 3 two three points win βαθμοί πόντοι νίκη δύο τρεις" },
       { name: "Cups", line: "Rounds, replays, prize money and draw of 51 cups.", act: "cups", exe: true, find: "money knockout κύπελλο έπαθλα χρήματα κλήρωση" },
     ]],
     ["Older Times", [
-      { name: "Time Machine", line: "The whole database goes back to season 1970-71, 1977-78, 1980-81 or 1984-85, with 15 nations whose leagues have their clubs of that time.", act: "timeMachine", exe: true, find: "retro 1970 1977 1980 1984 czechoslovakia east germany hungary soviet τσεχοσλοβακία ανατολική γερμανία ουγγαρία πρωταθλήματα year real players squads πραγματικοί παίκτες ρόστερ παλιά σεζόν χρονιά" },
+      { name: "Time Machine", line: "The whole database goes back to one of 23 seasons from 1970-71 to 2000-01, with the leagues, clubs, winners and people of that time.", act: "timeMachine", exe: true, find: "retro 1970 1977 1980 1981 1982 1983 1984 1985 1986 1987 1988 1989 1990 1991 1992 1993 1994 1995 1996 1997 1998 1999 2000 czechoslovakia east germany hungary soviet τσεχοσλοβακία ανατολική γερμανία ουγγαρία πρωταθλήματα year real players squads πραγματικοί παίκτες ρόστερ παλιά σεζόν χρονιά" },
       { name: "Players And Staff Pool", line: "Every player and coach of all times in one list: search, add, correct.", act: "pool", find: "all players history career retired legends encyclopedia παίκτες προσωπικό καριέρα παλιοί βάση όλοι προπονητές" },
       { name: "Old Nations", line: "Soviet Union, West Germany, Yugoslavia and others.", act: "oldNations", exe: true, find: "ussr czechoslovakia east zaire σοβιετική γερμανία γιουγκοσλαβία τσεχοσλοβακία" },
       { name: "Clubs Without A Nation", line: "Old clubs that are only in lists of winners play again.", act: "oldClubs", find: "defunct dead παλιές ομάδες" },

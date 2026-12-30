@@ -107,6 +107,9 @@ export function nxMakeExe(dir: string, name?: string, base?: string, fresh = fal
   return { ...r, carried, lost };
 }
 
+/** For 1993 CM0102Patcher's set hides eleven nations on the screen of the leagues (Greece, Turkey, Finland and others, which CM 93/94 did not play): the first place jumps to
+ *  its list, the second one is the number of lines that fit without a scroll bar. In a database of CM0102, or one that was made fit for it, they have their leagues, as in every other year, so the original bytes stay */
+const HIDES_1993: [number, number][] = [[0x41d767, 6], [0x41d5e3, 1]];
 /** the start year as a change that waits for Make Game Exe, like the leagues and the names. 2001: as in the original game */
 export function nxStartYear(dir: string, year: number): { year: number } {
   const S = sy(); if (!Number.isInteger(year) || year < S.MIN_YEAR || year > S.MAX_YEAR) throw new CMError(`choose a year from ${S.MIN_YEAR} to ${S.MAX_YEAR}`);
@@ -114,7 +117,7 @@ export function nxStartYear(dir: string, year: number): { year: number } {
   if (year === S.BASE_YEAR) { setExePatch(dir, "start-year", null); return { year }; }
   const from = findOriginal(dir) || readExeInfo(dir).base; if (!from || !fs.existsSync(from)) throw new CMError("the original cm0102.exe was not found next to the Data folder");
   const a = fs.readFileSync(from); if (!isOriginal(a)) throw new CMError("the original cm0102.exe was not found next to the Data folder");
-  const b = S.setStartYear(u8(a), year, { titles: true }).bytes, hex = (x: Uint8Array) => Buffer.from(x).toString("hex");
+  const b = S.setStartYear(u8(a), year, { titles: true }).bytes; for (const [at, n] of HIDES_1993) b.set(a.subarray(at, at + n), at); const hex = (x: Uint8Array) => Buffer.from(x).toString("hex");
   const p: ExePatch = { id: "start-year", year, note: `Start year ${year}/${String((year + 1) % 100).padStart(2, "0")}`, bytes: runs(u8(a), b).map(r => ({ at: r.at, old: hex(r.old), new: hex(r.nw) })) };
   setExePatch(dir, "start-year", p); return { year };
 }
@@ -174,17 +177,19 @@ export function nxState(dir: string): { exe: string; made: boolean; year: number
 
 // ---------------------------------------------------------------- Excel
 import { dataFolder, dbInfo, exportTable } from "../cm0102-core/db/api";
-import { HistoryKind, HistoryMode, exportHistory, importHistoryRows } from "../cm0102-core/db/historyio";
+import { HISTORY_COLS, HistoryKind, HistoryMode, exportHistory, importHistoryRows } from "../cm0102-core/db/historyio";
 import { OldImportOptions, importOldClubs, importOldPeople } from "../cm0102-core/db/oldimport";
+import { writeTable } from "../cm0102-core/db/tableio";
 import { exportWorld } from "../cm0102-core/db/worldio";
 /** Export of one kind of records. The file is written beside its real name first, so a cancelled export leaves an older file as it was. */
-export async function nxExport(dir: string, kind: string, file: string, o: { nation?: string; club?: string } = {}): Promise<{ file: string; rows: number }> {
+export async function nxExport(dir: string, kind: string, file: string, o: { nation?: string; club?: string; delimiter?: ";" | ","; /** only the names of the columns: a file to fill in */ empty?: boolean; /** staff: also those who play too */ all?: boolean } = {}): Promise<{ file: string; rows: number }> {
   dir = dataFolder(dir); const ext = path.extname(file).toLowerCase() === ".csv" ? ".csv" : ".xlsx", to = file.toLowerCase().endsWith(ext) ? file : file + ext, part = to.slice(0, -ext.length) + ".part" + ext; let rows = 0;
   fs.mkdirSync(path.dirname(to), { recursive: true });
   try {
-    if (kind === "players" || kind === "nonplayers" || kind === "clubs") rows = await exportTable(dir, kind, part, ";", { nation: o.nation || undefined, club: o.club || undefined, pureStaff: kind === "nonplayers" });
-    else if (/_history$/.test(kind)) rows = await exportHistory(dir, kind as HistoryKind, part, ";", { nation: o.nation || undefined, club: o.club || undefined });
-    else { const r: any = await exportWorld(dir, kind as any, part, { nation: o.nation || undefined } as any); rows = typeof r === "number" ? r : r.rows; }
+    if (kind === "players" || kind === "nonplayers" || kind === "staff" || kind === "clubs") rows = await exportTable(dir, kind, part, o.delimiter ?? ";", { nation: o.nation || undefined, club: o.club || undefined, pureStaff: kind === "nonplayers" && !o.all });
+    else if (o.empty && kind in HISTORY_COLS) await writeTable(part, HISTORY_COLS[kind as HistoryKind], [], o.delimiter ?? ";", kind);
+    else if (/_history$/.test(kind)) rows = await exportHistory(dir, kind as HistoryKind, part, o.delimiter ?? ";", { nation: o.nation || undefined, club: o.club || undefined });
+    else { const r: any = await exportWorld(dir, kind as any, part, { nation: o.nation || undefined, delimiter: o.delimiter } as any); rows = typeof r === "number" ? r : r.rows; }
     for (let i = 0; ; i++) { try { fs.renameSync(part, to); break; } catch (e: any) { if (i >= 5) throw new CMError(`${path.basename(to)} cannot be written (${e?.code ?? e?.message}): close it in Excel and try again`); const end = Date.now() + 150; while (Date.now() < end) { /* once more */ } } }
     return { file: to, rows };
   } finally { fs.rmSync(part, { force: true }); fs.rmSync(part + ".tmp", { force: true }); }

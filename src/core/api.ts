@@ -19,6 +19,7 @@ export * from "./swapapply";
 export * from "./oldnationsapply";
 export { sizeChoices, previewSizes, sizesApply } from "./sizesapply";
 export * from "./compsapply";
+export { pointsChoices, pointsApply } from "./points";
 export * from "./timemachine";
 export { findOldDatabases } from "./realplayers";
 export * from "./copygame";

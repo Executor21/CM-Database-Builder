@@ -1,5 +1,13 @@
 // Greek texts of the pages of version 4.4. The key is the English text.
 window.LANG_EL_NEW = {
+  "The whole database goes back to a season of the past, with its leagues, clubs and people": "Όλη η βάση γυρίζει σε μια σεζόν του παρελθόντος, με τα πρωταθλήματα, τις ομάδες και τους ανθρώπους της",
+  "Go To Season {0}…": "Πήγαινε Στη Σεζόν {0}…", "{0}s": "Δεκαετία {0}",
+  "Players And Staff (Two Files)": "Παίκτες Και Staff (Δύο Αρχεία)", "All People (Basic Data, Change)": "Όλα Τα Άτομα (Βασικά Στοιχεία, Αλλαγή)", "All People (Basic Data)": "Όλα Τα Άτομα (Βασικά Στοιχεία)",
+  "Clubs Of Another Game: Money, Crowds, Reputation": "Ομάδες Άλλου Παιχνιδιού: Χρήματα, Θεατές, Φήμη", "Nations That Are There (Change)": "Χώρες Που Υπάρχουν (Αλλαγή)",
+  "This kind takes a file that was exported with the same columns: use Export first.": "Αυτό το είδος παίρνει αρχείο που βγήκε με εξαγωγή, με τις ίδιες στήλες: κάνε πρώτα Εξαγωγή.",
+  "Export With More Options": "Εξαγωγή Με Περισσότερες Επιλογές", "What To Export": "Τι Θα Εξαχθεί", "Staff Who Are Players Too": "Και Staff Που Είναι Και Παίκτες",
+  "Choose what goes to the file. Leave the nation and the club empty to take everything.": "Διάλεξε τι θα πάει στο αρχείο. Άφησε κενά τη χώρα και την ομάδα για να βγουν όλα.",
+  "CSV With ; Between The Columns": "CSV Με ; Ανάμεσα Στις Στήλες", "CSV With , Between The Columns": "CSV Με , Ανάμεσα Στις Στήλες",
   "Check And Fix": "Έλεγχος Και Διόρθωση",
   "Every problem with its ways out, one of them recommended": "Κάθε πρόβλημα με τις λύσεις του, μία από αυτές προτείνεται",
   "What stops the game, what can go wrong in it, and what to do about it.": "Τι σταματά το παιχνίδι, τι μπορεί να πάει στραβά και τι γίνεται γι' αυτό.",

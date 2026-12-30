@@ -4,6 +4,7 @@ import { placeChoices, placeOn, placePatch, placePatchId, cupChoices, cupPatch, 
 import { sizedPlaces } from "../cm0102-core/db/sizes";
 import { CMError } from "../cm0102-core/db/binary";
 import { readPatches, setExePatch, ExePatch } from "./names";
+import { refitPoints } from "./points";
 
 /** England and Italy of the Time Machine come in one change */
 const MACHINE = "time-machine:places", OF_MACHINE = ["England", "Italy"], FILLING = "cup-filling:Germany";
@@ -42,7 +43,7 @@ export function placesApply(dir: string, list: PlaceArgs[]): { notes: string[] }
     for (const [p, o] of now) setExePatch(dir, placePatchId(p), placePatch(p, o, of(p).nation) as ExePatch | null);
   }
   for (const a of list) { const c = of(a.place), p = placePatch(a.place, a.option, c.nation); setExePatch(dir, placePatchId(a.place), p as ExePatch | null); notes.push(p ? p.note : `${c.nation}: as in the game`); }
-  return { notes };
+  notes.push(...refitPoints(dir).map(n => `Taken out: ${n}`)); return { notes };
 }
 
 export interface CupArgs { key: string; /** {} = the cup of the game */ state: CupState }

@@ -20,7 +20,7 @@ export const WRITERS: Record<string, string> = {
   addClubs: "Add Club", addNations: "Add Nation", addStadium: "Add Stadium", addCity: "Add City", addCompetition: "Add Competition", deleteItem: "Delete Item",
   generatePlayers: "Generate Players", generateStaff: "Generate Staff", fillClubs: "Fill Clubs", importNewClubs: "Import Clubs", importNewNations: "Import Nations", importPeople: "Import People", importFile: "Import Clubs",
   renameKey: "Rename", edLoadFix: "Fix Load Problems", edValidateFix: "Fix Problems", swapApply: "Swap Nation", swapLeagues: "Swap League", oldNationsApply: "Old Nations", sizesApply: "League Sizes", wakeClubs: "Clubs Without A Nation",
-  importHistory: "Import History", moveDates: "Move Dates", timeMachineApply: "Time Machine", placesApply: "Promotion And Relegation", cupsApply: "Cups",
+  importHistory: "Import History", moveDates: "Move Dates", timeMachineApply: "Time Machine", placesApply: "Promotion And Relegation", pointsApply: "Points For A Win", cupsApply: "Cups",
   importWorld: "Import From Excel", nxBring: "Import From Excel", nxStartYear: "Start Year", nxSetYear: "Start Year", nxPeopleOfYear: "Real Players", nxSolve: "Fix Problems", edMerge: "Merge People", edMergeMany: "Merge People", edBulk: "Change Many People", edDelete: "Delete People", deleteRows: "Delete People", deletePeople: "Delete People", edHistoryDelete: "Delete History",
   edSetupSave: "Transfers And Loans", edRepairNameIndex: "Repair Names", applyCompare: "Take From Another Database", mergeTable: "Take From Another Database", repairDb: "Repair Database",
 };

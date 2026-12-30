@@ -14,6 +14,12 @@ import { edValidate } from "../cm0102-core/db/validate";
 import * as S from "../cm0102-core/db/schema";
 import { EXE_FILE, NAMES_FILE, namesStatus, readPatches, setExePatch, useNames, writeExeInfo, readExeInfo } from "./names";
 import { edLoadChecks } from "./loadapi";
+import { addYouth } from "../cm0102-core/db/fixers";
+import { REF_MLS_CLUBS } from "../cm0102-core/db/loaddata";
+import { euroNations, filterEuroCfg } from "../cm0102-core/db/eurocfg";
+import { decodeText } from "../cm0102-core/db/text";
+import { oldNationChoices, type OldNationArgs } from "../cm0102-core/db/oldnations";
+import { oldNationsApply } from "./oldnationsapply";
 import { baseYear, DRAFT, SOLVED, exeYearOf, findOriginal, nxExeYear, nxMakeExe, nxStartYear } from "./game";
 import { planPoolPlayers } from "./poolplayers";
 import { applyRealPlayers, planRealPlayers, type OldDatabase, type RealReport } from "./realplayers";
@@ -51,7 +57,16 @@ export function nxSourceYear(dir: string): number {
   for (const f of fs.readdirSync(top).filter(n => /\.exe$/i.test(n))) { const y = exeYearOf(path.join(top, f)); if (fits(y)) return y; }
   const p = path.join(dir, "club_comp_history.dat"); if (!fs.existsSync(p)) return BASE_YEAR;
   const b = fs.readFileSync(p), n = new Map<number, number>(); for (let i = 0; i + 26 <= b.length; i += 26) { const y = b.readInt16LE(i + 8); n.set(y, (n.get(y) ?? 0) + 1); }
-  const last = [...n.keys()].sort((x, y) => y - x).find(y => n.get(y)! >= 20 && n.get(y)! >= (n.get(y - 1) ?? 0) / 2) ?? BASE_YEAR; return fits(last) ? last : BASE_YEAR;
+  const last = [...n.keys()].sort((x, y) => y - x).find(y => n.get(y)! >= 20 && n.get(y)! >= (n.get(y - 1) ?? 0) / 2) ?? BASE_YEAR;
+  // an update for 2001 can have few winners of 2001 (October 2023, April 2024): people who played in the season 2000/01 say that it starts after it
+  if (last === BASE_YEAR - 1) { const f = path.join(dir, "staff_history.dat"), h = fs.existsSync(f) ? fs.readFileSync(f) : Buffer.alloc(0); let played = 0; for (let i = 0; i + 17 <= h.length; i += 17) if (h.readInt16LE(i + 8) === last) played++; if (played > 5000) return BASE_YEAR; }
+  return fits(last) ? last : BASE_YEAR;
+}
+/** The Saturn patches: their exe moves the dates while the game loads, so the people have the dates of 2001 but the winners the real years. The new exe does not move anything: how many years the winners have to go */
+export function nxWinnersBy(dir: string): number {
+  const p = path.join(dir, "club_comp_history.dat"), top = path.dirname(path.resolve(dir)); if (!fs.existsSync(p) || path.basename(path.resolve(dir)).toLowerCase() !== "data") return 0;
+  const b = fs.readFileSync(p); let late = 0; for (let i = 0; i + 26 <= b.length; i += 26) { const y = b.readInt16LE(i + 8); if (y > BASE_YEAR + 1 && y < 2200) late++; } if (late < 100) return 0;
+  for (const f of fs.readdirSync(top).filter(n => /\.exe$/i.test(n))) { const y = exeYearOf(path.join(top, f)); if (y > BASE_YEAR) return BASE_YEAR - y; } return 0;
 }
 /** is this a database that has to be made fit for CM0102 first? */
 export function nxSourceCheck(source: string, gameData: string): { dir: string; why: string; missing: number; retro: boolean; report: string[]; year: number } {
@@ -60,19 +75,48 @@ export function nxSourceCheck(source: string, gameData: string): { dir: string; 
   try { const p = adaptPlan(dir, gameData); return p.blockers.length ? no(p.blockers.join("; ")) : { dir, why: "", missing: p.missing, retro: p.retro, report: p.unresolved.slice(0, 20), year: nxSourceYear(dir) }; } catch (e: any) { return no(String(e?.message ?? e)); }
 }
 
+/** CM 65-66 to 84-85: West Germany and the Soviet Union play in the leagues of Germany and Russia (Adapt did that) and have their own names again, which the new
+ *  exe looks for. Yugoslavia plays in the league of Croatia, that has only empty clubs then: chosen for a new game it stops (cro_a1..cpp 87) */
+function oldNationsOf(dir: string, source: string): string[] {
+  const out: string[] = [], db = new Database(dir), clubs = (n: string) => { const i = db.nations.findIndex(x => x === n); let k = 0; for (let c = 0; c < db.nDom; c++) { const o = c * S.CLUB_SIZE; if (db.cbuf.readInt32LE(o + S.C_NATION) !== i) continue; let p = 0; for (let j = 0; j < 50; j++) if (db.cbuf.readInt32LE(o + 215 + 4 * j) >= 0) p++; if (p >= 11) k++; } return k; };
+  const list = oldNationChoices(dir).filter(c => c.state === "ready" && (c.key === "west" || c.key === "soviet")).map(c => ({ key: c.key, rename: true } as OldNationArgs));
+  if (clubs("Yugoslavia") >= 10 && clubs("Croatia") < 10) {
+    // the league place of Croatia: its competitions belong to Yugoslavia or Romania in these databases, and the change of places starts from the nation of CM0102
+    const f = path.join(dir, "club_comp.dat"), b = fs.readFileSync(f), cro = db.nations.indexOf("Croatia"); for (let o = 0; o + S.COMP_SIZE <= b.length; o += S.COMP_SIZE) if (/^Croatian /.test(decodeText(b, o + 4, 51))) b.writeInt32LE(cro, o + 93); fs.writeFileSync(f, b);
+    list.push({ key: "yugoslavia", rename: true, league: true });
+  }
+  for (const a of list) oldNationsApply(dir, [a]);
+  const names = list.map(a => ({ west: "West Germany (in the leagues of Germany)", soviet: "Soviet Union (in the leagues of Russia)", yugoslavia: "Yugoslavia (in the league of Croatia)" })[a.key]); if (names.length) out.push("OLD NATIONS that play with their own names, which the new game exe looks for: " + names.join(", "));
+  // "*East Germany" could not stay in euro.cfg as long as there was a nation "Germany"
+  const cfg = path.join(dir, "euro.cfg"), own = path.join(source, "euro.cfg"); if (list.length && fs.existsSync(cfg) && fs.existsSync(own)) {
+    const now = new Database(dir), raw = fs.readFileSync(cfg, "latin1"), heads = new Set(raw.split(/\r?\n/).filter(l => l.startsWith("*")).map(l => l.trim().toLowerCase())), t = filterEuroCfg(fs.readFileSync(own, "latin1"), euroNations(now.nbuf, now.cbuf, i => now.nations[i])).text, add: string[] = []; let on = false;
+    for (const l of t.split(/\r?\n/)) { if (l.startsWith("*")) on = !heads.has(l.trim().toLowerCase()); if (on) add.push(l); } if (add.length) fs.writeFileSync(cfg, raw.replace(/\s*$/, "\r\n\r\n") + add.join("\r\n").replace(/\s*$/, "\r\n"), "latin1");
+  }
+  return out;
+}
+
+/** CM 65-66, 70-71 and 94-95: there was no such league, so its twelve clubs have nobody, and a new game with the United States stops: the All-Stars want 30 players of them
+ *  (usa_mls_all_stars..cpp 476). Then clubs with fewer than eleven get made-up ones. Two clubs
+ *  without players among full ones (October 2004) do no harm */
+function mlsPlayers(dir: string): string[] {
+  const db = new Database(dir), us = db.nations.indexOf("United States"), mls = db.comps.indexOf("American Major League"), names = new Set(REF_MLS_CLUBS.map(n => n.toLowerCase())), specs: { nation: number; club: number; count: number }[] = []; let all = 0; if (us < 0) return [];
+  for (let c = 0; c < db.nDom; c++) if (names.has(db.clubNames[c].trim().toLowerCase()) || (mls >= 0 && db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_DIV) === mls)) { let n = 0; for (let j = 0; j < 50; j++) if (db.cbuf.readInt32LE(c * S.CLUB_SIZE + 215 + 4 * j) >= 0) n++; all += n; if (n < 11) specs.push({ nation: us, club: c, count: 18 - n }); }
+  if (!specs.length || all >= 120) return []; const k = addYouth(db, specs, 7).length; db.save(false); return [`AMERICAN MAJOR LEAGUE: ${k} made-up players for ${specs.length} clubs that had no team, because the game needs them for the All-Stars`];
+}
+
 /** a new draft. source: another database than that of the game; it is made fit for CM0102 on the way */
 export function nxDraftNew(root: string, a: { game: string; source?: string }): { dir: string; notes: string[] } {
   const g = nxGameCheck(a.game); if (g.why) throw new CMError(g.why);
   const d = new Date(), z = (n: number) => String(n).padStart(2, "0"), name = `Draft ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}`, top = path.join(root, name), data = path.join(top, "Data"), notes: string[] = [];
   const other = a.source && path.resolve(a.source).toLowerCase() !== g.data.toLowerCase(), n = other ? 3 : 2;
-  let base = BASE_YEAR;
+  let base = BASE_YEAR, retro = false, from = "";
   try {
     // the names and exe changes that wait in the game's own database come along; an exe that was made for it stays there
     copyFiles(g.data, data, filesOf(g.data, r => NOT_DATA.test(path.basename(r)) || (other ? r === NAMES_FILE : false) || r === EXE_FILE || r === DRAFT || r === SOLVED), `1/${n} Copy The Database`);
     fs.copyFileSync(g.exe, path.join(top, "cm0102.exe")); fs.chmodSync(path.join(top, "cm0102.exe"), 0o666);
     if (other) {
       progress(`2/${n} Adapt The Database To CM0102`, 0, 0, true); const s = nxSourceCheck(a.source!, g.data); if (s.why) throw new CMError(s.why);
-      const tmp = path.join(top, "adapt"), r = adaptApply(s.dir, tmp, {}, { gameData: g.data, full: true, text: true, moveClubs: true, fillLeagues: !s.retro && s.year < BASE_YEAR }); base = s.year;
+      const tmp = path.join(top, "adapt"), r = adaptApply(s.dir, tmp, {}, { gameData: g.data, playOld: true, full: true, text: true, moveClubs: true, fillLeagues: !s.retro && s.year < BASE_YEAR, startYear: s.year < BASE_YEAR ? s.year : undefined, winnersBy: nxWinnersBy(s.dir) }); base = s.year; retro = s.retro; from = s.dir;
       // CM 98/99, 99/00 and 00/01 have fonts, pictures and match files of their own game: only their database comes along
       const old = !!OLD_GAMES[dbInfo(s.dir).game ?? ""];
       for (const f of fs.readdirSync(r.dataDir)) { if (old && !/\.dat$|^(euro|player_setup)\.cfg$/i.test(f)) continue; const p = path.join(r.dataDir, f); if (fs.statSync(p).isFile()) { fs.copyFileSync(p, path.join(data, f)); fs.chmodSync(path.join(data, f), 0o666); } }
@@ -82,6 +126,8 @@ export function nxDraftNew(root: string, a: { game: string; source?: string }): 
     writeExeInfo(data, { exe: "", base: path.join(top, "cm0102.exe"), made: null });
     fs.writeFileSync(path.join(data, DRAFT), JSON.stringify({ game: path.dirname(g.data), source: other ? path.resolve(a.source!) : "", made: d.toISOString(), notes, ...(base !== BASE_YEAR ? { base } : {}) } as DraftInfo, null, 1));
     if (base !== BASE_YEAR) nxSetYear(data, { year: base, move: true });   // the dates of an older season stay, the exe gets its year
+    if (retro) notes.push(...oldNationsOf(data, from));
+    if (other) notes.push(...mlsPlayers(data));
     // the exe of the game has another start year already: the draft starts from that year, and its dates agree with it
     const y = other ? null : nxExeYear(g.data); if (y && !readPatches(data).some(p => p.year)) { if (y.loadsDates) nxSetYear(data, { year: y.year, move: true }); else nxStartYear(data, y.year); } return { dir: data, notes };
   } catch (e) { fs.rmSync(top, { recursive: true, force: true }); throw e; }

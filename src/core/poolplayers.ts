@@ -6,10 +6,17 @@ import { Database } from "../cm0102-core/db/database";
 import { progress } from "../cm0102-core/db/progress";
 import { Pool, plain, playsAs, SRC } from "./pool";
 import { jobInSeason, type SeasonJob, type SeasonLine } from "./poolseason";
+import original90 from "./seasons/original90.json";
 import { bornOf, LeagueClub, PAST, type Entry, type Known, type People, type RealPlan, type Row, type Somebody, type YearRecord } from "./realplayers";
 
 const POS_LINE = ["", "gk", "d", "d", "m", "m", "m", "st"], HOW: { [k in SeasonJob<number>["how"]]: Known } = { line: "career", between: "between", gap: "estimate", last: "estimate" };
 const nameOf = (f: { first: string; second: string; common: string }) => plain(f.common) || plain(f.first + " " + f.second);
+
+/** 1998, 1999 and 2000 have two databases, the original one of CM3 and the later one with patches: where they put a person in two clubs, the original decides.
+ *  season -> number of the person in the pool -> [name, year of birth, club], made by "original.py" (Game Test Harness, Time Machine Years) */
+const ORIGINAL: { [year: string]: { [id: string]: (string | number)[] } } = original90, FIRST = / Original$/;
+/** the lines of a person without the other clubs of that season, when the original database says which one it was */
+const byOriginal = <C>(l: SeasonLine<C>[], year: number, name: string | undefined, nameOfClub: (l: SeasonLine<C>) => string) => { if (!name || !l.some(x => x.year === year && nameOfClub(x) === name)) return l; return l.filter(x => x.year !== year || nameOfClub(x) === name); };
 
 /** One potential for a person in every season: that of the database nearest to his best years, never below the best ability that any database gives him.
  *  A drawn one (-1, -2) stays only for a young man whom no later database knows. 0 = nobody knows it */
@@ -24,9 +31,10 @@ class PoolPeople implements People {
   readonly staff = true; private readonly records = new Map<number, YearRecord[]>(); private readonly nations = new Map<number, [string, string]>();
   constructor(readonly pool: Pool, readonly rows: number, readonly origin: string[], private readonly year: number, private readonly club: Int32Array) {}
   ready(pids: Set<number>): void {
+    const first = new Set(this.pool.head.sources.filter(s => FIRST.test(s[1])).map(s => s[0]));
     // in the order of the file, so each block of records is unpacked once
     const l = [...pids].sort((a, b) => this.pool.place(a) - this.pool.place(b)); l.forEach((id, i) => {
-      if (i % 5000 === 0) progress("read", i, l.length, true); const near = this.pool.recordsOf(id);
+      if (i % 5000 === 0) progress("read", i, l.length, true); const near = this.pool.recordsOf(id).sort((a, b) => a.year - b.year || Number(first.has(b.source)) - Number(first.has(a.source)));
       this.records.set(id, near.map(r => {
         const staff = Buffer.alloc(S.S_VALUATION + 1), k = r.staff; k.copy(staff, S.S_CAPS, 0, 2); k.copy(staff, 86, 2, 10); k.copy(staff, S.S_WAGE, 10, 18); k.copy(staff, S.S_SQUAD_TYPE, 18, 21);
         const p = r.kind & 1 ? Buffer.concat([Buffer.alloc(5), r.player], S.PL_SIZE) : null, n = r.kind & 2 ? Buffer.concat([Buffer.alloc(4), r.nonplayer], S.NP_SIZE) : null; return { year: r.year, staff, so: 0, player: p, po: p ? 0 : -1, work: n, wo: n ? 0 : -1 };
@@ -51,10 +59,11 @@ function plan(P: Pool, db: Database, file: string, year: number, extra: { name: 
   const club = clubs(P, db, year, extra, also, league), origin = Array.from({ length: db.nStaff }, (_, s) => { const o = db.so(s), n = (k: S.NameKind, at: number) => db.nameText(k, db.sbuf.readInt32LE(o + at)), name = nameOf({ first: n("first", S.S_FIRST), second: n("second", S.S_SECOND), common: n("common", S.S_COMMON) }); return name ? `${name}|${bornOf(db.sbuf, o)}` : ""; });
   const at: Entry[] = [], add = (id: number, j: SeasonJob<number> | null) => { if (!j) return; const e: Entry = { pid: id, club: j.club, how: HOW[j.how], job: j.job }; if (j.how === "gap") e.other = j.other; at.push(e); };
   // ---- everybody: first a look at the years only, most people have nothing near the season
-  const cs = P.a("c.start"), cy = P.a("c.year"), cc = P.a("c.club"), cj = P.a("c.job"), ca = P.a("c.apps"), cr = P.a("c.src"), ids = P.a("p.id"), yob = P.a("p.yob"), dob = P.a("p.year"), y0 = year - 1900;
+  const cs = P.a("c.start"), cy = P.a("c.year"), cc = P.a("c.club"), cj = P.a("c.job"), ca = P.a("c.apps"), cr = P.a("c.src"), ids = P.a("p.id"), texts = P.clubTexts(), says = ORIGINAL[year] ?? {}, yob = P.a("p.yob"), dob = P.a("p.year"), y0 = year - 1900;
   for (let i = 0; i < P.size; i++) {
     if (i % 100000 === 0) progress("read", i, P.size, true); if (P.changed(i)) continue; const a = cs[i], b = cs[i + 1]; if (a === b || cy[a] > y0 || cy[b - 1] < y0 - 4) continue;
-    const l: SeasonLine<number>[] = []; for (let k = a; k < b; k++) l.push({ year: 1900 + cy[k], club: club.of(cc[k]), job: cj[k] & 127, loan: cj[k] > 127, apps: ca[k], src: cr[k] }); add(ids[i], jobInSeason(l, dob[i] || yob[i], year));
+    const said = says[ids[i]]; let l: SeasonLine<number>[] = []; for (let k = a; k < b; k++) l.push({ year: 1900 + cy[k], club: said ? cc[k] : club.of(cc[k]), job: cj[k] & 127, loan: cj[k] > 127, apps: ca[k], src: cr[k] });
+    if (said) l = byOriginal(l, year, String(said[2]), x => texts[x.club].names[0]).map(x => ({ ...x, club: club.of(x.club) })); add(ids[i], jobInSeason(l, dob[i] || yob[i], year));
   }
   for (const id of P.mineIds()) { const f = P.fields(id), l = P.lines(id).map(x => ({ ...x, club: club.named(x.club, x.nation) })); add(id, jobInSeason(l, f.dob ? +f.dob.slice(0, 4) : f.yob, year)); }
   // ---- one man who is there twice: an estimate or a man without a date of birth whose name is known elsewhere; two of a name and an age in one club
@@ -81,6 +90,7 @@ function clubs(P: Pool, db: Database, year: number, extra: { name: string; short
   const by = new Map<string, number[]>(); names.forEach((n, c) => { for (const x of new Set(n.names.map(plain))) { const l = by.get(x); if (l) l.push(c); else by.set(x, [c]); } });
   const mine = new Set(league.map(l => l.id)), size = new Map<number, number>(); to.forEach((r, c) => { if (r >= 0) size.set(r, (size.get(r) ?? 0) + people[c]); });
   const more: LeagueClub[] = [...league, ...extra.map((e, i) => ({ id: db.nDom + i, names: [e.name, e.short], nation: e.nation })), ...[...also].map(([id, l]) => ({ id, names: l, nation: nation(id) }))];
+  for (const l of league) for (const n of l.pool ?? []) for (const c of by.get(plain(n)) ?? []) if (names[c].names[0] === n) { to[c] = l.id; size.set(l.id, (size.get(l.id) ?? 0) + people[c]); }
   for (const l of more) {
     if ((size.get(l.id) ?? 0) >= 30) continue; const past = PAST.has(norm(l.nation)), all = [...new Set(l.names.flatMap(n => by.get(plain(n)) ?? []))].filter(c => !(to[c] >= 0 && (mine.has(to[c]) || to[c] === l.id)) && people[c] > (size.get(l.id) ?? 0)), here = all.filter(c => norm(names[c].nation) === norm(l.nation)), open = all.filter(c => !names[c].nation), /* the pool does not know the nation of some clubs that are gone: one of that name is enough */ fit = here.length ? here : open.length === 1 ? open : past ? all : [];
     if (!fit.length || (past && !here.length && fit.length > 1)) continue; const c = fit.sort((a, b) => people[b] - people[a])[0]; to[c] = l.id; size.set(l.id, (size.get(l.id) ?? 0) + people[c]);

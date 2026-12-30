@@ -400,12 +400,15 @@
       } }); if (nations.includes("England")) nation.value = "England"; list();
   });
   // ---------------------------------------------------------------- Time Machine
+  /** the start year that belongs to a season: it goes in with it */
+  const startLine = year => h("p", { class: "startyear" }, h("b", { text: T("Start Year: {0}", year) }), h("span", { class: "tag ok", text: T("Recommended") }), h("span", { class: "note", text: T("It is set together with the season, also in the new exe.") }));
   /** the seasons as small buttons, one row for each decade, and below them only the season that is chosen. value() = its choice, null when none can be done */
   UI.seasonPicker = function (list, first, note) {
     let now = list.find(c => !c.why && c.year === first) ?? list.find(c => !c.why) ?? null; const about = h("div", { class: "seasonabout", "aria-live": "polite" }), marks = [], decades = new Map();
     for (const c of list) { const d = Math.floor(c.year / 10) * 10; if (!decades.has(d)) decades.set(d, []); decades.get(d).push(c); }
     const show = () => { for (const m of marks) { const on = m.c === now; m.b.classList.toggle("on", on); m.b.setAttribute("aria-pressed", on); }
-      const c = now ?? list[0]; about.replaceChildren(...(c ? [h("b", { text: T("Season {0}", c.season) }), h("p", { class: "note", text: c.why ? say(c.why) : T("With all their clubs of that season: {0}", c.nations.map(T).join(", ")) }), ...(!c.why && note ? [note(c)] : [])] : [])); };
+      const c = now ?? list[0]; about.replaceChildren(...(c ? [h("b", { text: T("Season {0}", c.season) }), h("p", { class: "note", text: c.why ? say(c.why) : T("With all their clubs of that season: {0}", c.nations.map(T).join(", ")) }),
+        ...(c.why ? [] : [startLine(c.year)]), ...(!c.why && note ? [note(c)] : [])] : [])); };
     const button = c => { const b = h("button", { type: "button", class: "season", text: c.season, disabled: !!c.why, title: c.why ? say(c.why) : "", onclick: () => { now = c; show(); } }); marks.push({ c, b }); return b; };
     const el = h("div", {}, h("div", { class: "seasons" }, ...[...decades].flatMap(([d, l]) => [h("span", { class: "decade", text: T("{0}s", d) }), h("div", { class: "seasonrow" }, ...l.map(button))])), about); show(); return { el, value: () => now };
   };
@@ -451,7 +454,7 @@
     const lines = (title, l) => (l.length ? h("details", {}, h("summary", { text: `${T(title)} (${num(l.length)})` }), h("p", { class: "note", text: l.join("\n"), style: "white-space: pre-line" })) : null);
     const nations = [...new Set(p.divisions.map(d => d.nation))];
     dialog({ title: "Time Machine", big: true, ok: "Make The Change", flow: ["look", 1], text: T("This is what changes. Nothing is written until you press the blue button, and Undo brings it back."),
-      body: h("div", { class: "swapbox" }, h("div", { class: "card" }, h("h3", { text: T("Season {0}", p.season) }), ...p.notes.map(n => h("p", { class: "note", text: say(n) })),
+      body: h("div", { class: "swapbox" }, h("div", { class: "card" }, h("h3", { text: T("Season {0}", p.season) }), startLine(a.year), ...p.notes.map(n => h("p", { class: "note", text: say(n) })),
         pairs("Nations With Another Name", p.nations), pairs("Clubs With Another Name", p.clubs), pairs("Competitions With Another Name", p.competitions), lines("New Clubs", p.added), lines("Old Clubs That Play Again", p.woken),
         lines("Last Winners", p.holders.map(x => `${x.name}: ${x.text}`)), lines("Clubs In Europe", p.europe.map(x => `${x.nation}: ${x.clubs.join(", ")}`)), lines("Changes Of The Game Exe", p.exe.map(say))),
         p.real ? h("div", { class: "card" }, h("h3", { text: T("Real Players") }), h("p", { class: "note", text: T("From: {0}. The squads are the work of the people who made these databases.", p.real.sources.map(x => T(x.name)).join(", ")) }),
@@ -460,7 +463,7 @@
         ...nations.map(n => h("div", { class: "swapside" }, h("h2", { text: T(n) }), h("div", { class: "swapcols" }, ...p.divisions.filter(d => d.nation === n).map(d => clubList(d.name, d.clubs)))))),
       run: async () => {
         await APP.write(p.season, "timeMachineApply", a); APP.forget(); await APP.refresh(); msg(T("The database is in season {0}.", p.season));
-        exeNext("The Time Machine Is Ready", T("The database is in season {0}.", p.season) + " " + T("The new exe has the start year too, so nothing else is needed.")); return true;
+        exeNext("The Time Machine Is Ready", T("The database is in season {0}.", p.season) + " " + T("The new exe starts in {0}, so nothing else is needed.", a.year)); return true;
       } });
   }
   A.oldClubs = guard(async () => {
@@ -521,7 +524,7 @@
 
   // ---------------------------------------------------------------- the game exe
   A.newExe = guard(async () => {
-    if (window.NX.isDraft(st.dir)) { window.NX.wiz.step = 3; return void window.NX.go("make"); }
+    if (window.NX.isDraft(st.dir)) { Object.assign(window.NX.wiz, { step: 3, start: false }); return void window.NX.go("make"); }
     if (!(await ready())) return; const s = await call("exeSettings", st.dir), KN = { nation: "Nation", club: "Club", comp: "Competition", award: "Award", colour: "Colour", continent: "Continent" };
     const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(p.id === "start-year" ? "Start Year" : /^swap/.test(p.id) ? "Swap" : /^league-size/.test(p.id) ? "League Sizes" : /^places:/.test(p.id) ? "Promotion And Relegation" : /^cup(-filling)?:/.test(p.id) ? "Cups" : /^time-machine/.test(p.id) ? "Time Machine" : "European Cups"), b: say(p.note), c: "" }))];
     dialog({ title: "Make Game Exe", big: list.length > 0, flow: list.length ? [lastFlow, lastFlow === "look" ? 2 : 1] : null, text: T(list.length ? "Press Make Exe. The new exe has all the changes of the list below, and you start the game with it. The original cm0102.exe does not change." : "You do not need it now: this database plays with the original cm0102.exe."), more: list.length ? T("The game looks for nations, clubs and competitions by name, and the rules of its leagues are in the exe. That is why such changes need a new one.\nThe new exe goes next to the Data folder. Make it again after more changes.") : "",

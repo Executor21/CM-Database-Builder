@@ -40,3 +40,9 @@ for (const [n, y] of [["CM 65-66", 1965], ["CM 94-95", 1994]] as [string, number
   let k = 0; for (let c = 0; c < db.nDom; c++) if (db.cbuf.readInt32LE(c * 581 + 87) === m) { k++; const l = db.members().get(c) ?? []; assert.ok(l.length >= 11, db.clubNames[c]); assert.ok(db.rosterSlots(c).slice(0, 50).filter(x => x >= 0).length >= 11, db.clubNames[c]); }
   assert.equal(k, 12); assert.equal(api.nxYearInfo(r.dir).year, y);
 });
+test("Saturn v7: the Confederations Cup of the new game is one of national teams", { skip: !DATA || !DB }, () => {
+  const top = path.join(DB, "Saturn 2016-2020"), v7 = fs.readdirSync(top).find(n => /v7/.test(n))!, d = api.nxDraftNew(path.join(tmp, "s7"), { game: path.dirname(DATA), source: path.join(top, v7) }).dir;
+  const names = (f: string, size: number) => { const b = fs.readFileSync(path.join(d, f)), l: string[] = []; for (let i = 0; i + size <= b.length; i += size) l.push(b.toString("latin1", i + 4, b.indexOf(0, i + 4))); return l; };
+  assert.ok(names("nation_comp.dat", 107).includes("Confederations Cup")); assert.ok(!names("club_comp.dat", 107).includes("Confederations Cup"));
+  (api as any).nxSolve(d, { picks: {}, all: true }); assert.equal(api.nxPreflight(d).errors.length, 0);
+});

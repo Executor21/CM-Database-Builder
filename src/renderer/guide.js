@@ -45,7 +45,7 @@
   ];
   const key = t => APP.norm([T(t.name), t.name, T(t.line), t.line, t.find].join(" "));
   async function start(t) {
-    if (t.page) return window.NX.go(t.page);
+    if (t.page) return t.page === "make" ? window.NX.make() : window.NX.go(t.page);
     if (t.act) return run(t.act);
     if (t.tab === "staff" && t.guide === "many") st.staffKind = "players";
     if (await APP.goTab(t.tab)) { APP.guide = t.guide; APP.tips(); }
@@ -147,7 +147,7 @@
   /** the "?" of a field, or nothing when its name says it all */
   UI.help = label => {
     if (!HELP[label]) return null; const b = h("span", { class: "q nocap", text: "?", tabIndex: 0, role: "button", "aria-label": T(HELP[label]) });
-    const show = () => { closeTip(); tip = h("div", { class: "tip", text: T(HELP[label]) }); document.body.append(tip); const r = b.getBoundingClientRect(), t = tip.getBoundingClientRect(); tip.style.left = Math.max(6, Math.min(r.left - 10, innerWidth - t.width - 8)) + "px"; tip.style.top = (r.bottom + t.height + 12 > innerHeight ? r.top - t.height - 6 : r.bottom + 6) + "px"; };
+    const show = () => { closeTip(); tip = h("div", { class: "helptip", text: T(HELP[label]) }); document.body.append(tip); const r = b.getBoundingClientRect(), t = tip.getBoundingClientRect(); tip.style.left = Math.max(6, Math.min(r.left - 10, innerWidth - t.width - 8)) + "px"; tip.style.top = (r.bottom + t.height + 12 > innerHeight ? r.top - t.height - 6 : r.bottom + 6) + "px"; };
     b.addEventListener("mouseenter", show); b.addEventListener("focus", show); b.addEventListener("mouseleave", closeTip); b.addEventListener("blur", closeTip); b.addEventListener("click", e => { e.preventDefault(); show(); }); return b;
   };
   document.addEventListener("scroll", closeTip, true); document.addEventListener("keydown", closeTip, true); UI.closeTip = closeTip;

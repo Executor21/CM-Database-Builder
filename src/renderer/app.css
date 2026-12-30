@@ -91,7 +91,7 @@ th.r,td.r{text-align:right}tr.click:hover td{background:var(--rowhover)}tr.sel t
 progress{width:100%;height:8px;accent-color:var(--blue)}
 .check{display:grid;grid-template-columns:20px 1fr auto;gap:2px 9px;padding:9px 12px;background:var(--card);border:1px solid var(--line);border-radius:8px;align-items:center}.check>*{min-width:0}
 .check .cinfo{grid-column:2/4;color:var(--dim);line-height:18px;user-select:text}.check .cinfo p{margin:3px 0;white-space:pre-wrap;overflow-wrap:anywhere}
-.tag{border-radius:20px;padding:1px 10px;font-size:12px}.tag.stop{background:var(--stopbg);color:var(--bad)}.tag.warn{background:var(--warntag);color:var(--warn)}.tag.info{background:var(--infobg);color:var(--infoink)}.tag.ok{background:var(--goodbg);color:var(--good)}
+.tag{border-radius:20px;padding:1px 10px;font-size:12px}.tag.stop{background:var(--stopbg);color:var(--bad)}.tag.warn{background:var(--warntag);color:var(--warn)}.tag.info,.tag.tip{background:var(--infobg);color:var(--infoink)}.tag.ok{background:var(--goodbg);color:var(--good)}
 .sw{display:inline-block;width:46px;height:28px;border:1px solid #8a94a2;border-radius:var(--r);flex:none}.swrow{display:flex;gap:7px}
 textarea{height:calc(100vh - 330px);min-height:220px;font:12px Consolas,"Courier New",monospace;white-space:pre;resize:none;padding:8px}
 .recent{text-align:left}.recent button{display:block;width:100%;text-align:left;margin-top:5px;overflow:hidden;text-overflow:ellipsis}
@@ -143,7 +143,7 @@ kbd{border:1px solid var(--line);border-radius:4px;background:var(--card);paddin
 .todo{margin:0;padding-left:20px;line-height:20px;user-select:text}.todo li{margin-bottom:7px}
 .q{display:inline-flex;width:15px;height:15px;border-radius:50%;background:var(--qbg);color:var(--infoink);font-size:10px;font-weight:600;align-items:center;justify-content:center;margin-left:6px;vertical-align:1px;cursor:help;flex:none}.q:hover,.q:focus{background:var(--blue);color:#fff;outline:0}
 .num label{display:flex;align-items:center}.num label>span:first-child{overflow:hidden;text-overflow:ellipsis}
-.tip{position:fixed;z-index:40;max-width:300px;background:var(--tip);color:#fff;border-radius:7px;padding:7px 11px;line-height:18px;pointer-events:none}
+.helptip{position:fixed;z-index:40;max-width:300px;background:var(--tip);color:#fff;border-radius:7px;padding:7px 11px;line-height:18px;pointer-events:none}
 /* the Players And Staff Pool: a page above the others, below the dialogs */
 .pool{position:fixed;inset:0;z-index:10;background:var(--bg);display:flex;flex-direction:column}
 .poolbar{display:flex;align-items:center;gap:7px;padding:8px 14px;background:var(--card);border-bottom:1px solid var(--line)}.poolbar h2{margin:0;font-size:16px;font-weight:600;white-space:nowrap}.pooltitle{min-width:0}.poolinfo{display:block;color:var(--dim);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.grow{flex:1}

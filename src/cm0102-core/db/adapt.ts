@@ -241,10 +241,10 @@ export function adaptPlan(dir: string, gameData?: string, dbExe?: string, playOl
   // the competitions of national teams (nation_comp.dat) are always in the order of the game, so a row that the database renamed (Saturn:
   // "Asian Cup" -> "AFC Asian Cup", "Copa America" -> "Copa América", "Confederations Cup" -> "FIFA Confederations Cup", the Asian Games row
   // that became "CONCACAF Gold Cup") is the row with the same place in the CM0102 database
-  const ncPre = new Map<string, number>();
+  const ncPre = new Map<string, number>(), ncKeys = new Set<string>();
   try {
     if (gameData && fs.existsSync(path.join(gameData, "nation_comp.dat"))) {
-      const refNC = names(fs.readFileSync(path.join(gameData, "nation_comp.dat")), COMP, 4, 51).map(low), nClub = compB.length / COMP;
+      const refNC = names(fs.readFileSync(path.join(gameData, "nation_comp.dat")), COMP, 4, 51).map(low), nClub = compB.length / COMP; for (const n of refNC) ncKeys.add(n);
       if (refNC.length === ncompB.length / COMP) for (const [kind, alts] of missingSlots) {
         if (kind !== "comp") continue;
         const i = refNC.findIndex(n => alts.some(a => low(a) === n));
@@ -284,6 +284,9 @@ export function adaptPlan(dir: string, gameData?: string, dbExe?: string, playOl
           if (row < 0) continue;
           if (KEY_SETS[kind]?.has(low(nw)) && !alts.some(a => low(a) === low(nw))) continue;   // that row is the name of another key: it stays
           const isClub = kind === "comp" && row < compB.length / COMP;
+          // a competition of national teams is never one of clubs: the exe of Saturn v4 to v9 looks for "Northern Irish Group C" where the original
+          // looks for the Confederations Cup (switched off like that), and clubs played it: fifa_confed..cpp 881
+          if (isClub && alts.some(a => ncKeys.has(low(a)))) continue;
           const clubs = isClub ? clubsOf(row) : undefined;
           const ref0 = refCnt ? alts.map(a => refCnt!.get(low(a))).find(v => v !== undefined) : undefined;
           // the maker used this place for something else (a cup, a league of another nation): a row without clubs cannot be a league that the CM0102 database fills
@@ -1235,6 +1238,24 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
     if (id >= 0 && !has && !rows.length && opts.startYear && team("argentina") >= 0) add(opts.startYear - 1, cups[0].slice(1) as string[]);
     if (rows.length) { F["nation_comp_history.dat"] = Buffer.concat([nh, ...rows]); natHist = rows.length; changed.add("nation_comp_history.dat"); report.push(`HISTORY: ${rows.length} winners of the Confederations Cup before the first season`); }
   }
+  // Saturn v5 to v9 made the Asian Games the CONCACAF Gold Cup: the name goes back, so its winners must be those of Asia too
+  const gold = plan.items.find(i => i.kind === "comp" && i.action === "rename" && i.alts.some(a => low(a) === "asian games football tournament") && /gold cup/i.test(i.target?.name ?? ""));
+  if (gold && opts.gameData && fs.existsSync(path.join(opts.gameData, "nation_comp_history.dat"))) {
+    const nc = F["nation_comp.dat"], nh = F["nation_comp_history.dat"], ch = F["club_comp_history.dat"], nm = names(F["nation.dat"], NATION, 4, 51).map(low), D = F["club.dat"].length / CLUB, g = (f: string) => fs.readFileSync(path.join(opts.gameData!, f));
+    const gnc = g("nation_comp.dat"), gh = g("nation_comp_history.dat"), gn = names(g("nation.dat"), NATION, 4, 51).map(low), gD = g("club.dat").length / CLUB, at = (b: Buffer) => { for (let i = 0; i + COMP <= b.length; i += COMP) if (low(decodeText(b, i + 4, 51)) === "asian games football tournament") return b.readInt32LE(i); return -1; };
+    const id = at(nc), gid = at(gnc), keep: Buffer[] = []; let max = 0, out = 0, inn = 0; for (let i = 0; i + 26 <= ch.length; i += 26) { const y = ch.readInt16LE(i + 8); if (y < 2100) max = Math.max(max, y); }
+    if (id >= 0 && gid >= 0) {
+      for (let i = 0; i + 26 <= nh.length; i += 26) if (nh.readInt32LE(i + 4) === id) out++; else keep.push(Buffer.from(nh.subarray(i, i + 26)));
+      for (let i = 0; i + 26 <= gh.length; i += 26) {
+        if (gh.readInt32LE(i + 4) !== gid || gh.readInt16LE(i + 8) > max) continue; const b = Buffer.from(gh.subarray(i, i + 26)); b.writeInt32LE(id, 4);
+        for (const o of [10, 14, 18, 22]) { const v = b.readInt32LE(o); if (v < 0) continue; const k = v - gD, n = k >= 0 && k < gn.length ? [gn[k], gn[k].replace(/ pr$/, "")].map(x => nm.indexOf(x)).find(x => x >= 0) ?? -1 : -1; b.writeInt32LE(n < 0 ? -1 : D + n, o); }
+        if (b.readInt32LE(10) >= 0) { keep.push(b); inn++; }
+      }
+      if (inn) { natHist += inn - out; F["nation_comp_history.dat"] = Buffer.concat(keep); changed.add("nation_comp_history.dat"); report.push(`HISTORY: the Asian Games had ${out} winners of the CONCACAF Gold Cup; they are the ${inn} of the CM0102 database now`); }
+    }
+  }
+  // the numbers of the national winners go on where those of the clubs stop
+  if (changed.has("nation_comp_history.dat")) { const n0 = Math.floor(F["club_comp_history.dat"].length / 26), nh = F["nation_comp_history.dat"]; for (let i = 0; i + 26 <= nh.length; i += 26) nh.writeInt32LE(n0 + i / 26, i); }
   // index.dat counts
   const idx = readIndex(ixB);
   for (const e of idx) {

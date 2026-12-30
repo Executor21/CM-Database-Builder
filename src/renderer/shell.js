@@ -15,7 +15,7 @@
   function side() {
     const on = NX.page, s = $("side"), dir = st.dir, name = dir.split(/[\\/]/).filter(Boolean);
     s.replaceChildren(h("div", { class: "brand" }, h("img", { src: "icon.png", alt: "" }), h("b", {}, "CM Database Builder", h("span", { text: "Championship Manager 01/02" }))),
-      ...NAV.filter((x, i) => x === null || !x[3] || dir).map(x => (x === null ? h("div", { style: "" , class: "cap" }) : h("button", { class: (x[0] === on ? "on" : "") + (x[0] === "make" ? " make" : ""), title: T(x[2]), onclick: () => NX.go(x[0]) }, svg(x[0]), T(x[1])))),
+      ...NAV.filter((x, i) => x === null || !x[3] || dir).map(x => (x === null ? h("div", { style: "" , class: "cap" }) : h("button", { class: (x[0] === on ? "on" : "") + (x[0] === "make" ? " make" : ""), title: T(x[2]), onclick: () => (x[0] === "make" ? NX.make().catch(fail) : NX.go(x[0])) }, svg(x[0]), T(x[1])))),
       h("div", { class: "dbbox" }, dir ? h("b", { class: "nocap", text: NX.isDraft(dir) ? T("Draft Of A New Game") : name.slice(-2).join(" › "), title: dir }) : T("No database is open."), h("button", { text: T(dir ? "Open Another…" : "Open Database…"), onclick: () => APP.acts.open() })),
       h("div", { class: "looks" }, ...[["en", "English"], ["el", "Ελληνικά"]].map(([l, t]) => h("button", { class: "nocap" + (UI.lang === l ? " on" : ""), text: t, onclick: () => APP.setLang(l).catch(fail) }))),
       h("div", { class: "looks" }, ...[["light", "Light"], ["dark", "Dark"]].map(([v, t]) => h("button", { class: NX.theme() === v ? "on" : "", text: T(t), onclick: () => { APP.setTheme(v); side(); } }))));
@@ -47,6 +47,7 @@
   NX.menu = a => {
     if (NX.busy && !a.startsWith("theme:")) return APP.msg(T("Work is in progress. Please wait until it ends."), true);
     if (!UI.dialogOpen()) {
+      if (a === "nx:make") return void NX.make().catch(fail);
       if (a.startsWith("nx:")) return void NX.go(a.slice(3));
       if (NX.page !== "home" && NX.page !== "db" && EDITOR.test(a) && st.dir) { NX.page = "db"; home(false); show(); }
     }

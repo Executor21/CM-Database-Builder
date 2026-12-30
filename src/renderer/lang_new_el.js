@@ -1,6 +1,10 @@
 // Greek texts of the pages of version 4.4. The key is the English text.
 window.LANG_EL_NEW = {
   "The whole database goes back to a season of the past, with its leagues, clubs and people": "Όλη η βάση γυρίζει σε μια σεζόν του παρελθόντος, με τα πρωταθλήματα, τις ομάδες και τους ανθρώπους της",
+  "Open Now": "Ανοιχτό Τώρα",
+  "Start Year: {0}": "Χρονιά Έναρξης: {0}",
+  "It is set together with the season, also in the new exe.": "Μπαίνει μαζί με τη σεζόν, και στο νέο exe.",
+  "The new exe starts in {0}, so nothing else is needed.": "Το νέο exe ξεκινά το {0}, οπότε δεν χρειάζεται κάτι άλλο.",
   "Go To Season {0}…": "Πήγαινε Στη Σεζόν {0}…", "{0}s": "Δεκαετία {0}",
   "Players And Staff (Two Files)": "Παίκτες Και Staff (Δύο Αρχεία)", "All People (Basic Data, Change)": "Όλα Τα Άτομα (Βασικά Στοιχεία, Αλλαγή)", "All People (Basic Data)": "Όλα Τα Άτομα (Βασικά Στοιχεία)",
   "Clubs Of Another Game: Money, Crowds, Reputation": "Ομάδες Άλλου Παιχνιδιού: Χρήματα, Θεατές, Φήμη", "Nations That Are There (Change)": "Χώρες Που Υπάρχουν (Αλλαγή)",

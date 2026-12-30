@@ -6,6 +6,7 @@ Every season from 1980-81 to 2000-01 in the Time Machine, and two or three point
 - **The exe follows the season:** the sizes of the leagues, the points for a win, promotion and relegation, the hosts of the World Cups and the European Championships, and the start year.
 - **What is an estimate is written in the notes of the season:** the second leagues of Czechoslovakia, a few years of the Portuguese and Belgian Second Division, and the divisions below the second one. In 1987-88 England had 21 and 23 clubs in its two first divisions; the game has 22 and 22.
 - **Time Machine on the left** of the window, with a page of its own and small buttons for the seasons.
+- **The start year of the season** stands beside it, marked Recommended, and goes in together with it.
 - **Points For A Win:** two or three points for each of 69 leagues, in any database. Menu Game World, and step 2 of Create A Game.
 - **Excel, More Options:** import and export have every kind of data of the page: players and staff together, teams, nations, competitions, referees, cities, stadiums, winners, awards and careers. The window opens with what you chose. Export has also the separator of a CSV file, the basic data of all people, and staff who are players too. Import has also the files of other games.
 - **Create A Game with the older and the community databases:** all 38 that we have (CM 65-66 to CM 00-01, Tapani's, Saturn's, Nick's 2020 to 2026) were taken to a new game, and what stopped was repaired.
@@ -13,11 +14,14 @@ Every season from 1980-81 to 2000-01 in the Time Machine, and two or three point
   - CM 65-66, 70-71, 77-78 and 84-85: West Germany, the Soviet Union and Yugoslavia play in the leagues with their own names. Before, a new game stopped.
   - CM 65-66, 70-71 and 94-95: the American league gets made-up players, because the game needs them for the All-Stars.
   - Saturn v1 to v9: the Netherlands stay one nation, called Holland, and the winners go to the dates of the people.
+  - Saturn v4 to v9: the Confederations Cup is played by national teams. The game took a group of clubs for it, or stopped.
   - October 2023 and April 2024: the start year is 2001, it was read as 2000.
   - Older seasons: winners later than the season are taken out, and made-up young players are 16 to 20 years old in the season of the game.
+- **Create A Game starts from the beginning** every time that you press it. The draft that you were working on is kept, first in the list Go On With A Draft, and opens at the step where you left it.
 - **Databases that start in 1993:** Greece, Turkey, Finland, Poland and seven more nations are on the screen of the leagues again. The exe hid them.
 - **Older seasons of the Time Machine:** the French cups, the League Cup and a host of the European Championship follow the season, and the Welsh Premier Cup never has a club twice.
-- Built on cm0102-core 3.3.
+- **The mark Suggestion** in Check And Fix stays in its line.
+- Built on cm0102-core 3.4.
 
 ## 4.4
 From your game to a new one in five steps, and a way out for every problem.

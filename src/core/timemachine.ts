@@ -105,11 +105,12 @@ function findClubs(db: Database, s: Season): { row: Map<number, number>; lost: s
 }
 export function timeMachineChoices(dir: string): TimeMachineChoice[] {
   const db = new Database(dir), done = readPatches(dir).some(p => p.id.startsWith(ID));
+  let old: ReturnType<typeof oldNationChoices> | null = null;
   return Object.values(SEASONS).map(s => {
     let why = ""; if (done) why = "The Time Machine has changed this database already. Undo brings it back.";
     else if (db.problems.length) why = "the database is damaged: " + db.problems.join("; ");
     else { try { const { lost } = findClubs(db, s); if (lost.length) why = `${lost.length} clubs of the season are not in this database: ${lost.slice(0, 8).join(", ")}${lost.length > 8 ? "…" : ""}`; } catch (e: any) { why = String(e?.message ?? e); } }
-    if (!why) { const l = oldNationChoices(dir), bad = l.find(o => s.leagues.includes(o.key) && o.state === "no"); if (bad) why = bad.why; }
+    if (!why) { const l = old ??= oldNationChoices(dir), bad = l.find(o => s.leagues.includes(o.key) && o.state === "no"); if (bad) why = bad.why; }
     return { year: s.year, season: seasonName(s.year), nations: ["England", ...Object.keys(s.deal)], why };
   });
 }

@@ -7,7 +7,7 @@ import * as path from "path";
 import { adaptPlan, adaptApply, words, similarity } from "../src/cm0102-core/db/adapt";
 
 const SYN = path.join(path.resolve(__dirname, ".."), "testdata");
-const OLD = "/mnt/project-files/CM/00-01/Data";            // the original CM 00/01 database, if this machine has it
+const OLDG = process.env.CM_OLD_GAMES ?? "", OLD = path.join(OLDG, "00-01", "Data");   // the original games: CM_OLD_GAMES has 98-99, 99-00 and 00-01
 
 test("3.2.0: names that are the same thing under another spelling are alike, others are not", () => {
   const a = (x: string, y: string) => similarity(words(x), words(y));
@@ -39,7 +39,7 @@ test("3.2.0: an original CM 00/01 database: every name the exe looks for is ther
   assert.equal(adaptPlan(OLD).missing, 119);
 });
 
-const GAME = "/mnt/project-files/Full Games Installation Folder/Championship Manager 01-02/Data", OLD99 = "/mnt/project-files/CM/99-00/Data";
+const GAME = process.env.CM_CLEAN_DATA ?? "", OLD99 = path.join(OLDG, "99-00", "Data");
 test("3.2.0: CM 99/00: missing nations are added with a senior and an under-21 team, the under-21 ids move up", { skip: !fs.existsSync(OLD99) || !fs.existsSync(GAME) }, () => {
   const plan = adaptPlan(OLD99, GAME);
   assert.equal(plan.counts.cannot, 0);
@@ -76,6 +76,9 @@ test("3.4.0: leagues of nations the database does not play are switched off in a
   assert.equal(b[0x41d76c], 0x90); assert.equal(b[0x41d76d], a[0x41d76d]);   // the 6th byte is a nop, the next instruction is untouched
   assert.ok(r.exe && r.exe.off >= 44);
   assert.ok(r.report.some(x => /leagues hidden on the league selection screen/.test(x)));
-  // Greece (nation id 76) must be among the hidden ids: a "cmp byte [ebp],0x4c" in the cave
-  const cave = b.subarray(0x5660e5, 0x5660e5 + 0x200); let found = false; for (let i = 0; i + 4 < cave.length; i++) if (cave[i] === 0x80 && cave[i + 1] === 0x7d && cave[i + 2] === 0 && cave[i + 3] === 0x4c) found = true; assert.ok(found);
+  // the hidden ids are the ids of the new database itself (Greece is 70 in CM 99/00, 76 in the CM0102 database): a "cmp byte [ebp],id" for each in the cave
+  const cave = b.subarray(0x5660e5, 0x5660e5 + 0x200), nb = fs.readFileSync(path.join(out, "Data", "nation.dat")), names = new Map<number, string>(), hidden: string[] = [];
+  for (let i = 0; i < nb.length; i += 290) names.set(nb.readInt32LE(i), nb.toString("latin1", i + 4, nb.indexOf(0, i + 4)));
+  for (let i = 0; i + 4 < cave.length; i++) if (cave[i] === 0x80 && cave[i + 1] === 0x7d && cave[i + 2] === 0) hidden.push(names.get(cave[i + 3]) ?? "?");
+  assert.deepEqual(hidden.sort(), [...off].sort());
 });

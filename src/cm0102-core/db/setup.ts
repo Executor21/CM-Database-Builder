@@ -17,6 +17,7 @@ import { CMError } from "./binary";
 import { Database, readJournal } from "./database";
 import { decodeText, encodeText } from "./text";
 import * as S from "./schema";
+import { CONFIG } from "./config";
 
 export const SETUP_FILE = "player_setup.cfg";
 /** a new game of the original starts on 14 July 2001 (create_game, game date {194, 2001}) */
@@ -121,9 +122,11 @@ export interface SetupItem {
 }
 const dmy = (d: string, m: string, y: string) => `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`;
 const dnum = (d: number, m: number, y: number) => y * 10000 + m * 100 + d;
-const START = dnum(GAME_START.d, GAME_START.m, GAME_START.y);
+/** the start day in the year that the game of this database starts in */
+const startDay = (): number => dnum(GAME_START.d, GAME_START.m, CONFIG.startYear);
 
 export function setupItems(db: Database, f: SetupFile): { items: SetupItem[]; others: Record<string, number> } {
+  const START = startDay(), day = `14/07/${CONFIG.startYear}`;
   const ix = personIndex(db), items: SetupItem[] = [], others: Record<string, number> = {};
   for (const e of f.entries) {
     const kind: SetupKind | null = e.type === "LOAN" ? "loan" : e.type === "FUTURE_TRANSFER" ? "future" : null;
@@ -140,14 +143,14 @@ export function setupItems(db: Database, f: SetupFile): { items: SetupItem[]; ot
         if ([num(2), num(5)].some(y => y < 1980 || y > 2010)) P("warn", "years must be 1980-2010 - the game skips the line");
         const a = dnum(num(0), num(1), num(2)), b = dnum(num(3), num(4), num(5));
         if (b < a) P("warn", "the loan ends before it starts");
-        else if (a > START || b < START) P("warn", "the game signs a loan only when it is running on the start day of a new game (14/07/2001) - this one is skipped");
+        else if (a > START || b < START) P("warn", `the game signs a loan only when it is running on the start day of a new game (${day}) - this one is skipped`);
       }
     } else {
       it.start = n.length >= 3 ? dmy(String(num(0)), String(num(1)), String(num(2))) : ""; it.fee = n[3] ?? ""; it.wages = n[4] ?? ""; it.years = n[5] ?? "";
       if (n.length < 6 || [0, 1, 2, 3, 4, 5].some(i => !Number.isInteger(num(i)))) P("warn", "the line needs a date, a fee, wages and contract years - the game skips it");
       else {
         if (num(2) < 1980 || num(2) > 2010) P("warn", "the year must be 1980-2010 - the game skips the line");
-        if (dnum(num(0), num(1), num(2)) <= START) P("warn", "the date is not after the start of the game (14/07/2001)");
+        if (dnum(num(0), num(1), num(2)) <= START) P("warn", `the date is not after the start of the game (${day})`);
       }
     }
     // the person

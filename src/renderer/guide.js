@@ -12,6 +12,11 @@
   // ---------------------------------------------------------------- what can be done
   // tab: opens that tab with a guide of its own (guide), else the window of a menu item (act). exe: the game needs a new exe after it. find: more words for the search box, in both languages
   const TASKS = [
+    ["The Whole Game", [
+      { name: "Create A Game", line: "Step by step: year, leagues, players, exe, patches", page: "make", find: "wizard new exe νέο παιχνίδι βήματα οδηγός" },
+      { name: "Check And Fix", line: "Every problem with its ways out, one of them recommended", page: "fix", find: "validate repair error errors recommended έλεγχος λάθη διόρθωση επιδιόρθωση προτεινόμενα" },
+      { name: "Excel", line: "Import and export players, staff, teams, nations and more", page: "excel", find: "export import csv xlsx referees cities εξαγωγή εισαγωγή διαιτητές πόλεις" },
+    ]],
     ["People And Clubs", [
       { name: "Change A Player Or Coach", line: "Attributes, ability, positions, club, contract, name.", tab: "staff", guide: "person", find: "edit attributes transfer staff manager παίκτης χαρακτηριστικά μεταγραφή προπονητής" },
       { name: "Change A Club", line: "Name, division, stadium, money, colours, squad.", tab: "clubs", guide: "club", find: "edit rename team kit cash reputation ομάδα όνομα χρώματα λεφτά φήμη" },
@@ -39,6 +44,7 @@
   ];
   const key = t => APP.norm([T(t.name), t.name, T(t.line), t.line, t.find].join(" "));
   async function start(t) {
+    if (t.page) return window.NX.go(t.page);
     if (t.act) return run(t.act);
     if (t.tab === "staff" && t.guide === "many") st.staffKind = "players";
     if (await APP.goTab(t.tab)) { APP.guide = t.guide; APP.tips(); }
@@ -61,7 +67,7 @@
     }
     step("Database Is Open", game === "ready" ? T("It belongs to a game. To keep that game as it is, make a copy of it and work there.") : game === "name" ? T("The game reads only a folder with the name Data. This one has another name.") : game === "bosman" ? T("It belongs to CM 01/02 Bosman Edition.") : T("There is no game next to it. To play, copy its files into the Data folder of a game."), true, game === "ready" && b("Copy The Game…", "copyGame"), b("Open Another…", "open"));
     step("Make Changes", changed ? T("Last change: {0}", APP.what(s.undo)) : T("Choose below what you want to do. Every change makes a backup first, and Undo brings it back."), changed, changed && b("Undo", "undo"), changed && b("Restore Backup…", "restore"));
-    step("Validate Database", T("It finds what would stop the game, and fixes most of it. Do it when your changes are ready."), false, b("Validate…", "check"));
+    step("Validate Database", T("It finds what would stop the game, and fixes most of it. Do it when your changes are ready."), false, b("Check And Fix…", "check"));
     step("Make Game Exe", s.pending ? (s.names ? T("Needed: changes wait for it ({0}). Do it once, when all your changes are ready.", UI.num(s.names)) : T("Needed: the exe is older than your changes.")) : exe ? T("Done: {0} has all your changes.", exe) : T("Not needed now: this database plays with the exe that the game has."), !s.pending, s.pending && b("Make Game Exe…", "newExe", { class: "primary" }));
     step("Play", s.pending ? T("After the exe is made.") : T("Start {0} and choose a new game. Saved games do not take changes of the database.", exe || T("the game")), false, !s.pending && game !== "none" && b("How To Play…", "play"));
     return l;

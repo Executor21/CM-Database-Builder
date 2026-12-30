@@ -302,14 +302,14 @@ for (const v of ["v1", "v2"] as const) test(`${v}: bulk change: set, raise with 
 for (const v of ["v1", "v2"] as const) test(`${v}: validation finds and fixes history lines, missing player data and counters`, async () => {
   const { edValidate, edValidateFix } = await import("../src/core/api") as any;
   const d = withHistory(v);
-  // a history line with a bad year, and a Player without player data
+  // a history line with a bad year, and a Player/Manager without player data
   const recs = readHistory(d); recs.push({ staff: 1, year: 1930, club: 0, loan: false, apps: 1, goals: 0 });
   fs.writeFileSync(path.join(d, "staff_history.dat"), encodeHistory(recs));
   const ip = path.join(d, "index.dat"), { head, entries } = readIndex(fs.readFileSync(ip));
   for (const e of entries) if (e.tid === 17) e.count = recs.length;
   fs.writeFileSync(ip, writeIndex(head, entries));
   const staffOnly = edList(d, "nonplayers", "").rows.find(r => !edGet(d, r.staff_id).isPlayer)!.staff_id;
-  const db = new Database(d); db.sbuf.writeInt8(11, db.so(staffOnly) + 61); db.dirty.add("staff.dat"); db.save(false);
+  const db = new Database(d); db.sbuf.writeInt8(12, db.so(staffOnly) + 61); db.dirty.add("staff.dat"); db.save(false);
   const c = edValidate(d), get = (id: string) => c.find((x: any) => x.id === id);
   assert.equal(get("hist_orphan").count, 1); assert.equal(get("hist_year").count, 1); assert.equal(get("job_records").count, 1);
   const r = edValidateFix(d, ["hist_orphan", "hist_year", "job_records", "derived"]);

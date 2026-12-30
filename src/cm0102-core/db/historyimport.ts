@@ -104,7 +104,7 @@ interface Row { comp: number; year: number; buf: Buffer; isNew?: boolean }
 interface Work { plan: HistoryPlan; out: Map<Kind, Buffer>; db: Database }
 const read = (dir: string, f: string) => { const p = path.join(dir, f); return fs.existsSync(p) ? fs.readFileSync(p) : Buffer.alloc(0); };
 /** letters that the game's text does not have lose their accent; what is still unknown goes */
-const fit = (s: string): string => { let t = ""; for (const ch of s.normalize("NFC")) { if (canEncodeCp(ch.codePointAt(0)!)) t += ch; else for (const x of (({ ł: "l", Ł: "L", đ: "d", Đ: "D", ı: "i", ħ: "h" }) as Record<string, string>)[ch] ?? ch.normalize("NFD")) if (canEncodeCp(x.codePointAt(0)!)) t += x; } return t.replace(/\s+/g, " ").trim().slice(0, 50); };
+export const fit = (s: string): string => { let t = ""; for (const ch of s.normalize("NFC")) { if (canEncodeCp(ch.codePointAt(0)!)) t += ch; else for (const x of (({ ł: "l", Ł: "L", đ: "d", Đ: "D", ı: "i", ħ: "h" }) as Record<string, string>)[ch] ?? ch.normalize("NFD")) if (canEncodeCp(x.codePointAt(0)!)) t += x; } return t.replace(/\s+/g, " ").trim().slice(0, 50); };
 
 function build(dir: string, data: FileData, a: HistoryArgs): Work {
   const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`);

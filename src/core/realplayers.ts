@@ -232,7 +232,7 @@ const SQUAD = 20, WITH_YOUTH = 26, MOST = 34;
 export interface RealClub { club: string; real: number; estimate: number; madeUp: number; /** its real manager */ manager?: string }
 export interface RealReport { players: number; /** real staff, when the plan has it */ staff?: { managers: number; others: number; estimates: number }; /** active players without a club */ free: number; careers: number; estimates: number; clubs: number; removed: number; renamed: number; divisions: { nation: string; name: string; clubs: RealClub[] }[]; sources: { year: number; name: string }[]; leftOut: number; /** players whose date of birth no database knows */ ages: number }
 /** `leagues`: divisions of the season (rows of club_comp.dat); `nations`: name in an old database -> nation of the season; `added`: clubs of the season that had no row before */
-export interface RealTarget { leagues: Set<number>; nations: Map<string, string>; added: Map<string, number>; seed: number }
+export interface RealTarget { leagues: Set<number>; nations: Map<string, string>; added: Map<string, number>; seed: number; /** nobody of the database leaves his club, gets another name or another ability */ keepAll?: boolean }
 
 /** Puts the players in: the players of the original database leave the clubs that get real ones, the rest of them get made-up names. Clubs keep their other staff, unless the plan has staff too: then the real ones take the places of the season. */
 export function applyRealPlayers(dir: string, plan: RealPlan, t: RealTarget): RealReport {
@@ -262,10 +262,11 @@ export function applyRealPlayers(dir: string, plan: RealPlan, t: RealTarget): Re
     for (const { e, i } of all) if (i.pl || man(e.pid).line) { const k = i.pl ? lineOf(i.pl.player, i.pl.po) : man(e.pid).line!; have.set(k, (have.get(k) ?? 0) + 1); }
     const keep = (s: number) => { free.delete(s); stay.add(s); n++; const k = lineOf(db.sbuf, db.po(s)); have.set(k, (have.get(k) ?? 0) + 1); };
     // made-up players for the places that nobody real takes, and a few young ones
+    if (t.keepAll) for (const s of old) keep(s);
     for (const [k, need] of LINES) for (const s of old) { if ((have.get(k) ?? 0) >= need || (n >= SQUAD && !(k === "gk" && (have.get(k) ?? 0) < 2))) break; if (free.has(s) && lineOf(db.sbuf, db.po(s)) === k) keep(s); }
     for (const s of old) { if (n >= SQUAD) break; if (free.has(s)) keep(s); }
     for (const s of old) { if (n >= WITH_YOUTH) break; if (free.has(s) && year - bornOf(db.sbuf, db.so(s)) <= 19) keep(s); }
-    const most = caOfReputation(rep(c))[1]; for (const s of old) if (stay.has(s)) { const p = db.po(s); if (db.sbuf.readInt16LE(p + S.P_CA) > most) db.sbuf.writeInt16LE(most, p + S.P_CA); if (db.sbuf.readInt16LE(p + S.P_PA) > most + 20) db.sbuf.writeInt16LE(Math.min(200, most + 20), p + S.P_PA); }   // the stars of 2001 are ordinary players here
+    const most = caOfReputation(rep(c))[1]; if (!t.keepAll) for (const s of old) if (stay.has(s)) { const p = db.po(s); if (db.sbuf.readInt16LE(p + S.P_CA) > most) db.sbuf.writeInt16LE(most, p + S.P_CA); if (db.sbuf.readInt16LE(p + S.P_PA) > most + 20) db.sbuf.writeInt16LE(Math.min(200, most + 20), p + S.P_PA); }   // the stars of 2001 are ordinary players here
     const spare = [...free], alike = (p: number, l: number[]) => { const k = man(p).line; return k ? l.find(s => lineOf(db.sbuf, db.po(s)) === k) : undefined; };
     for (const x of all) { let use = -1; if (!x.i.pl) { use = alike(x.e.pid, spare) ?? alike(x.e.pid, old) ?? spare[spare.length - 1] ?? old[0] ?? any[x.e.pid % any.length]; const k = spare.indexOf(use); if (k >= 0) spare.splice(k, 1); } join.push({ c, ...x, use, job: x.e.job ?? S.JOB_PLAYER }); } gone.push(...free);
     counts.set(c, { club: db.clubNames[c], real: sure.length, estimate: guess.length, madeUp: 0 });
@@ -288,7 +289,7 @@ export function applyRealPlayers(dir: string, plan: RealPlan, t: RealTarget): Re
   // ---- everybody else gets a made-up name: nobody of 2001 plays in this season
   const m = new Maker(db, t.seed, year), leaving = new Set(gone), known = new Set(join.map(j => R.key(j.e.pid))); let renamed = 0;
   const origin = R.origin; const rename = (s: number) => { const o = db.so(s), n = db.sbuf.readInt32LE(o + S.S_NATION1); if (n < 0 || n >= db.nations.length) return; const [a, b] = m.person(n, db.nations[n]); db.sbuf.writeInt32LE(db.getName("first", a, n), o + S.S_FIRST); db.sbuf.writeInt32LE(db.getName("second", b, n), o + S.S_SECOND); db.sbuf.writeInt32LE(-1, o + S.S_COMMON); renamed++; };
-  for (let s = 0; s < db.nStaff; s++) {
+  if (!t.keepAll) for (let s = 0; s < db.nStaff; s++) {
     if (leaving.has(s)) continue; const j = db.sbuf.readInt8(db.so(s) + S.S_JOB_CLUB), p = s < origin.length ? origin[s] : "";
     if (R.staff || (db.po(s) >= 0 && (j === S.JOB_PLAYER || db.sbuf.readInt32LE(db.so(s) + S.S_CLUB) < 0))) rename(s); else if (p && known.has(p)) rename(s);   // a manager of 2001 who is a player now
   }

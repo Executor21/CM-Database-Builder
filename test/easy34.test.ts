@@ -26,6 +26,6 @@ test("3.4: the kinds of folders", () => {
 });
 test("3.4: every text of the guide is Greek too", () => {
   const w: any = { UI: { T: (s: string) => s, h: () => ({}), $: () => null }, APP: { st: {}, acts: {}, store: {}, norm: (s: string) => s } }, box = vm.createContext({ window: w, document: { addEventListener() { /* no window here */ } } });
-  for (const f of ["lang_el.js", "guide.js"]) vm.runInContext(fs.readFileSync("src/renderer/" + f, "utf8"), box);
+  for (const f of ["lang_el.js", "lang_new_el.js", "guide.js"]) vm.runInContext(fs.readFileSync("src/renderer/" + f, "utf8"), box);
   assert.equal(w.UI.guideTexts().filter((t: string) => !(t in w.LANG_EL)).join(" | "), ""); assert.ok(w.UI.guideTexts().length > 100);
 });

@@ -14,7 +14,7 @@ const low = (s: string) => s.trim().toLowerCase();
 const CONT_SIZE = 198;
 export const NATION_REGION = 117;
 export interface Zone { id: string; label: string; continent: string; need: number; have: number; exclude?: string[]; code: string }
-const ZONES: { id: string; label: string; continent: string; need: number; exclude?: string[]; code: string }[] = [
+export const ZONES: { id: string; label: string; continent: string; need: number; exclude?: string[]; code: string }[] = [
   { id: "africa", label: "Africa (World Cup qualifiers)", continent: "Africa", need: 50, code: "wc_african_cup..cpp 85" },
   { id: "asia", label: "Asia (World Cup qualifiers)", continent: "Asia", need: 44, code: "wc_asia_league..cpp 0x5e1 / 0x610" },
   { id: "oceania", label: "Oceania (World Cup qualifiers, without New Caledonia and Papua New Guinea)", continent: "Oceania", need: 10, exclude: ["new caledonia", "papua new guinea"], code: "wc_oceania_league..cpp 0x452 / 0x481" },

@@ -19,7 +19,7 @@ exports.default = async function (context) {
     const vi = vis[0];
     vi.setFileVersion(a, b, c, 0, 1033); vi.setProductVersion(a, b, c, 0, 1033);
     vi.setStringValues({ lang: 1033, codepage: 1200 }, {
-      ProductName: "CM Database Builder", FileDescription: "CM Database Builder for Championship Manager 01/02", CompanyName: "Executor21",
+      ProductName: "CM Database Builder", FileDescription: "CM Database Builder For Championship Manager 01/02", CompanyName: "Executor21",
       LegalCopyright: "© 2026 Executor21", FileVersion: `${pkg.version}.0`, ProductVersion: `${pkg.version}.0`, OriginalFilename: "CM Database Builder.exe", InternalName: "CM Database Builder",
     });
     vi.outputToResourceEntries(res.entries);

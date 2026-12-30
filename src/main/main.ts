@@ -20,6 +20,7 @@ const EL: Record<string, string> = {
   "&Tools": "Ε&ργαλεία", "&Leagues…": "&Λίγκες…", "&Swap League Or Nation…": "Αντα&λλαγή Λίγκας Ή Χώρας…", "&Time Machine…": "&Μηχανή Του Χρόνου…", "&Players And Staff Pool…": "&Παίκτες Και Προσωπικό Όλων Των Εποχών…", "League Si&zes…": "&Μεγέθη Πρωταθλημάτων…", "P&romotion And Relegation…": "Άνοδος &Και Υποβιβασμός…", "C&ups…": "Κύπελ&λα…", "&Old Nations…": "Παλιές &Χώρες…", "&Clubs Without A Nation…": "&Ομάδες Χωρίς Χώρα…", "Import &History…": "Εισαγωγή &Ιστορικού…", "Move &Dates…": "&Μετακίνηση Ημερομηνιών…", "&Fill Clubs With People…": "&Γέμισμα Ομάδων Με Άτομα…", "Generate &Players…": "Δημιουργία &Παικτών…", "Generate &Staff…": "Δημιουργία Π&ροσωπικού…", "&Import From Excel / CSV…": "&Εισαγωγή Από Excel / CSV…", "&Make Import File…": "Έτοιμο Αρχείο Για Εισα&γωγή…", "E&xport List…": "Ε&ξαγωγή Λίστας…", "Make &Game Exe…": "Δημιουργία E&xe Παιχνιδιού…", "&Validate Database…": "Έλε&γχος Βάσης…",
   "&View": "&Προβολή", "&Next Tab": "&Επόμενη Καρτέλα", "&Previous Tab": "&Προηγούμενη Καρτέλα", "Zoom &In": "&Μεγέθυνση", "Zoom &Out": "&Σμίκρυνση", "&Actual Size": "&Κανονικό Μέγεθος", "&Light Theme": "Ανοι&χτό Θέμα", "&Dark Theme": "Σκού&ρο Θέμα", "&Language": "&Γλώσσα",
   "&Help": "&Βοήθεια", "&Keyboard Shortcuts": "&Συντομεύσεις Πληκτρολογίου", "&About CM Database Builder": "&Σχετικά Με Το CM Database Builder",
+  "Create A &Game…": "Δημιουργία &Παιχνιδιού…", "E&xcel Import And Export": "E&xcel: Εισαγωγή Και Εξαγωγή", "&Import With More Options…": "&Εισαγωγή Με Περισσότερες Επιλογές…", "Exp&ort This List…": "Εξαγωγή Αυτής Της &Λίστας…", "Check A&nd Fix": "Έλεγχος Και &Διόρθωση",
   "Staff": "Άτομα", "Clubs": "Ομάδες", "Nations": "Χώρες", "Stadiums": "Γήπεδα", "Cities": "Πόλεις", "Continents": "Ήπειροι", "Staff Competitions": "Βραβεία", "Club Competitions": "Διοργανώσεις Ομάδων", "International Competitions": "Διεθνείς Διοργανώσεις", "Referees": "Διαιτητές", "Colours": "Χρώματα", "First Names": "Μικρά Ονόματα", "Second Names": "Επώνυμα", "Common Names": "Γνωστά Ονόματα", "Configuration Files": "Αρχεία Ρυθμίσεων", "Weather": "Καιρός",
 };
 function buildMenu(): void {
@@ -29,7 +30,7 @@ function buildMenu(): void {
   const tabs: [string, string, string][] = [["Staff", "staff", "1"], ["Clubs", "clubs", "2"], ["Nations", "nation", "3"], ["Stadiums", "stadia", "4"], ["Cities", "cities", "5"], ["Continents", "cont", "6"], ["Staff Competitions", "stcmp", "7"], ["Club Competitions", "clcmp", "8"], ["International Competitions", "intcmp", "9"], ["Referees", "refs", "0"], ["Colours", "colour", "A"], ["First Names", "first", "B"], ["Second Names", "second", "C"], ["Common Names", "cmn", "D"], ["Configuration Files", "cfg", "E"], ["Weather", "weath", "F"]];
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     { label: L("&File"), submenu: [
-      it("&Home", "home", "F1"), sep, it("&New Database…", "new", "CmdOrCtrl+N"), it("&Open Database…", "open", "CmdOrCtrl+O"),
+      it("&Home", "home", "F1"), it("Create A &Game…", "nx:make", "CmdOrCtrl+G"), sep, it("&New Database…", "new", "CmdOrCtrl+N"), it("&Open Database…", "open", "CmdOrCtrl+O"),
       { label: L("Open &Recent"), submenu: menuState.recent.length ? menuState.recent.map(r => ({ label: r.replace(/&/g, "&&"), click: () => send("recent:" + r) })) : [{ label: L("No Recent Databases"), enabled: false }] },
       sep, it("&Save Changes", "save", "CmdOrCtrl+S"), it("Save Database &As…", "saveAs", "CmdOrCtrl+Shift+S"), it("&Copy The Game…", "copyGame"), sep, it("&Reload", "reload", "F5"), it("Show Database &Folder", "openFolder"), sep,
       { label: L("E&xit"), click: () => { if (win && !win.isDestroyed()) win.close(); } } ] },
@@ -37,7 +38,7 @@ function buildMenu(): void {
       { ...it("&Undo", "undo", "CmdOrCtrl+Z", own), label: L("&Undo") + (menuState.undo ? ": " + menuState.undo.replace(/&/g, "&&").slice(0, 60) : ""), enabled: !!menuState.undo }, { ...it("R&edo", "redo", "CmdOrCtrl+Y", own), label: L("R&edo") + (menuState.redo ? ": " + menuState.redo.replace(/&/g, "&&").slice(0, 60) : ""), enabled: !!menuState.redo }, it("Restore &Backup…", "restore"), sep,
       it("&New Item…", "newItem", "CmdOrCtrl+Shift+N"), it("&Delete Item…", "deleteItem", "Delete", own), sep, it("Change &Many People…", "bulk", "CmdOrCtrl+M"), it("&Copy Attributes", "copyAttr", "CmdOrCtrl+Shift+C"), it("&Paste Attributes…", "pasteAttr", "CmdOrCtrl+Shift+V"), sep, it("&Rename Nation…", "renameNation") ] },
     { label: L("&Search"), submenu: [it("&Find", "find", "CmdOrCtrl+F"), it("Fi&lter", "filter", "CmdOrCtrl+L"), it("&More Conditions…", "conditions", "CmdOrCtrl+Shift+F"), it("&Clear Filter", "resetFilter", "CmdOrCtrl+Q"), sep, it("&Back", "back", "Alt+Left"), it("F&orward", "forward", "Alt+Right")] },
-    { label: L("&Tools"), submenu: [it("&Leagues…", "leagues", "F6"), sep, it("&Fill Clubs With People…", "fill"), it("Generate &Players…", "genPlayers"), it("Generate &Staff…", "genStaff"), sep, it("&Import From Excel / CSV…", "import", "CmdOrCtrl+I"), it("Import &History…", "importHistory"), it("&Make Import File…", "template"), it("E&xport List…", "export", "CmdOrCtrl+E"), sep, it("&Validate Database…", "check", "F7"), it("Make &Game Exe…", "newExe", "F9")] },
+    { label: L("&Tools"), submenu: [it("&Leagues…", "leagues", "F6"), sep, it("&Fill Clubs With People…", "fill"), it("Generate &Players…", "genPlayers"), it("Generate &Staff…", "genStaff"), sep, it("E&xcel Import And Export", "nx:excel", "CmdOrCtrl+E"), it("&Import With More Options…", "import", "CmdOrCtrl+I"), it("Import &History…", "importHistory"), it("&Make Import File…", "template"), it("Exp&ort This List…", "export"), sep, it("Check A&nd Fix", "nx:fix", "F7"), it("Make &Game Exe…", "newExe", "F9")] },
     { label: L("&Game World"), submenu: [it("&Swap League Or Nation…", "swap"), it("League Si&zes…", "leagueSizes"), it("P&romotion And Relegation…", "promotion"), it("C&ups…", "cups"), sep, it("&Time Machine…", "timeMachine"), it("&Players And Staff Pool…", "pool"), it("&Old Nations…", "oldNations"), it("&Clubs Without A Nation…", "oldClubs"), it("Move &Dates…", "moveDates")] },
     { label: L("&View"), submenu: [it("&Next Tab", "nextTab", "Ctrl+Tab"), it("&Previous Tab", "prevTab", "Ctrl+Shift+Tab"), sep, ...tabs.map(([l, id, k]) => it(l, "tab:" + id, "Ctrl+Alt+" + k)), sep, { role: "zoomIn", label: L("Zoom &In") }, { role: "zoomOut", label: L("Zoom &Out") }, { role: "resetZoom", label: L("&Actual Size") }, sep,
       { label: L("&Light Theme"), type: "radio", checked: menuState.theme === "light", click: () => send("theme:light") }, { label: L("&Dark Theme"), type: "radio", checked: menuState.theme === "dark", click: () => send("theme:dark") }, sep,
@@ -94,7 +95,8 @@ function createWindow(): void {
   ipcMain.removeAllListeners("close:answer");
   ipcMain.on("close:answer", (_e, yes: boolean) => { asked = 0; if (yes && win && !win.isDestroyed()) { closeAnyway = true; win.close(); } });
   buildMenu();
-  win.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
+  void win.loadFile(path.join(__dirname, "..", "renderer", "index.html"));
+  win.webContents.on("will-navigate", e => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   if (process.env.CMB_SHOT) win.webContents.on("console-message", (_e, _l, m) => { console.log("PAGE:", m); const k = /^SHOT:(\S+)/.exec(String(m)); if (k) void win!.webContents.capturePage().then(i => fs.writeFileSync(process.env.CMB_SHOT!.replace(/\.png$/, "") + "." + k[1] + ".png", i.toPNG())); });
   if (process.env.CMB_SHOT) win.webContents.on("did-finish-load", () => setTimeout(async () => { if (process.env.CMB_JS) { await win!.webContents.executeJavaScript(fs.readFileSync(process.env.CMB_JS, "utf8")); await new Promise(r => setTimeout(r, 6000)); } fs.writeFileSync(process.env.CMB_SHOT!, (await win!.webContents.capturePage()).toPNG()); app.exit(0); }, 5000));
@@ -140,11 +142,13 @@ function ask(w: Worker, first: { fn: string; args: unknown[]; label: string }): 
 const sigOf = (args: unknown[]) => JSON.stringify(args.slice(0, 4));
 
 // calls that write: while one runs the window does not close
-const isWriter = (fn: string, args: unknown[]) => (fn in WRITERS && !(/^import(File|People)$/.test(fn) && args[4] !== true)) || OTHER_WRITERS.has(fn);
+const isWriter = (fn: string, args: unknown[]) => (fn in WRITERS && !(/^(import(File|People|World)|nxBring)$/.test(fn) && args[4] !== true)) || OTHER_WRITERS.has(fn);
 // calls that take long or need a lot of memory get a worker of their own, as every write does; the rest share one that stays, with the lists in its memory
-const OWN_WORKER = new Set(["importFile", "importPeople", "edValidate", "edLoadChecks", "previewHistory", "previewOldNations", "previewTimeMachine"]);
+const OWN_WORKER = new Set(["importFile", "nxBring", "nxOldGame", "importPeople", "importWorld", "nxExport", "exportTable", "exportWorld", "nxPreflight", "nxSourceCheck", "nxGameCheck", "nxYearPreview", "nxPatchList", "adaptPlan", "compareDbs", "findSimilarPeople", "qualityReport", "exportAnnotated", "edValidate", "edLoadChecks", "previewHistory", "previewOldNations", "previewTimeMachine"]);
 let writing = 0, reader: Worker | null = null, readerQueue: Promise<unknown> = Promise.resolve();
-const newWorker = (keep: boolean) => new Worker(path.join(__dirname, "worker.js"), { workerData: { keep, logPath }, resourceLimits: { maxOldGenerationSizeMb: 6144 } });
+/** 1: the user pressed Cancel. Only the work that was started with a panel of its own can be stopped */
+const stopFlag = new SharedArrayBuffer(4), stopView = new Int32Array(stopFlag);
+const newWorker = (keep: boolean) => new Worker(path.join(__dirname, "worker.js"), { workerData: { keep, logPath, stop: stopFlag }, resourceLimits: { maxOldGenerationSizeMb: 6144 } });
 // the Players And Staff Pool has a worker of its own: it is started when the page of the pool opens and ended with it, so the pool takes no memory at other times
 let poolWorker: Worker | null = null, poolQueue: Promise<unknown> = Promise.resolve();
 const POOL_WRITES = new Set(["poolSave", "poolRemove", "poolJoin", "poolSplit", "poolCut", "poolApart", "poolUndo", "poolRedo", "poolImport"]);
@@ -166,7 +170,7 @@ async function runCore(fn: string, args: unknown[], label: string): Promise<unkn
     const r: any = isWrite || OWN_WORKER.has(fn) ? await runOwn(fn, args, label) : await runReader(fn, args);
     if (isWrite || OWN_WORKER.has(fn) || r?.ok === false) log(`${fn} ${r && r.ok === false ? "error: " + r.error : "done"} in ${Date.now() - t0} ms`);
     return r;
-  } finally { if (isWrite) writing--; }
+  } finally { if (isWrite) writing--; Atomics.store(stopView, 0, 0); }
 }
 /** the reading calls, one after the other in the worker that stays */
 function runReader(fn: string, args: unknown[]): Promise<unknown> {
@@ -178,14 +182,14 @@ function runReader(fn: string, args: unknown[]): Promise<unknown> {
 }
 async function runOwn(fn: string, args: unknown[], label: string): Promise<unknown> {
   // Import right after its check with the same choices: ask the worker that still holds the checked plan
-  const isImport = fn === "importFile" || fn === "importPeople";
+  const isImport = fn === "importFile" || fn === "importPeople" || fn === "importWorld" || fn === "nxBring";
   if (isImport && args[4] === true && kept && kept.sig === fn + sigOf(args)) {
     const k = kept; clearTimeout(k.timer); kept = null;
     const r = await ask(k.w, { fn, args, label });
     void k.w.terminate();
     return r;
   }
-  dropKept();
+  dropKept(); Atomics.store(stopView, 0, 0);
   const keep = isImport && args[4] === false, w = newWorker(keep), r = await ask(w, { fn, args, label });
   if (keep && r && r.ok && r.result && r.result.ok && (r.result.rowsToChange || r.result.rowsToCreate)) {
     kept = { w, sig: fn + sigOf(args), timer: setTimeout(dropKept, 10 * 60 * 1000) };   // free the memory after 10 idle minutes
@@ -231,6 +235,8 @@ app.whenReady().then(() => {
   ipcMain.on("menu:state", (_e, st: Partial<MenuState>) => {
     menuState = { lang: st?.lang === "el" ? "el" : "en", recent: (st?.recent ?? []).map(String).slice(0, 8), undo: String(st?.undo ?? ""), redo: String(st?.redo ?? ""), tips: st?.tips !== false, theme: themeOf(st?.theme) }; buildMenu();
   });
+  ipcMain.handle("core:cancel", () => { log("cancel asked"); Atomics.store(stopView, 0, 1); });
+  ipcMain.handle("app:drafts", () => path.join(app.getPath("userData"), "Drafts"));
   createWindow();
   app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });

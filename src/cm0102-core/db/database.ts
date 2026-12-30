@@ -21,6 +21,8 @@ export class Database {
   L!: S.Layout;
   sbuf!: Buffer;
   tail!: Buffer;
+  /** table 8 of staff.dat (CM 98/99: 20 rows of 8 bytes, all empty), between the people and the non-players. Kept apart, so that the places in sbuf are the same for every game */
+  mid: Buffer = Buffer.alloc(0);
   nStaff = 0; nNp = 0; nPl = 0; nPf = 0;
   nbuf: Buffer; cbuf: Buffer; ncbuf: Buffer;
   nDom: number; nNat: number;
@@ -129,6 +131,7 @@ export class Database {
     const base = this.byTid.get(S.T_STAFF), np = this.byTid.get(S.T_NONPLAYER), pl = this.byTid.get(S.T_PLAYER), pf = this.byTid.get(S.T_PREFS);
     if (!base || !np || !pl) throw new CMError("index.dat: staff tables not found");
     const n = base.count;
+    const t8 = this.byTid.get(8), midLen = !pf && t8 && t8.name === "staff.dat" && t8.count > 0 && t8.offset === n * 157 && np.offset === t8.offset + t8.count * 8 ? t8.count * 8 : 0;
     let lay: "v1" | "v2", ok: boolean, end: number;
     if (pf && base.offset === 0) {
       lay = "v2";
@@ -137,7 +140,7 @@ export class Database {
       end = pf.offset + pf.count * S.PREF_SIZE;
     } else {
       lay = "v1";
-      ok = np.offset === n * 157 && pl.offset === np.offset + np.count * S.NP_SIZE && size === pl.offset + pl.count * S.PL_SIZE;
+      ok = np.offset === n * 157 + midLen && pl.offset === np.offset + np.count * S.NP_SIZE && size === pl.offset + pl.count * S.PL_SIZE;
       end = size;
     }
     if (!ok) {
@@ -147,7 +150,8 @@ export class Database {
     }
     this.layout = lay; this.L = S.LAYOUTS[lay];
     const all = fs.readFileSync(sp);
-    this.sbuf = Buffer.from(all.subarray(0, end));
+    this.mid = Buffer.from(all.subarray(n * 157, n * 157 + midLen));
+    this.sbuf = midLen ? Buffer.concat([all.subarray(0, n * 157), all.subarray(n * 157 + midLen, end)]) : Buffer.from(all.subarray(0, end));
     this.tail = Buffer.from(all.subarray(end));
     this.nStaff = n; this.nNp = np.count; this.nPl = pl.count; this.nPf = pf ? pf.count : 0;
   }
@@ -547,8 +551,9 @@ export class Database {
   }
   syncIndex(): void {
     this.setIndex(S.T_STAFF, this.nStaff, 0);
-    this.setIndex(S.T_NONPLAYER, this.nNp, this.npOff);
-    this.setIndex(S.T_PLAYER, this.nPl, this.plOff);
+    const m = this.mid.length; if (m) this.setIndex(8, m / 8, this.npOff);
+    this.setIndex(S.T_NONPLAYER, this.nNp, this.npOff + m);
+    this.setIndex(S.T_PLAYER, this.nPl, this.plOff + m);
     if (this.layout === "v2") this.setIndex(S.T_PREFS, this.nPf, this.pfOff);
     // name tables: the game reads only as many names as index.dat says, so a new name beyond that count is never shown
     for (const k of ["first", "second", "common"] as S.NameKind[])
@@ -562,7 +567,7 @@ export class Database {
   save(backup = true, keepJournal = false): string | null {
     this.syncIndex();
     if (Database.guard) Database.guard(this);
-    const files = new Map<string, Buffer>([["staff.dat", Buffer.concat([this.sbuf, this.tail])], ["index.dat", this.index]]);
+    const files = new Map<string, Buffer>([["staff.dat", Buffer.concat(this.mid.length ? [this.sbuf.subarray(0, this.npOff), this.mid, this.sbuf.subarray(this.npOff), this.tail] : [this.sbuf, this.tail])], ["index.dat", this.index]]);
     for (const [fn, buf] of [["club.dat", this.cbuf], ["nat_club.dat", this.ncbuf], ["nation.dat", this.nbuf],
       ["first_names.dat", this.names.first], ["second_names.dat", this.names.second], ["common_names.dat", this.names.common]] as [string, Buffer][])
       if (this.dirty.has(fn)) files.set(fn, buf);

@@ -202,6 +202,7 @@ export interface GenFill {
   /** ability by the club's reputation (default), or the same range for every club */
   byReputation?: boolean; minCa?: number; maxCa?: number;
   minAge?: number; maxAge?: number;
+  /** only clubs with fewer than 11 players */ onlyShort?: boolean;
   manager?: boolean; assistant?: boolean; coaches?: number; physios?: number; scouts?: number;
   year?: number; seed?: number;
 }
@@ -224,7 +225,7 @@ export function fillClubs(dir: string, g: GenFill): BuildResult & { clubs: numbe
   for (let c = 0; c < db.nDom; c++) {
     if (!inScope(c)) continue; scope++;
     const nat = db.cbuf.readInt32LE(c * CLUB + S.C_NATION); if (!(nat >= 0 && nat < db.nations.length)) { skipped.push(db.clubNames[c]); continue; }
-    const have = squadOf(db, c), n = target - have, want = staffWanted(db, c, g, true); if (n <= 0 && !want.length) continue;
+    const have = squadOf(db, c), n = target - have; if (g.onlyShort && have >= 11) continue; const want = staffWanted(db, c, g, true); if (n <= 0 && !want.length) continue;
     const [minCa, maxCa] = byRep ? caOfReputation(db.cbuf.readInt16LE(c * CLUB + S.C_REP)) : [lo, hi];
     if (n > 0) pl.push(...playerRows(m, c, nat, nat, have, n, { ...age, minCa, maxCa }));
     if (want.length) st.push(...staffRows(m, c, nat, nat, want));

@@ -258,8 +258,12 @@ export const CLUB_FIELDS: Field[] = [
 ];
 export const JOB_NAMES: Record<number, string> = {
   1: "Chairman",
+  2: "Managing Director",
+  3: "General Manager",
+  4: "Director of Football",
   5: "Manager",
   6: "Assistant Manager",
+  7: "Reserve Team Manager",
   8: "Coach",
   9: "Scout",
   10: "Physio",
@@ -267,7 +271,9 @@ export const JOB_NAMES: Record<number, string> = {
   12: "Player/Manager",
   13: "Player/Assistant Manager",
   14: "Player/Reserve Manager",
-  15: "Player/Coach"
+  15: "Player/Coach",
+  16: "Retired Player",
+  17: "Media Pundit"
 };
 export const STAFF_BASE_COLS = [
   "staff_id",

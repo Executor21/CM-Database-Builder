@@ -3,6 +3,9 @@
 Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 Bosman Edition, on Windows. Every limit of the game that would stop it is checked before anything is saved.
 
 - **Home**: "What Do You Want To Do?" shows every job as a card with one line of explanation and a search box, and the five steps from the database to the game, with what is done and what is next. Each tab has its tips, difficult fields have a "?", and the windows show their steps.
+- **Create A Game**: five steps from your game to a new one (game and year, leagues, players and data, check and exe, patches) on a draft, with a recommendation in each step, a dry run and a build that is read back before it takes its name.
+- **Check And Fix**: every problem of a database with its ways out, one of them recommended. One button does them all, one Undo takes them back.
+- **Older games as a whole**: the databases of CM3 98/99, CM 99/00 and CM 00/01 become games of CM 01/02.
 - **Copy The Game**: the whole game in a new folder, to change and play without touching the first one.
 - **Edit** people, clubs, nations, stadiums, cities, continents, awards, competitions, referees, colours, names, config files and weather. Fields that point to something else are chosen from a list with a search box; every record shows its id. A player opens from the squad of his club.
 - **Find** by name or id, with filters (nation, club, division, position, age, ability, contract) and conditions on any field.
@@ -94,3 +97,5 @@ The database and exe code is the shared library cm0102-core (`src/cm0102-core`).
 - What the league code reads: CM0102 Rust by Lucas Pacheco and contributors (MIT) and the function map by maxevans60 (CC BY 4.0).
 
 Open source (MIT). © 2026 Executor21
+
+Parts of others keep their own licence: see [NOTICE.md](NOTICE.md).

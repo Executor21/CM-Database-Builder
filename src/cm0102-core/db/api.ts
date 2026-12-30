@@ -29,16 +29,26 @@ export interface DbInfo {
   clubs: number; nationClubs: number; nations: number; competitions: number;
   problems: string[]; derived: { rosters: number; names: number; nations: number };
   canCreatePeople: boolean;
+  /** the game whose folder this is, by the exe beside the Data folder */ game?: string;
   /** an earlier write was interrupted: the folder may hold a mix of old and new files; restore this backup */
   interrupted?: { backup: string; started: string };
 }
 
+const GAME_EXES: [string, string][] = [["cm3.exe", "CM3 98/99"], ["cm9900.exe", "CM 99/00"], ["cm0001.exe", "CM 00/01"], ["cm0102.exe", "CM 01/02"]];
+function gameOf(dir: string): string | undefined { try { const l = new Set(fs.readdirSync(path.dirname(path.resolve(dir))).map(f => f.toLowerCase())); return GAME_EXES.find(([e]) => l.has(e))?.[1]; } catch { return undefined; } }
+/** the Data folder of a folder that somebody picked: itself, or the Data folder in it (a game folder) */
+export function dataFolder(dir: string): string {
+  if (fs.existsSync(path.join(dir, "index.dat"))) return dir;
+  const sub = fs.existsSync(dir) ? fs.readdirSync(dir).find(f => /^data$/i.test(f) && fs.existsSync(path.join(dir, f, "index.dat"))) : undefined;
+  if (!sub) throw new CMError(`index.dat not found in ${dir}`);
+  return path.join(dir, sub);
+}
 export function dbInfo(dir: string): DbInfo {
   const db = new Database(dir);
   return {
     dir, layout: db.layout, staff: db.nStaff, players: db.nPl, nonPlayers: db.nNp, clubs: db.nDom, nationClubs: db.nNat,
     nations: db.nations.length, competitions: db.comps.length, problems: db.problems, derived: db.derivedProblems(),
-    canCreatePeople: true,
+    canCreatePeople: true, game: gameOf(dir),
     interrupted: (() => { const j = readJournal(dir); return j ? { backup: j.backup, started: j.started } : undefined; })(),
   };
 }
@@ -49,7 +59,7 @@ export async function exportTable(dir: string, kind: ExportKind, file: string, d
   const db = new Database(dir);
   progress("collect", 0, 0, true);
   let rows = buildRows(db, kind);
-  if (filter?.pureStaff && kind === "nonplayers") rows = rows.filter(r => db.po(Number(r.staff_id)) < 0);   // only people who are not also players (no player-managers etc.)
+  if (filter?.pureStaff && kind === "nonplayers") rows = rows.filter(r => db.po(Number(r.staff_id)) < 0 && r.club_job !== S.JOB_PLAYER);   // only people who are not also players (no player-managers etc.), nor people with the job of a player (a fault of the database: Check Database, "player_staff")
   if (filter?.nation || filter?.club) {
     const nat = filter.nation ? norm(filter.nation) : "", club = filter.club ? norm(filter.club) : "";
     rows = rows.filter(r => {
@@ -116,7 +126,7 @@ export function buildReport(db: Database, kind: ImportKind, plan: Plan, rowsRead
 }
 
 /** what the database folder and the import file looked like when a preview was made (a kept preview is only reused when nothing has changed) */
-function importSignature(dir: string, kind: string, file: string, opt: ImportOptions): string {
+export function importSignature(dir: string, kind: string, file: string, opt: ImportOptions): string {
   const st = (f: string) => { try { const x = fs.statSync(f); return `${x.size}:${x.mtimeMs}`; } catch { return "-"; } };
   let files = "";
   try { for (const f of fs.readdirSync(dir).sort()) if (/\.dat$/i.test(f)) files += f + st(path.join(dir, f)) + ";"; } catch { /* ignore */ }
@@ -310,6 +320,9 @@ export * from "./setup";
 export * from "./adapt";
 export * from "./historyimport";
 export * from "./historytemplate";
+export * from "./historyio";
+export * from "./worldio";
+export * from "./oldimport";
 export * from "./movedates";
 export * from "./oldnations";
 export * from "./oldclubs";

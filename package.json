@@ -1,15 +1,14 @@
 {
   "name": "cm-database-builder",
-  "version": "4.3.0",
+  "version": "4.4.0",
   "description": "CM Database Builder: build Championship Manager 01/02 databases with new nations, clubs, players and staff, with the game limits checked",
   "main": "dist/main/main.js",
   "scripts": {
     "build": "node scripts/build.mjs",
     "test": "node scripts/build.mjs && node --test dist-test/*.test.js",
     "start": "npm run build && electron .",
-    "dist": "node scripts/build.mjs app && electron-builder --win portable",
-    "dist32": "node scripts/build.mjs app && electron-builder --win portable --ia32",
-    "dist:win7": "node scripts/build.mjs app win7 && electron-builder --win portable --x64 --ia32 -c.electronVersion=22.3.27"
+    "dist": "node scripts/build.mjs app && electron-builder --win portable --x64 && electron-builder --win portable --ia32",
+    "dist:win7": "node scripts/build.mjs app win7 && electron-builder --win portable --x64 -c.electronVersion=22.3.27 && electron-builder --win portable --ia32 -c.electronVersion=22.3.27"
   },
   "license": "MIT",
   "dependencies": {

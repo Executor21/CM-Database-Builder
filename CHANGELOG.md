@@ -1,5 +1,19 @@
 # Changelog
 
+## 4.4
+From your game to a new one in five steps, and a way out for every problem.
+- **Create A Game:** game and year, leagues, players and data, check and exe, patches. It works on a draft, so your own game is only read. You can stop after any step and go on another day. **Do All Steps As Recommended** does the steps by itself and stops before the new game is made. **Dry Run** does everything in a temporary folder and shows the report.
+- **Check And Fix:** every problem shows its ways out, and one is marked Recommended: repair, complete from CM 01/02, fill from the pool, make up players, leave it, or change it yourself. **Do All Recommended** does all of them in one go, and one Undo takes them back. It works for a draft and for any open database.
+- **The databases of CM3 98/99, CM 99/00 and CM 00/01 as a whole** become games of CM 01/02: the leagues that the older game did not have are made, and the start year goes in by itself.
+- **Clubs without players** are filled from the Players And Staff Pool with the real people of the season. Nobody who is in the database moves.
+- **Excel page:** players and staff, teams, nations, competitions, referees, cities, stadiums, winners, awards and careers, out and in. The players, staff and clubs of CM3 98/99, CM 99/00 and CM 00/01 come in too.
+- **Start year in the draft,** with or without the dates of the database.
+- **Patches go into the new exe** as the last step, and stay when the exe is made again. The program says which ones it could not carry over.
+- **Progress:** one bar for the step and one for everything, the time that is left, and Cancel. A cancelled change leaves the database as it was.
+- **A list of pages on the left** of the window. What cannot be done with your database is not shown.
+- Licences of the parts by others are in NOTICE.md. Our own code stays MIT.
+- Built on cm0102-core 3.2.
+
 ## 4.3
 Import From Excel / CSV put people in the wrong clubs when the file came from another database. This is corrected.
 - **Players and staff:** the numbers in the file (club_id, nation1_id, staff_id) are those of the database it came from. Now a number is used only when it fits the name beside it, else the name is used, and the window says so before anything is written.

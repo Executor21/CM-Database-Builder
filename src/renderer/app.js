@@ -30,7 +30,7 @@
     document.body.append(menu); menu.style.top = r.bottom + 4 + "px"; menu.style.left = Math.max(6, Math.min(r.left, innerWidth - menu.offsetWidth - 8)) + "px"; menu.querySelector("button").focus();
   }
   const bar = APP.bar = () => {
-    const b = $("bar"), far = MORE.find(t => t[0] === st.tab); closeMenu(); b.textContent = ""; let g = h("div", { class: "grp" }, h("button", { class: "homebtn" + (st.home ? " on" : ""), text: T("Home"), title: T("What Do You Want To Do?") + " (F1)", onclick: () => APP.acts.home() })); b.append(g); if (!st.dir) return; g = h("div", { class: "grp" });
+    const b = $("bar"), far = MORE.find(t => t[0] === st.tab); closeMenu(); b.textContent = ""; let g = h("div", { class: "grp" }, ); b.append(g); if (!st.dir) return; g = h("div", { class: "grp" });
     for (const t of TABS) { if (!t) { b.append(g); g = h("div", { class: "grp" }); continue; } g.append(h("button", { class: t[0] === st.tab && !st.home ? "on" : "", role: "tab", text: T(t[1]), onclick: () => APP.goTab(t[0]).catch(fail) })); }
     g.append(h("button", { id: "more", class: far && !st.home ? "on" : "", text: (far && !st.home ? T(far[1]) : T("More")) + " ▾", onclick: moreTabs })); b.append(g);
   };
@@ -227,7 +227,7 @@
   // ---------------------------------------------------------------- the open database
   APP.state = async () => {
     const recent = store.get("recent", []); let s = null; if (st.dir) try { s = await call("appState", st.dir); } catch { /* shown by the list */ }
-    st.state = s; window.cm.menuState({ lang: UI.lang, recent, undo: s?.undo ?? "", redo: s?.redo ?? "", tips: store.get("tips", true), theme: document.documentElement.dataset.theme }); APP.homeState(); $("where").textContent = st.dir; $("where").title = st.dir;
+    st.state = s; window.cm.menuState({ lang: UI.lang, recent, undo: s?.undo ?? "", redo: s?.redo ?? "", tips: store.get("tips", true), theme: document.documentElement.dataset.theme }); APP.homeState(); window.NX?.changed(); $("where").textContent = st.dir; $("where").title = st.dir;
     const b = $("exebtn"); b.classList.toggle("hide", !s?.pending); if (s?.pending) b.textContent = !s.names ? T("The Game Exe Is Out Of Date…") : s.names === 1 ? T("1 Change Waits For The Game Exe…") : T("{0} Changes Wait For The Game Exe…", s.names); b.title = T("Press it when all your changes are ready."); return s;
   };
   $("exebtn").onclick = () => APP.acts.newExe();
@@ -236,9 +236,11 @@
     $("msg").className = "busy"; $("msg").textContent = T("Opening the database…"); 
     try { await call("staffPage", dir, { kind: "players" }, 0, 1); }
     catch (e) { const s = await call("appState", dir).catch(() => null); if (!s?.interrupted) { APP.msg(T("This folder cannot be opened as a database: {0}", say(e.message)), true); store.set("recent", store.get("recent", []).filter(x => x !== dir)); APP.state(); return false; } }
-    Object.assign(st, { dir, id: null, rec: null, forms: {}, filters: {}, open: {} }); st.sel.clear(); APP.forget(); store.set("recent", [dir, ...store.get("recent", []).filter(x => x !== dir)].slice(0, 8)); document.title = dir + " - CM Database Builder"; APP.msg("");
-    APP.conts = (await call("edContList", dir).catch(() => [])).map(c => [String(c.cont_id), c.name]); const s = await APP.state(); APP.guide = undefined; APP.home(store.get("homeFirst", true)); head(); if (s?.interrupted) await APP.acts.interrupted(s.interrupted); await load(); return true;
+    Object.assign(st, { dir, id: null, rec: null, forms: {}, filters: {}, open: {} }); st.sel.clear(); APP.forget(); if (!window.NX.isDraft(dir)) store.set("recent", [dir, ...store.get("recent", []).filter(x => x !== dir)].slice(0, 8)); document.title = dir + " - CM Database Builder"; APP.msg("");
+    APP.conts = (await call("edContList", dir).catch(() => [])).map(c => [String(c.cont_id), c.name]); const s = await APP.state(); APP.guide = undefined; if (window.NX.page !== "make") APP.home(store.get("homeFirst", true)); head(); if (s?.interrupted) await APP.acts.interrupted(s.interrupted); await load(); return true;
   };
+  /** no database is open any more (a draft that was deleted) */
+  APP.closeDb = () => { Object.assign(st, { dir: "", id: null, rec: null, forms: {}, filters: {}, open: {}, rows: [], total: 0, state: null }); st.sel.clear(); APP.forget(); document.title = "CM Database Builder"; clear(); draw(); void APP.state(); };
   /** the theme changes in place: a form with unsaved changes stays as it is */
   APP.setTheme = t => { document.documentElement.dataset.theme = t; localStorage.setItem("theme", t); window.cm.setTheme(t); };
   APP.setLang = async l => { if (!(await APP.leave())) return; UI.lang = l; localStorage.setItem("lang", l); document.documentElement.lang = l; bar(); head(); APP.tips(); await APP.state(); if (st.rec) { st.forms = {}; page(); draw(); } else { clear(); draw(); } };

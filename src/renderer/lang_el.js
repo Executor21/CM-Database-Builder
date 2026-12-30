@@ -1052,7 +1052,7 @@ window.LANG_EL = {
   "Empty: The Last Holders Stay": "Κενό: Μένουν Οι Τελευταίοι Κάτοχοι",
   "Correct Wrong Winners Too": "Διόρθωση Και Λάθος Νικητών",
   "Only Rows Marked As Checked": "Μόνο Γραμμές Που Έχουν Ελεγχθεί",
-  "Everything after the last season before the start goes, so the winners of that season are the holders of the Super Cups. Give the same year in CM Start Year, and there keep the years of the competition history.": "Φεύγουν όσα είναι μετά την τελευταία περίοδο πριν από την έναρξη, ώστε οι νικητές εκείνης της περιόδου να είναι οι κάτοχοι για τα Super Cup. Δώσε το ίδιο έτος στο CM Start Year και κράτησε εκεί τις χρονιές του ιστορικού των διοργανώσεων.",
+  "Everything after the last season before the start goes, so the winners of that season are the holders of the Super Cups. Give the same year on the page Start Year, and there keep the years of the competition history.": "Φεύγουν όσα είναι μετά την τελευταία περίοδο πριν από την έναρξη, ώστε οι νικητές εκείνης της περιόδου να είναι οι κάτοχοι για τα Super Cup. Δώσε το ίδιο έτος στη σελίδα Χρονιά Έναρξης και κράτησε εκεί τις χρονιές του ιστορικού των διοργανώσεων.",
   "The newest winner of every competition stays as it is, because the Super Cups and the European cups take their clubs from it. Later years of the file are left out.": "Ο πιο πρόσφατος νικητής κάθε διοργάνωσης μένει όπως είναι, γιατί από εκεί παίρνουν ομάδες τα Super Cup και τα ευρωπαϊκά κύπελλα. Οι νεότερες χρονιές του αρχείου δεν μπαίνουν.",
   "Nothing to do: the database has everything that the file says.": "Δεν χρειάζεται τίποτα: η βάση έχει ήδη όσα λέει το αρχείο.",
   "{0}: {1} ({2}) is not in the database. Last holder: {3}": "{0}: η {1} ({2}) δεν είναι στη βάση. Τελευταίος κάτοχος: {3}",

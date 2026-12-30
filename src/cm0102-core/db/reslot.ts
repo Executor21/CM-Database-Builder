@@ -29,6 +29,8 @@ export interface ReslotCtx {
   addNewClubs: (list: { name: string; nation?: string }[]) => number;
   /** nations that keep the earlier steps of Adapt (Brazil: state leagues, USA: the twelve MLS clubs, Japan keeps its shared-league logic) */
   skip: Set<string>;
+  /** gives clubs of the CM0102 database for the places that stay free; without it they get a made name */
+  real?: (nation: string, league: string, state?: string) => { name: string; put: (club: Buffer, row: number) => void } | undefined;
   /** the database folder (stadium.dat and city.dat: where a club plays) */
   dir?: string;
 }
@@ -119,7 +121,7 @@ export function reslot(c: ReslotCtx): ReslotResult {
     if (d >= 0 && inSlot.has(d) && !slotNations.has(nat)) { cb.writeInt32LE(NONE, o + 87); if (inSlot.has(cb.readInt32LE(o + 91))) cb.writeInt32LE(NONE, o + 91); cb.writeInt32LE(NONE, o + 96); res.cleared++; }
   }
   // 3. deal the clubs of each nation into its slots
-  const wantNew: { name: string; nation: string; div: number; res: number }[] = [];
+  const wantNew: { name: string; nation: string; div: number; res: number; x?: ReturnType<NonNullable<ReslotCtx["real"]>> }[] = [], compName = (r: number) => (r >= 0 ? decodeText(cc, r * COMP + 4, 51).trim() : "");
   for (const p of plans) {
     const mine: number[] = [];
     for (let r = 0; r < nOut; r++) if (cb.readInt32LE(r * CLUB + 83) === p.nat) mine.push(r);
@@ -133,14 +135,14 @@ export function reslot(c: ReslotCtx): ReslotResult {
       // deal round robin so that the groups of a league are as strong as each other
       const have = gs.map(() => 0);
       take.forEach((r, i) => { let k = i % gs.length, tries = 0; while (have[k] >= gs[k].n && tries++ < gs.length) k = (k + 1) % gs.length; have[k]++; const o = r * CLUB; cb.writeInt32LE(div, o + 87); cb.writeInt32LE(div, o + 91); cb.writeInt32LE(gs[k].res >= 0 ? gs[k].res : NONE, o + 96); used.add(r); res.assigned++; });
-      gs.forEach((s, k) => { for (let j = have[k]; j < s.n; j++) wantNew.push({ name: `${decodeText(cc, div * COMP + 4, 51).trim()}${s.res >= 0 ? " " + decodeText(cc, s.res * COMP + 4, 51).trim() : ""} Filler ${++fill}`.slice(0, 50), nation: c.nationName[p.nat], div, res: s.res }); });
+      gs.forEach((s, k) => { for (let j = have[k]; j < s.n; j++) { const x = c.real?.(c.nationName[p.nat], compName(div), compName(s.res)); wantNew.push({ name: x?.name ?? `${decodeText(cc, div * COMP + 4, 51).trim()}${s.res >= 0 ? " " + decodeText(cc, s.res * COMP + 4, 51).trim() : ""} Filler ${++fill}`.slice(0, 50), nation: c.nationName[p.nat], div, res: s.res, x }); } });
       // the league and its groups belong to the nation
       const nat = p.nat, cont = nb.readInt32LE(nat * NATION + 113);
       for (const x of [div, ...gs.map(s => s.res).filter(v => v >= 0)]) { cc.writeInt32LE(nat, x * COMP + 93); cc.writeInt32LE(cont, x * COMP + 89); }
     }
     let left = 0;
     for (const r of mine) if (!used.has(r)) { left++; const o = r * CLUB; cb.writeInt32LE(p.lower >= 0 ? p.lower : NONE, o + 87); cb.writeInt32LE(p.lower >= 0 ? p.lower : NONE, o + 91); cb.writeInt32LE(NONE, o + 96); }
-    if (p.lower >= 0) for (let k = left; k < p.lowerWant; k++) wantNew.push({ name: `${decodeText(cc, p.lower * COMP + 4, 51).trim()} Filler ${k + 1}`.slice(0, 50), nation: c.nationName[p.nat], div: p.lower, res: NONE });
+    if (p.lower >= 0) for (let k = left; k < p.lowerWant; k++) { const x = c.real?.(c.nationName[p.nat], compName(p.lower)); wantNew.push({ name: x?.name ?? `${decodeText(cc, p.lower * COMP + 4, 51).trim()} Filler ${k + 1}`.slice(0, 50), nation: c.nationName[p.nat], div: p.lower, res: NONE, x }); }
     res.nations++;
     report.push(`RESLOT ${p.name}: ${used.size} clubs in ${p.slots.length} league places of the exe (${p.slots.map(s => decodeText(cc, s.div * COMP + 4, 51).trim() + (s.res >= 0 ? "/" + decodeText(cc, s.res * COMP + 4, 51).trim() : "") + " " + s.n).join(", ")}), ${mine.length - used.size} to the lower division`);
   }
@@ -182,6 +184,7 @@ export function reslot(c: ReslotCtx): ReslotResult {
     const b = F["club.dat"];
     for (let k = 0; k < added; k++) {
       const w = wantNew[k], o = (first + k) * CLUB; b.writeInt32LE(w.div, o + 87); b.writeInt32LE(w.div, o + 91); b.writeInt32LE(w.res >= 0 ? w.res : NONE, o + 96);
+      w.x?.put(b, first + k);
       if (low(w.nation) === "england" && b.readInt16LE(o + 128) <= 1000) b.writeInt16LE(1000, o + 128);   // the game drops weak English clubs (reputation 500 or less)
     }
     res.fillers = added;
@@ -202,6 +205,8 @@ export function reslot(c: ReslotCtx): ReslotResult {
       for (let r = 0; r < n2; r++) { if (cb.readInt32LE(r * CLUB + 83) !== ire) continue; const d = cb.readInt32LE(r * CLUB + 87); if (d === prem || d === first) top.push(r); else if (d === lg) lgc.push(r); }
       const swap = (a: number, b: number) => { for (const off of [87, 91, 96]) { const t = cb.readInt32LE(a * CLUB + off); cb.writeInt32LE(cb.readInt32LE(b * CLUB + off), a * CLUB + off); cb.writeInt32LE(t, b * CLUB + off); } };
       let swapped = 0;
+      // a club that came without people has the stadium of the club it was copied from: with too many in Leinster it plays elsewhere in Ireland
+      if (c.real) { const away = top.find(r => r < nOut && !inLeinster(r)); if (away !== undefined) for (const r of top) if (top.filter(inLeinster).length > 12 && r >= nOut && inLeinster(r)) cb.writeInt32LE(cb.readInt32LE(away * CLUB + 0x69), r * CLUB + 0x69); }
       const count = () => top.filter(inLeinster).length;
       while (count() > 12) {
         const x = top.filter(inLeinster).sort((a, b) => rep(cb, a) - rep(cb, b))[0], y = lgc.filter(r => !inLeinster(r)).sort((a, b) => rep(cb, b) - rep(cb, a))[0];

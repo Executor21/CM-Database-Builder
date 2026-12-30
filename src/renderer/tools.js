@@ -22,7 +22,7 @@
   act({
     saveAs: () => dialog({ title: "Save Database As", text: T("Copies the whole database to another folder and goes on there. The folder that is open now stays as it is."), ok: "Save", fields: [{ key: "out", label: "New Folder (Empty)", type: "path", folder: true }], run: async v => { if (!v.out) throw new Error(T("Choose a folder.")); const r = await callAs("", "saveDatabaseAs", st.dir, v.out); await APP.openDb(v.out); return [T("{0} files were copied.", r.files), notes(r.notes)].filter(Boolean).join("\n"); } }),
     reload: () => APP.reload(st.id), openFolder: () => window.cm.open(st.dir),
-    undo: async () => { if (!st.state?.undo) return msg(T("There is nothing to undo."), true); const r = await callAs("", "undo", st.dir); await after(); msg(T("Undone: {0}", what(r.what))); },
+    undo: async () => { if (!st.state?.undo) return msg(T("There is nothing to undo."), true); const r = await callAs("", "undo", st.dir); await after(); msg(T("Undone: {0}", what(r.what))); if (/^Start Year/.test(r.what) && !window.NX.isDraft(st.dir) && (await call("nxState", st.dir)).year !== (await call("nxYearInfo", st.dir)).year) void ask("Start Year", T("The dates of the database are back, but the game exe still has the other year. Make the game exe again, or restore its backup with CM Start Year."), ["Close"]); },
     redo: async () => { if (!st.state?.redo) return msg(T("There is nothing to redo."), true); const r = await callAs("", "redo", st.dir); await after(); msg(T("Done again: {0}", what(r.what))); },
     restore: () => restore(),
   });
@@ -59,7 +59,7 @@
   A.interrupted = async i => { const a = await ask("The Last Change Did Not Finish", T("The program stopped while it was writing to this database ({0}). Restore the state before that change: until then nothing can be saved.", String(i.started).replace("T", " ").slice(0, 19)), ["Restore", "Later"]); if (a === 0) { await callAs("", "restoreInterrupted", st.dir); await APP.state(); msg(T("The backup was restored.")); } };
   /** names that wait for the exe, before the database is left. True: go on */
   A.exeReminder = async () => {
-    if (!st.dir) return true; const s = await APP.state(); if (!s?.pending) return true;
+    if (!st.dir || window.NX.isDraft(st.dir)) return true; const s = await APP.state(); if (!s?.pending) return true;
     const a = await ask("The Game Exe Is Not Up To Date", T("Your changes need a new game exe. Until it is made, the game does not start with this database or plays without them."), ["Make Game Exe…", "Later", "Cancel"]);
     if (a === 0) { A.newExe(); return false; } return a === 1;
   };
@@ -161,7 +161,7 @@
   });
 
   // ---------------------------------------------------------------- import, export
-  const OTHER_DB = / \(turn on "Match by name.*$/;   // a hint about buttons of CM Database Tool: this window has its own
+  const OTHER_DB = / \(turn on "Match by name.*$/;   // a hint about buttons of the page Adapt
   const KINDS = [["players", "Players"], ["nonplayers", "Staff"], ["newclubs", "New Clubs"], ["clubs", "Clubs That Are There (Change)"], ["newnations", "New Nations"]];
   A.import = guard(async file => {
     if (!(await ready())) return; const isP = v => /players/.test(v.kind); let checked = "";
@@ -188,7 +188,7 @@
     if (!needDb()) return; const k = { staff: st.staffKind, clubs: "clubs", nation: "nations", clcmp: "competitions" }[st.tab]; if (!k) return msg(T("Staff, clubs, nations and club competitions can be exported."), true); const sel = st.sel.size;
     const f = await window.cm.pickSave(T("Export List"), T(APP.kind().title) + " List.xlsx", [{ name: "Excel", extensions: ["xlsx"] }, { name: "CSV", extensions: ["csv"] }]); if (!f) return; msg(T("Working…")); const r = await callAs("", "exportList", st.dir, k, sel ? [...st.sel] : await APP.allIds(), f); msg(T("{0} rows were saved in {1}", num(r.rows), f)); window.cm.show(f);
   });
-  window.cm.onDrop(p => { if (UI.dialogOpen()) return; if (/\.(xlsx|csv)$/i.test(p)) { if (needDb()) A.import(p); } else APP.openDb(p).catch(fail); });
+  APP.dropped = (p => { if (UI.dialogOpen()) return; if (/\.(xlsx|csv)$/i.test(p)) { if (needDb()) A.import(p); } else APP.openDb(p).catch(fail); });
 
   // ---------------------------------------------------------------- Swap League / Nation
   A.swap = guard(async () => {
@@ -241,7 +241,7 @@
 
   // ---------------------------------------------------------------- Old Nations, Clubs Without A Nation
   A.oldNations = guard(async () => {
-    if (!(await ready())) return; const l = await call("oldNationChoices", st.dir), ticks = [], people = n => T("{0} people", num(n)), clubs = n => T("{0} clubs", num(n));
+    if (!(await ready())) return; const l = can(await call("oldNationChoices", st.dir)), ticks = [], people = n => T("{0} people", num(n)), clubs = n => T("{0} clubs", num(n));
     const line = c => {
       const can = c.state === "ready" || c.state === "named", on = h("input", { type: "checkbox", disabled: !can }), box = (text, checked, info) => { const i = h("input", { type: "checkbox", checked, disabled: true }); return [i, h("label", { class: "nocap", title: info ?? "" }, i, h("span", {}, text, info && h("small", { text: info })))]; };
       const has = c.key === "east" ? T("Made from {0} German clubs of its cities. Their German players and staff become East Germans.", num(c.clubs)) : c.key === "yugoslavia" ? T("It is in the database already ({0} clubs). The nations that left it can come back.", num(c.clubs)) : c.state === "named" ? T("It has its name already. The nations that belonged to it can still come.") : T("{0} gets the old name. The titles of its national team go to the right one of the two by year.", c.today);
@@ -269,9 +269,11 @@
         exeNext("The Old Nations Are Ready", T("In the database: {0}.", reports.map(r => r.nation).join(", "))); return true;
       } });
   }
+  /** what cannot be done is not shown; when nothing is left, the first reason tells why */
+  function can(l) { const ok = l.filter(c => !c.why); if (l.length && !ok.length) throw new Error(say(l[0].why)); return ok; }
   // ---------------------------------------------------------------- League Sizes
   A.leagueSizes = guard(async () => {
-    if (!(await ready())) return; const l = await call("sizeChoices", st.dir), ticks = [];
+    if (!(await ready())) return; const l = can(await call("sizeChoices", st.dir)), ticks = [];
     const line = c => {
       const on = h("input", { type: "checkbox", checked: c.on, disabled: !!c.why }); on.onchange = () => d.say(""); ticks.push({ c, on });
       const rows = c.divisions.filter(x => x.size !== null).map(x => h("tr", { class: x.size === x.normal ? "" : "changed" }, h("td", { text: x.name }), h("td", { text: num(x.game) }), h("td", { text: num(x.size) })));
@@ -296,10 +298,10 @@
   // ---------------------------------------------------------------- Promotion And Relegation, Cups
   /** after a change that needs a new exe: what was done and what is next */
   let lastFlow = "direct";
-  const exeNext = (title, text, flow = "look") => setTimeout(async () => { lastFlow = flow; if ((await ask(title, text + "\n\n" + T("More changes to make? Make them first: one exe at the end has them all. The yellow button at the bottom reminds you."), ["Make Game Exe…", "More Changes First"], -1, [flow, flow === "look" ? 2 : 1])) === 0) A.newExe(); });
+  const exeNext = (title, text, flow = "look") => setTimeout(async () => { if (window.NX.draft) { msg(title); window.NX.pages.make?.(); return; } lastFlow = flow; if ((await ask(title, text + "\n\n" + T("More changes to make? Make them first: one exe at the end has them all. The yellow button at the bottom reminds you."), ["Make Game Exe…", "More Changes First"], -1, [flow, flow === "look" ? 2 : 1])) === 0) A.newExe(); });
   const short = l => l.slice(0, 6).join(", ") + (l.length > 6 ? "…" : "");
   A.promotion = guard(async () => {
-    if (!(await ready())) return; const l = await call("promotionChoices", st.dir), picks = [];
+    if (!(await ready())) return; const l = can(await call("promotionChoices", st.dir)), picks = [];
     const cell = (v, was) => h("td", { class: v === was ? "" : "changed", text: v ? num(v) : "-" });
     const line = c => {
       const sel = h("select", { disabled: !!c.why }, h("option", { value: "-1", text: T("As In The Game") }), ...c.options.map((o, i) => h("option", { value: String(i), text: T(o.name) }))), body = h("tbody"), extra = h("p", { class: "note" }); sel.value = String(c.on); picks.push({ c, sel });
@@ -317,7 +319,7 @@
   });
   const FORMATS = { single: "One Game, Extra Time And Penalties", penalties: "One Game, Penalties At Once", replay: "One Game And A Replay", replays: "Replays Until There Is A Winner", legs: "Two Games", legsPlain: "Two Games, No Away Goals Rule" }, LAST = { "-1": "Quarter-Final", "-2": "Semi-Final", "-3": "Final", "-4": "The Only Game" };
   A.cups = guard(async () => {
-    if (!(await ready())) return; const l = await call("cupsChoices", st.dir), edits = new Map(), state = c => edits.get(c.key) ?? c.state, box = h("div", { class: "cupbox" }), foot = h("p", { class: "note" });
+    if (!(await ready())) return; const l = can(await call("cupsChoices", st.dir)), edits = new Map(), state = c => edits.get(c.key) ?? c.state, box = h("div", { class: "cupbox" }), foot = h("p", { class: "note" });
     const same = c => JSON.stringify(state(c)) === JSON.stringify(c.state), touched = c => Object.keys(state(c)).length > 0, nations = [...new Set(l.map(c => c.nation))].sort((a, b) => T(a).localeCompare(T(b)));
     const nation = h("select", {}, ...nations.map(n => h("option", { value: n, text: n }))), cup = h("select"), cupOf = () => l.find(c => c.key === cup.value);
     /** keeps what differs from the game, in one order, so that two states can be compared */
@@ -334,7 +336,7 @@
       if (c.why) return box.replaceChildren(h("p", { class: "note", text: say(c.why) }));
       if (c.canStop) field("The Cup", tick(!!s.off, "It Is Not Played", v => { put(c, { off: v }); draw(); }));
       if (s.off) return box.replaceChildren(h("div", { class: "dlgform" }, ...rows));
-      if (c.shapes.length > 1) { const q = h("select", {}, ...c.shapes.map((x, i) => h("option", { value: String(i), disabled: !!x.why, text: i ? T(x.name) : T("As In The Game") }))); q.value = String(s.shape ?? 0); q.onchange = () => { put(c, { shape: Number(q.value) || undefined, formats: undefined, money: undefined }); draw(); }; field("Clubs", q); }
+      if (c.shapes.length > 1) { const q = h("select", {}, ...c.shapes.map((x, i) => (x.why ? null : h("option", { value: String(i), text: i ? T(x.name) : T("As In The Game") }))).filter(Boolean)); q.value = String(s.shape ?? 0); q.onchange = () => { put(c, { shape: Number(q.value) || undefined, formats: undefined, money: undefined }); draw(); }; field("Clubs", q); }
       if (c.canSeed) { field("Draw", three(c, "seeded", "Strong Clubs Apart", "Open Draw")); field("Who Plays At Home", three(c, "lowerHome", "The Club Of The Lower Division", "By The Draw")); }
       field("Prize Money", tick(!!s.money, "My Own Sums, In Pounds", v => { put(c, { money: v ? shape.rounds.map(r => r.money.slice()) : undefined }); draw(); }));
       const head = ["Round", "Clubs", "How It Is Played", "Winner", "Loser"], fs = shape.rounds.map((_, i) => s.formats?.[i] ?? "game");
@@ -355,7 +357,7 @@
   });
   // ---------------------------------------------------------------- Time Machine
   A.timeMachine = guard(async () => {
-    if (!(await ready())) return; const l = await call("timeMachineChoices", st.dir), ticks = [];
+    if (!(await ready())) return; const l = can(await call("timeMachineChoices", st.dir)), ticks = [];
     const line = c => {
       const on = h("input", { type: "radio", name: "season", checked: !c.why && !ticks.some(t => t.on.checked), disabled: !!c.why }); ticks.push({ c, on });
       return h("div", { class: "oldnation" + (c.why ? " off" : "") }, h("label", { class: "nocap oldhead" }, on, h("b", { text: T("Season {0}", c.season) })), h("p", { class: "note", text: c.why ? say(c.why) : T("With all their clubs of that season: {0}", c.nations.map(T).join(", ")) }));
@@ -394,7 +396,7 @@
         ...nations.map(n => h("div", { class: "swapside" }, h("h2", { text: T(n) }), h("div", { class: "swapcols" }, ...p.divisions.filter(d => d.nation === n).map(d => clubList(d.name, d.clubs)))))),
       run: async () => {
         await APP.write(p.season, "timeMachineApply", a); APP.forget(); await APP.refresh(); msg(T("The database is in season {0}.", p.season));
-        exeNext("The Time Machine Is Ready", T("The database is in season {0}.", p.season) + " " + T("The new exe has the start year too, so CM Start Year is not needed.")); return true;
+        exeNext("The Time Machine Is Ready", T("The database is in season {0}.", p.season) + " " + T("The new exe has the start year too, so nothing else is needed.")); return true;
       } });
   }
   A.oldClubs = guard(async () => {
@@ -455,34 +457,21 @@
 
   // ---------------------------------------------------------------- the game exe
   A.newExe = guard(async () => {
+    if (window.NX.isDraft(st.dir)) { window.NX.wiz.step = 3; return void window.NX.go("make"); }
     if (!(await ready())) return; const s = await call("exeSettings", st.dir), KN = { nation: "Nation", club: "Club", comp: "Competition", award: "Award", colour: "Colour", continent: "Continent" };
-    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(/^swap/.test(p.id) ? "Swap" : /^league-size/.test(p.id) ? "League Sizes" : /^places:/.test(p.id) ? "Promotion And Relegation" : /^cup(-filling)?:/.test(p.id) ? "Cups" : /^time-machine/.test(p.id) ? "Time Machine" : "European Cups"), b: say(p.note), c: "" }))];
+    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(p.id === "start-year" ? "Start Year" : /^swap/.test(p.id) ? "Swap" : /^league-size/.test(p.id) ? "League Sizes" : /^places:/.test(p.id) ? "Promotion And Relegation" : /^cup(-filling)?:/.test(p.id) ? "Cups" : /^time-machine/.test(p.id) ? "Time Machine" : "European Cups"), b: say(p.note), c: "" }))];
     dialog({ title: "Make Game Exe", big: list.length > 0, flow: list.length ? [lastFlow, lastFlow === "look" ? 2 : 1] : null, text: T(list.length ? "Press Make Exe. The new exe has all the changes of the list below, and you start the game with it. The original cm0102.exe does not change." : "You do not need it now: this database plays with the original cm0102.exe."), more: list.length ? T("The game looks for nations, clubs and competitions by name, and the rules of its leagues are in the exe. That is why such changes need a new one.\nThe new exe goes next to the Data folder. Make it again after more changes.") : "",
       body: list.length ? UI.table([{ label: "What", get: r => r.a }, { label: "Original Name", get: r => r.b }, { label: "New Name", get: r => r.c }], list) : null, fields: [{ key: "exe", label: "Name Of The New Exe", value: s.exe || "My Game.exe" }, { key: "base", label: "Original cm0102.exe (3.9.68)", type: "path", filters: EXE, value: s.base }], ok: "Make Exe",
-      run: async v => { const r = await callAs("", "makeExe", st.dir, v.exe, v.base || undefined); await APP.state(); if (st.state && !st.state.pending) setTimeout(() => A.play(), 60); return [T("Ready: {0}", r.file), T("Patches and another start year go on this exe afterwards, with CM Patch Manager and CM Start Year."), notes(r.notes.filter(n => !/^\w+ ".*" (?:→|->) ".*"/.test(n)))].filter(Boolean).join("\n"); } });
+      run: async v => { const r = await callAs("", "nxMakeExe", st.dir, v.exe, v.base || undefined); await APP.state(); if (st.state && !st.state.pending) setTimeout(() => A.play(), 60); return [T("Ready: {0}", r.file), r.carried.length ? T("Your patches are in the new exe too: {0}.", r.carried.join(", ")) : "", r.lost.length ? T("These could not go into the new exe: {0}. CM Patch Manager can put them in.", r.lost.join(", ")) : "", notes(r.notes.filter(n => !/^\w+ ".*" (?:→|->) ".*"/.test(n)))].filter(Boolean).join("\n"); } });
   });
 
   // ---------------------------------------------------------------- checks
-  A.check = guard(async () => {
-    if (!(await ready())) return; const box = h("div", { class: "checks" }), LV = { stop: "Stops The Game", warn: "Warning", info: "For Your Information" }, el = UI.lang === "el" ? window.CHECKS_EL : null, ticks = new Map();
-    const look = async () => {
-      ticks.clear(); const cs = (await call("edValidate", st.dir)).filter(c => c.count > 0), euro = (await call("edLoadChecks", st.dir)).euro; box.replaceChildren(); let last = "";
-      if (euro.length) cs.unshift({ id: "euro", level: "stop", title: "euro.cfg", count: euro.length, examples: euro, info: "", fix: null });
-      const bad = cs.filter(c => c.level === "stop").length; box.append(h("div", { class: "dlgtext" }, h("span", { class: "tag " + (bad ? "stop" : "ok"), text: bad ? T("{0} Problems Stop The Game", bad) : T("Nothing Here Stops The Game") })));
-      for (const l of ["stop", "warn", "info"]) for (const c of cs.filter(x => x.level === l)) {
-        const tick = h("input", { type: "checkbox", disabled: !c.fix, checked: !!c.fix && l === "stop" }); if (c.fix) ticks.set(c.id, tick); void last;
-        const more = h("div", { class: "cinfo hide" }, h("p", { text: el?.info[c.id] ?? c.info }), c.fix && h("p", { text: T("Fix: {0}", el?.fix[c.id] ?? c.fix) }), h("p", { text: (c.examples ?? []).slice(0, 25).join("\n") }));
-        box.append(h("div", { class: "check" }, tick, h("button", { class: "link checkt", text: `${UI.title(el?.title[c.id] ?? c.title)} (${num(c.count)})`, onclick: () => more.classList.toggle("hide") }), h("span", { class: "tag " + l, text: T(LV[l]) }), more));
-      }
-    };
-    const d = dialog({ title: "Validate Database", big: true, text: T("Lines with a red mark stop the game. Those that can be fixed are ticked already: press Fix Selected. Click a line to see what it means."), body: box, ok: "Fix Selected",
-      run: async () => { const ids = [...ticks].filter(([, t]) => t.checked).map(([id]) => id); if (!ids.length) throw new Error(T("Tick what to fix.")); await APP.write("", "edValidateFix", ids); await look(); await APP.refresh(); return T("Fixed. The list shows what is left."); } });
-    d.work(look);
-  });
+  A.check = () => window.NX.go("fix");
 
   // ---------------------------------------------------------------- help
   A.keys = () => { const L = [["F1", "What Do You Want To Do?"], ["Ctrl+S", "Save Changes"], ["Ctrl+F", "Search"], ["Ctrl+L", "Filter"], ["Ctrl+Q", "Clear Filter"], ["↑ ↓", "Next And Previous Record"], ["A - Z", "Go To The Names That Start With These Letters"], ["Ctrl+Click, Shift+Click", "Select Many People"], ["Ctrl+A", "Select Everybody In The List"], ["Ctrl+M", "Change Many People"], ["Delete", "Delete"], ["Ctrl+Z, Ctrl+Y", "Undo, Redo"], ["Alt+←, Alt+→", "Back, Forward"], ["Ctrl+Shift+N", "New Record"], ["Ctrl+Shift+C, Ctrl+Shift+V", "Copy And Paste Attributes"], ["Ctrl+I, Ctrl+E", "Import, Export"], ["F6, F7, F9", "Leagues, Validate Database, Make Game Exe"]]; dialog({ title: "Keyboard Shortcuts", body: h("div", { class: "keys" }, ...L.flatMap(([k, t]) => [h("span", {}, ...k.split(", ").flatMap((x, i) => [i ? " " : "", h("kbd", { text: x })])), h("span", { text: T(t) })])) }); };
-  A.about = async () => { const url = "https://github.com/Executor21/CM-Database-Builder"; dialog({ title: "About CM Database Builder", body: h("div", { class: "about" }, h("img", { src: "icon.png", alt: "" }), h("div", {}, h("p", {}, h("b", { text: "CM Database Builder " + String(await window.cm.version()).split(".").slice(0, 2).join(".") })), h("p", { text: T("Builds databases for Championship Manager 01/02: nations, clubs, players, staff, stadiums and competitions, with names of your own and one game exe that knows them.") }), h("p", { text: T("This program is open source:") + " " }, h("button", { class: "link", text: url, onclick: () => window.cm.url(url) })), h("p", { class: "note", text: T("Swap Nation stands on the research of Saturn, hodgy, Alan_v2 and Footballer (champman0102 forum), CM0102 Rust by Lucas Pacheco and the function map by maxevans60. Promotion, relegation and cups stand on that map and on CM 01/02 Bosman Edition by maxevans60. The ideas of a nation and league swapper come from Flex 2 and the JL Collection by John Locke.") }), h("p", { text: "© 2026 Executor21" }))) }); };
+  A.about = async () => { const url = "https://github.com/Executor21/CM-Database-Builder"; dialog({ title: "About CM Database Builder", body: h("div", { class: "about" }, h("img", { src: "icon.png", alt: "" }), h("div", {}, h("p", {}, h("b", { text: "CM Database Builder " + String(await window.cm.version()).split(".").slice(0, 2).join(".") })), h("p", { text: T("Builds databases for Championship Manager 01/02: nations, clubs, players, staff, stadiums and competitions, with names of your own and one game exe that knows them.") }), h("p", { text: T("This program is open source:") + " " }, h("button", { class: "link", text: url, onclick: () => window.cm.url(url) })), h("p", { text: T("Parts of CM 01-02 Bosman Edition (maxevans60): PolyForm Noncommercial, not for sale.") }),
+    h("p", { class: "note", text: T("Swap Nation stands on the research of Saturn, hodgy, Alan_v2 and Footballer (champman0102 forum), CM0102 Rust by Lucas Pacheco and the function map by maxevans60. Promotion, relegation and cups stand on that map and on CM 01/02 Bosman Edition by maxevans60. The ideas of a nation and league swapper come from Flex 2 and the JL Collection by John Locke.") }), h("p", { class: "note", text: T("The patches come from CM0102Patcher by Nick, with work by Tapani, Saturn, xeno, John Locke and MadScientist, and from agevak, melanzalko and others of the champman0102.co.uk community.") }), h("p", { text: "© 2026 Executor21" }))) }); };
 
   const turn = n => { const i = APP.tabs.indexOf(st.tab); APP.goTab(APP.tabs[(i + n + APP.tabs.length) % APP.tabs.length]).catch(fail); };
   A.nextTab = () => turn(1); A.prevTab = () => turn(-1);
@@ -492,6 +481,5 @@
     APP.poolClose().then(ok => { if (ok) menuItem(a); }, fail); return true;
   }
   const menuItem = a => { if (a.startsWith("theme:")) return APP.setTheme(a.slice(6)); if (UI.dialogOpen()) return; if (APP.poolOpen() && poolMenu(a)) return; const i = a.indexOf(":"), k = i > 0 ? a.slice(0, i) : a, v = a.slice(i + 1); if (st.home && st.dir && /^(find|filter|conditions|resetFilter|newItem|deleteItem|bulk|copyAttr|pasteAttr|export)$/.test(a)) { APP.home(false); if (/^(deleteItem|bulk|copyAttr|pasteAttr)$/.test(a)) return msg(T("Choose a record of the list first."), true); } if (k === "tab") needDb() && APP.goTab(v).catch(fail); else if (k === "lang") APP.setLang(v).catch(fail); else if (k === "recent") APP.openDb(v).catch(fail); else A[a]?.(); };
-  window.cm.onMenu(menuItem);
-  APP.start().catch(fail);
+  APP.menuItem = menuItem;
 })();

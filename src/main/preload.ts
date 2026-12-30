@@ -28,5 +28,8 @@ contextBridge.exposeInMainWorld("cm", {
   setTheme: (t: string) => ipcRenderer.send("theme", t),
   onMenu: (fn: (action: string) => void) => { ipcRenderer.removeAllListeners("menu"); ipcRenderer.on("menu", (_e, a) => fn(a)); },
   onClosing: (fn: (writing: boolean) => void) => { ipcRenderer.removeAllListeners("closing"); ipcRenderer.on("closing", (_e, w) => fn(w)); },
+  /** stops the work in progress; the database goes back to how it was */
+  cancel: () => ipcRenderer.invoke("core:cancel"),
+  draftsFolder: () => ipcRenderer.invoke("app:drafts"),
   closeAnswer: (yes: boolean) => ipcRenderer.send("close:answer", yes),
 });

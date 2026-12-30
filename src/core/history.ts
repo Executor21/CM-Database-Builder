@@ -21,9 +21,11 @@ export const WRITERS: Record<string, string> = {
   generatePlayers: "Generate Players", generateStaff: "Generate Staff", fillClubs: "Fill Clubs", importNewClubs: "Import Clubs", importNewNations: "Import Nations", importPeople: "Import People", importFile: "Import Clubs",
   renameKey: "Rename", edLoadFix: "Fix Load Problems", edValidateFix: "Fix Problems", swapApply: "Swap Nation", swapLeagues: "Swap League", oldNationsApply: "Old Nations", sizesApply: "League Sizes", wakeClubs: "Clubs Without A Nation",
   importHistory: "Import History", moveDates: "Move Dates", timeMachineApply: "Time Machine", placesApply: "Promotion And Relegation", cupsApply: "Cups",
+  importWorld: "Import From Excel", nxBring: "Import From Excel", nxStartYear: "Start Year", nxSetYear: "Start Year", nxPeopleOfYear: "Real Players", nxSolve: "Fix Problems", edMerge: "Merge People", edMergeMany: "Merge People", edBulk: "Change Many People", edDelete: "Delete People", deleteRows: "Delete People", deletePeople: "Delete People", edHistoryDelete: "Delete History",
+  edSetupSave: "Transfers And Loans", edRepairNameIndex: "Repair Names", applyCompare: "Take From Another Database", mergeTable: "Take From Another Database", repairDb: "Repair Database",
 };
 /** writes that are not changes of the open database (nothing to undo), or that log themselves */
-export const OTHER_WRITERS = new Set(["createBlank", "newDatabase", "saveDatabaseAs", "copyGame", "makeExe", "undo", "redo", "restoreTo", "restoreInterrupted", "deleteOldBackups", "exportList", "importTemplate"]);
+export const OTHER_WRITERS = new Set(["createBlank", "newDatabase", "saveDatabaseAs", "copyGame", "makeExe", "undo", "redo", "restoreTo", "restoreInterrupted", "deleteOldBackups", "exportList", "importTemplate", "nxMakeExe", "nxDraftNew", "nxDraftDelete", "nxBuild", "nxPatchApply", "nxAdoptBackup", "nxDescribeLast", "adaptApply", "pruneBackups"]);
 
 const order = (a: string, b: string) => { const p = (s: string) => { const m = /^(\d+_\d+)(?:_(\d+))?/.exec(s); return m ? [m[1], Number(m[2] ?? 0)] as [string, number] : [s, 0] as [string, number]; }; const [x, i] = p(a), [y, j] = p(b); return x < y ? -1 : x > y ? 1 : i - j; };
 const names = (dir: string) => listBackups(dir).map(b => b.name).sort(order);

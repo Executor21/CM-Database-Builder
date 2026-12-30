@@ -3,20 +3,22 @@ import fs from "fs";
 
 const W7 = process.argv.includes("win7"); // Windows 7/8 build: Electron 22 = Node 16, Chromium 108
 const what = process.argv[2] || "all";
-const tests = fs.existsSync("test") ? fs.readdirSync("test").filter(f => f.endsWith(".test.ts")).map(f => "test/" + f) : [];
+const node = { bundle: true, platform: "node", format: "cjs", logLevel: "warning" };
 if (what === "all" || what === "test") {
+  const tests = fs.existsSync("test") ? fs.readdirSync("test").filter(f => f.endsWith(".test.ts")).map(f => "test/" + f) : [];
   fs.rmSync("dist-test", { recursive: true, force: true });
-  await build({ entryPoints: tests, outdir: "dist-test", bundle: true, platform: "node", format: "cjs", target: "node22",
-    external: ["exceljs", "electron"], logLevel: "warning" });
+  await build({ ...node, entryPoints: tests, outdir: "dist-test", target: "node22", external: ["exceljs", "electron"] });
 }
 if (what === "all" || what === "app") {
   fs.rmSync("dist", { recursive: true, force: true });
-  await build({ entryPoints: ["src/main/main.ts"], outfile: "dist/main/main.js", bundle: true, platform: "node", format: "cjs",
-    target: W7 ? "node16" : "node20", external: ["electron"], logLevel: "warning" });
-  await build({ entryPoints: ["src/main/worker.ts"], outfile: "dist/main/worker.js", bundle: true, platform: "node", format: "cjs",
-    target: W7 ? "node16" : "node20", logLevel: "warning" });
-  await build({ entryPoints: ["src/main/preload.ts"], outfile: "dist/main/preload.js", bundle: true, platform: "node", format: "cjs",
-    target: W7 ? "node16" : "node20", external: ["electron"], logLevel: "warning" });
-  fs.mkdirSync("dist/renderer", { recursive: true });
-  for (const f of fs.readdirSync("src/renderer")) fs.copyFileSync("src/renderer/" + f, "dist/renderer/" + f);
+  const target = W7 ? "node16" : "node20";
+  await Promise.all([
+    build({ ...node, entryPoints: ["src/main/main.ts"], outfile: "dist/main/main.js", target, external: ["electron"] }),
+    build({ ...node, entryPoints: ["src/main/worker.ts"], outfile: "dist/main/worker.js", target }),
+    build({ ...node, entryPoints: ["src/main/preload.ts"], outfile: "dist/main/preload.js", target, external: ["electron"] }),
+  ]);
+  const copy = (from, to) => fs.cpSync(from, to, { recursive: true });
+  copy("src/renderer", "dist/renderer");
+  // the code for the exe runs as it is
+  copy("src/cm0102-core/exe", "dist/cm0102-core/exe"); copy("src/exe", "dist/exe");
 }

@@ -1,0 +1,183 @@
+// Create A Game, step by step. The steps work on a draft: a copy of the database in the settings folder of the program. The game of the user is only read.
+// At the end the new game is built in a folder with another name and takes its real name when it is complete and was read back, so there is never half a game.
+import * as fs from "fs";
+import * as os from "os";
+import * as path from "path";
+import { CMError } from "../cm0102-core/db/binary";
+import { adaptApply, adaptPlan } from "../cm0102-core/db/adapt";
+import { dbInfo } from "../cm0102-core/db/api";
+import { Database, readJournal } from "../cm0102-core/db/database";
+import { edLog } from "../cm0102-core/db/extras";
+import { moveDates, previewMoveDates, type MoveWhat } from "../cm0102-core/db/movedates";
+import { progress } from "../cm0102-core/db/progress";
+import { edValidate } from "../cm0102-core/db/validate";
+import * as S from "../cm0102-core/db/schema";
+import { EXE_FILE, NAMES_FILE, namesStatus, readPatches, setExePatch, useNames, writeExeInfo, readExeInfo } from "./names";
+import { edLoadChecks } from "./loadapi";
+import { baseYear, DRAFT, SOLVED, exeYearOf, findOriginal, nxExeYear, nxMakeExe, nxStartYear } from "./game";
+import { planPoolPlayers } from "./poolplayers";
+import { applyRealPlayers, planRealPlayers, type OldDatabase, type RealReport } from "./realplayers";
+
+const BASE_YEAR = 2001, YEARLY: MoveWhat[] = ["births", "contracts", "careers", "clubcomps", "awards"];
+/** World Cups and European Championships are every four years: their winners move by whole cycles, and never into the years after the start */
+const cycles = (years: number): number => Math.floor(years / 4) * 4 || 0;
+/** not a part of a database: backups, notes about an exe that is not there, saved games */
+const NOT_DATA = /^(cm0102db_backup|cm start year backup|cm0102db_writing\.json|cm start year\.json|cm0102db_exe_made\.gz)$/i;
+export interface DraftInfo { game: string; source: string; made: string; notes: string[]; /** the season that the dates of the database belong to, when that is not 2001/02 */ base?: number }
+export function nxDraftInfo(dir: string): DraftInfo | null { try { return JSON.parse(fs.readFileSync(path.join(dir, DRAFT), "utf8")); } catch { return null; } }
+
+function filesOf(root: string, skip: (rel: string) => boolean): { rel: string; size: number }[] {
+  const l: { rel: string; size: number }[] = []; const walk = (rel: string) => { for (const e of fs.readdirSync(path.join(root, rel), { withFileTypes: true })) { const r = path.join(rel, e.name); if (skip(r)) continue; if (e.isDirectory()) walk(r); else if (e.isFile()) l.push({ rel: r, size: fs.statSync(path.join(root, r)).size }); } };
+  walk(""); return l;
+}
+function copyFiles(from: string, to: string, l: { rel: string; size: number }[], stage: string, done = 0, total = l.reduce((t, x) => t + x.size, 0)): number {
+  for (const x of l) { const p = path.join(to, x.rel); fs.mkdirSync(path.dirname(p), { recursive: true }); fs.copyFileSync(path.join(from, x.rel), p); fs.chmodSync(p, 0o666); if (fs.statSync(p).size !== x.size) throw new CMError(`${x.rel} was not copied whole`); done += x.size; progress(stage, done, total); }
+  return done;
+}
+
+/** what can be used as the game (the folder that holds cm0102.exe and Data, or its Data), and what is missing */
+export function nxGameCheck(folder: string): { data: string; exe: string; why: string; people: number } {
+  const f = path.resolve(folder), isData = fs.existsSync(path.join(f, "index.dat")), data = isData ? f : path.join(f, "Data"), no = (why: string) => ({ data: "", exe: "", why, people: 0 });
+  if (!fs.existsSync(path.join(data, "index.dat"))) return no("this folder is not a game of Championship Manager 01/02: it has no Data folder with a database");
+  const exe = findOriginal(data); if (!exe) return no("the original cm0102.exe (version 3.9.68) is not in this folder: a new game exe can only be made from that one");
+  const j = readJournal(data); if (j) return no(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`);
+  try { const db = new Database(data); if (db.problems.length) return no("the database of this folder does not load: " + db.problems.join("; ")); return { data, exe, why: "", people: db.nStaff }; } catch (e: any) { return no("the database of this folder does not load: " + (e?.message ?? e)); }
+}
+const OLD_GAMES: Record<string, number> = { "CM3 98/99": 1998, "CM 99/00": 1999, "CM 00/01": 2000 };
+/** the season that a database of before 2001 begins in: its dates are those of that year already. By the game around it, by its own exe, else by the last year that has the winners of a whole season. 2001: no older season */
+export function nxSourceYear(dir: string): number {
+  const own = OLD_GAMES[dbInfo(dir).game ?? ""]; if (own) return own;
+  const top = path.dirname(path.resolve(dir)), fits = (y: number) => y >= 1950 && y < BASE_YEAR;
+  for (const f of fs.readdirSync(top).filter(n => /\.exe$/i.test(n))) { const y = exeYearOf(path.join(top, f)); if (fits(y)) return y; }
+  const p = path.join(dir, "club_comp_history.dat"); if (!fs.existsSync(p)) return BASE_YEAR;
+  const b = fs.readFileSync(p), n = new Map<number, number>(); for (let i = 0; i + 26 <= b.length; i += 26) { const y = b.readInt16LE(i + 8); n.set(y, (n.get(y) ?? 0) + 1); }
+  const last = [...n.keys()].sort((x, y) => y - x).find(y => n.get(y)! >= 20 && n.get(y)! >= (n.get(y - 1) ?? 0) / 2) ?? BASE_YEAR; return fits(last) ? last : BASE_YEAR;
+}
+/** is this a database that has to be made fit for CM0102 first? */
+export function nxSourceCheck(source: string, gameData: string): { dir: string; why: string; missing: number; retro: boolean; report: string[]; year: number } {
+  const f = path.resolve(source), dir = fs.existsSync(path.join(f, "index.dat")) ? f : path.join(f, "Data"), no = (why: string) => ({ dir: "", why, missing: 0, retro: false, report: [], year: BASE_YEAR });
+  if (!fs.existsSync(path.join(dir, "index.dat"))) return no("this folder has no database: it needs the file index.dat");
+  try { const p = adaptPlan(dir, gameData); return p.blockers.length ? no(p.blockers.join("; ")) : { dir, why: "", missing: p.missing, retro: p.retro, report: p.unresolved.slice(0, 20), year: nxSourceYear(dir) }; } catch (e: any) { return no(String(e?.message ?? e)); }
+}
+
+/** a new draft. source: another database than that of the game; it is made fit for CM0102 on the way */
+export function nxDraftNew(root: string, a: { game: string; source?: string }): { dir: string; notes: string[] } {
+  const g = nxGameCheck(a.game); if (g.why) throw new CMError(g.why);
+  const d = new Date(), z = (n: number) => String(n).padStart(2, "0"), name = `Draft ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}-${z(d.getMinutes())}-${z(d.getSeconds())}`, top = path.join(root, name), data = path.join(top, "Data"), notes: string[] = [];
+  const other = a.source && path.resolve(a.source).toLowerCase() !== g.data.toLowerCase(), n = other ? 3 : 2;
+  let base = BASE_YEAR;
+  try {
+    // the names and exe changes that wait in the game's own database come along; an exe that was made for it stays there
+    copyFiles(g.data, data, filesOf(g.data, r => NOT_DATA.test(path.basename(r)) || (other ? r === NAMES_FILE : false) || r === EXE_FILE || r === DRAFT || r === SOLVED), `1/${n} Copy The Database`);
+    fs.copyFileSync(g.exe, path.join(top, "cm0102.exe")); fs.chmodSync(path.join(top, "cm0102.exe"), 0o666);
+    if (other) {
+      progress(`2/${n} Adapt The Database To CM0102`, 0, 0, true); const s = nxSourceCheck(a.source!, g.data); if (s.why) throw new CMError(s.why);
+      const tmp = path.join(top, "adapt"), r = adaptApply(s.dir, tmp, {}, { gameData: g.data, full: true, text: true, moveClubs: true, fillLeagues: !s.retro && s.year < BASE_YEAR }); base = s.year;
+      // CM 98/99, 99/00 and 00/01 have fonts, pictures and match files of their own game: only their database comes along
+      const old = !!OLD_GAMES[dbInfo(s.dir).game ?? ""];
+      for (const f of fs.readdirSync(r.dataDir)) { if (old && !/\.dat$|^(euro|player_setup)\.cfg$/i.test(f)) continue; const p = path.join(r.dataDir, f); if (fs.statSync(p).isFile()) { fs.copyFileSync(p, path.join(data, f)); fs.chmodSync(path.join(data, f), 0o666); } }
+      fs.rmSync(tmp, { recursive: true, force: true }); notes.push(...r.report);
+    }
+    progress(`${n}/${n} Read The Draft`, 0, 0, true); const db = new Database(data); if (db.problems.length) throw new CMError("the draft does not load: " + db.problems.join("; "));
+    writeExeInfo(data, { exe: "", base: path.join(top, "cm0102.exe"), made: null });
+    fs.writeFileSync(path.join(data, DRAFT), JSON.stringify({ game: path.dirname(g.data), source: other ? path.resolve(a.source!) : "", made: d.toISOString(), notes, ...(base !== BASE_YEAR ? { base } : {}) } as DraftInfo, null, 1));
+    if (base !== BASE_YEAR) nxSetYear(data, { year: base, move: true });   // the dates of an older season stay, the exe gets its year
+    // the exe of the game has another start year already: the draft starts from that year, and its dates agree with it
+    const y = other ? null : nxExeYear(g.data); if (y && !readPatches(data).some(p => p.year)) { if (y.loadsDates) nxSetYear(data, { year: y.year, move: true }); else nxStartYear(data, y.year); } return { dir: data, notes };
+  } catch (e) { fs.rmSync(top, { recursive: true, force: true }); throw e; }
+}
+/** the drafts that are there, the newest first */
+export function nxDrafts(root: string): { dir: string; made: string; game: string; last: string }[] {
+  if (!fs.existsSync(root)) return [];
+  return fs.readdirSync(root).map(n => path.join(root, n, "Data")).filter(d => fs.existsSync(path.join(d, "index.dat"))).map(d => ({ d, i: nxDraftInfo(d) })).filter(x => x.i).map(({ d, i }) => ({ dir: d, made: i!.made, game: i!.game, last: edLog(d, 1)[0]?.summary ?? "" })).sort((a, b) => (a.made < b.made ? 1 : -1));
+}
+/** only a folder that is a draft, inside the folder of the drafts */
+export function nxDraftDelete(root: string, dir: string): void {
+  const top = path.dirname(path.resolve(dir)); if (path.dirname(top).toLowerCase() !== path.resolve(root).toLowerCase() || !nxDraftInfo(dir)) throw new CMError("this is not a draft"); fs.rmSync(top, { recursive: true, force: true });
+}
+
+const moved = (dir: string): number => Number((readPatches(dir).find(p => p.id === "start-year")?.data as any)?.moved ?? 0);
+/** the start year, and (move) all dates of the database with it, so that everybody is as old as he was */
+export function nxSetYear(dir: string, a: { year: number; move: boolean }): { year: number; notes: string[] } {
+  const base = baseYear(dir), was = moved(dir), to = a.move ? a.year - base : 0, notes: string[] = []; nxStartYear(dir, a.year);
+  if (to !== was) { progress("apply", 0, 0, true); const r = moveDates(dir, { years: to - was, what: YEARLY, scope: "all" } as any); notes.push(...r.notes); const c = cycles(to) - cycles(was); if (c) moveDates(dir, { years: c, what: ["nationcomps"], scope: "all" } as any); }
+  // a database of another season keeps the line for 2001 too: it remembers how far the dates went
+  const p = readPatches(dir).find(x => x.id === "start-year") ?? (base !== BASE_YEAR ? { id: "start-year", year: a.year, note: `Start year ${a.year}/${String((a.year + 1) % 100).padStart(2, "0")}`, bytes: [] } : null); if (p) setExePatch(dir, "start-year", { ...p, data: { moved: to, ...(base !== BASE_YEAR ? { base } : {}) } }); useNames(dir); return { year: a.year, notes };
+}
+export function nxYearPreview(dir: string, a: { year: number; move: boolean }): string[] { const to = a.move ? a.year - baseYear(dir) : 0, by = to - moved(dir); return by ? previewMoveDates(dir, { years: by, what: YEARLY, scope: "all" } as any).warnings : []; }
+
+/** Real players and staff of the season that this database starts in, from the pool or from old databases of the user (Time Machine does it by itself for its seasons) */
+export function nxPeopleOfYear(dir: string, a: { pool?: string; players?: OldDatabase[]; /** only for these clubs: everybody who is in the database stays where he is */ clubs?: number[] }): { report: RealReport; notes: string[] } {
+  const patches = readPatches(dir), year = patches.find(p => p.year)?.year ?? BASE_YEAR; if (patches.some(p => /^time-machine/.test(p.id))) throw new CMError("the Time Machine has put the people of the season in the clubs already");
+  // the people of the original database are known by name and year of birth: with moved dates that is looked up in a copy with the dates of before
+  const by = moved(dir); let look = dir, tmp = "";
+  try {
+    if (by) { tmp = look = fs.mkdtempSync(path.join(os.tmpdir(), "cm-database-builder-")); for (const f of fs.readdirSync(dir)) if (/\.(dat|cfg)$/i.test(f) || f === NAMES_FILE) fs.copyFileSync(path.join(dir, f), path.join(tmp, f)); moveDates(tmp, { years: -by, what: ["births", "contracts", "careers"], scope: "all" }); }
+    const only = a.clubs ? new Set(a.clubs) : null, plan = a.pool ? planPoolPlayers(look, a.pool, year) : planRealPlayers(look, a.players ?? [], year);
+    try {
+      if (only) {
+        // the staff of a club comes only when the club has none; somebody whom the database has already does not come again
+        const db = new Database(dir), has = new Set<number>(), known = new Set<string>(), name = (k: string) => k.split("|")[0], born = (k: string) => Number(k.split("|")[1]) || 0; for (const k of plan.read.origin) if (k) for (const d of [-1, 0, 1]) known.add(`${name(k)}|${born(k) + d}`);
+        for (let s = 0; s < db.nStaff; s++) { const o = db.so(s), j = db.sbuf.readInt8(o + S.S_JOB_CLUB); if (j >= 1 && j <= 10) has.add(db.sbuf.readInt32LE(o + S.S_CLUB)); }
+        plan.free = []; const l = plan.entries.map(e => (only.has(e.club) ? e : e.other !== undefined && only.has(e.other) ? { ...e, club: e.other } : null)).filter((e): e is NonNullable<typeof e> => !!e && ((e.job ?? 11) >= 11 || !has.has(e.club))); plan.read.ready(new Set(l.map(e => e.pid)));
+        plan.entries = l.filter(e => { const k = plan.read.key(e.pid); return born(k) > 0 && !known.has(k); }).map(e => ({ ...e, other: undefined }));
+        const none = { players: 0, free: 0, careers: 0, estimates: 0, clubs: 0, removed: 0, renamed: 0, divisions: [], sources: [], leftOut: 0, ages: 0 } as RealReport; if (!plan.entries.length) return { report: none, notes: ["The pool has nobody for these clubs in this season."] };
+      }
+      if (!plan.entries.length) throw new CMError(`nobody in this source is known for the season ${year}`);
+      const db = new Database(dir), leagues = new Set<number>(); for (let c = 0; c < db.nDom; c++) { const v = db.cbuf.readInt32LE(c * S.CLUB_SIZE + S.C_DIV); if (v >= 0) leagues.add(v); }
+      const r = applyRealPlayers(dir, plan, { leagues, nations: new Map(), added: new Map(), seed: year, keepAll: !!only }); return { report: r, notes: [`${r.players} real players are in ${r.clubs} clubs.`, ...(r.staff ? [`${r.staff.managers} real managers and ${r.staff.others} other real staff have the jobs of that season.`] : []), ...(r.free ? [`${r.free} real players are free: they were active, but no source knows their club or it is not in the database.`] : [])] };
+    } finally { plan.read.close(); }
+  } finally { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); useNames(dir); }
+}
+
+/** the same for some clubs only, see solve.ts */
+export const nxPeopleOfClubs = (dir: string, a: { pool: string; clubs: number[] }): { report: RealReport; notes: string[] } => nxPeopleOfYear(dir, a);
+
+export interface Found { id: string; title: string; info: string; count: number; examples: string[]; fix: string; /** what the repair does */ fixText: string }
+export interface Preflight { errors: Found[]; warnings: Found[] }
+/** the check before a game is made: errors stop it, warnings are shown */
+export function nxPreflight(dir: string): Preflight {
+  useNames(dir); progress("check", 0, 0, true); const l = edValidate(dir).filter(c => c.count > 0), euro = edLoadChecks(dir).euro, out: Preflight = { errors: [], warnings: [] };
+  if (euro.length) out.errors.push({ id: "euro", title: "euro.cfg", info: "", count: euro.length, examples: euro.slice(0, 25), fix: "", fixText: "" });
+  for (const c of l) { const f = { id: c.id, title: c.title, info: c.info, count: c.count, examples: c.examples.slice(0, 25), fix: c.fix ? c.id : "", fixText: c.fix ?? "" }; if (c.level === "stop") out.errors.push(f); else if (c.level === "warn") out.warnings.push(f); }
+  const has = new Set(fs.readdirSync(dir).map(f => f.toLowerCase())), lost = ["language.ldb", "eng.lng", "events_eng.cfg", "euro.cfg"].filter(f => !has.has(f));
+  if (lost.length) out.warnings.unshift({ id: "nx_files", title: "Files Of The Game That Are Not In Data", info: "Without language.ldb the game stops with \"Langlib..cpp 479\". Copy these files from the Data folder of a complete game.", count: lost.length, examples: lost, fix: "", fixText: "" });
+  return out;
+}
+
+export interface BuildReport { dir: string; folder: string; exe: string; files: number; bytes: number; people: number; players: number; clubs: number; nations: number; changes: string[]; carried: string[]; lost: string[]; warnings: number; dry: boolean }
+/** the new game. dry: everything is done in the temporary folder and thrown away again; only the report stays */
+export function nxBuild(dir: string, a: { out: string; exe: string; dry?: boolean }): BuildReport {
+  const info = nxDraftInfo(dir); if (!info) throw new CMError("this is not a draft: open it on the page Create A Game"); const j = readJournal(dir); if (j) throw new CMError(`an earlier write to this database was interrupted - restore the backup ${j.backup} first`);
+  const game = info.game, out = path.resolve(a.out || "."), low = (s: string) => s.toLowerCase(), n = 5;
+  if (!a.dry) {
+    if (!a.out) throw new CMError("choose the folder for the new game");
+    if (low(out) === low(game) || low(out).startsWith(low(game) + path.sep)) throw new CMError("the new folder cannot be inside the game folder");
+    if (fs.existsSync(out) && fs.readdirSync(out).length) throw new CMError(`${out} is not empty: choose a new or empty folder`);
+    if (!fs.existsSync(path.join(game, "Data"))) throw new CMError(`the game folder is not there any more: ${game}`);
+  }
+  progress(`1/${n} Check The Database`, 0, 0, true); const pre = nxPreflight(dir); if (pre.errors.length) throw new CMError(`the database has ${pre.errors.length} problems that stop the game: fix them first`);
+  const stage = a.dry ? fs.mkdtempSync(path.join(os.tmpdir(), "cm-database-builder-dry-")) : out + ".new-part", data = path.join(stage, "Data");
+  if (!a.dry && fs.existsSync(stage)) { if (!fs.existsSync(path.join(stage, ".unfinished"))) throw new CMError(`${stage} is there already: delete it or choose another folder`); fs.rmSync(stage, { recursive: true, force: true }); }   // left by a build that was cut off
+  try {
+    fs.mkdirSync(stage, { recursive: true }); fs.writeFileSync(path.join(stage, ".unfinished"), "");
+    // ---- the files of the game without its database, then the draft
+    const inData = (r: string) => /^data([\\/]|$)/i.test(r), mine = filesOf(dir, r => NOT_DATA.test(path.basename(r)) || r === EXE_FILE || r === DRAFT || r === SOLVED), rest = a.dry ? [] : filesOf(game, r => inData(r) || /^game\.cfg$/i.test(r) || /\.(sav|tmp)$/i.test(r) || /\.(bak)$|\.patch-manager\.json$/i.test(r)), total = [...mine, ...rest].reduce((t, x) => t + x.size, 0), stepName = `2/${n} Copy The Game`;
+    copyFiles(dir, data, mine, stepName, copyFiles(game, stage, rest, stepName, 0, total), total);
+    fs.copyFileSync(path.join(path.dirname(dir), "cm0102.exe"), path.join(stage, "cm0102.exe"));
+    // ---- the exe
+    progress(`3/${n} Make The Game Exe`, 0, 0, true); writeExeInfo(data, { exe: "", base: path.join(stage, "cm0102.exe"), made: null }); useNames(data); const e = nxMakeExe(data, a.exe, path.join(stage, "cm0102.exe"), true), exe = path.basename(e.file);
+    // ---- read back
+    progress(`4/${n} Read Everything Back`, 0, 0, true); const db = new Database(data); if (db.problems.length) throw new CMError("the new database does not load: " + db.problems.join("; ")); if (namesStatus(data).pending) throw new CMError("the new exe does not hold every change");
+    for (const x of mine) if (!fs.readFileSync(path.join(dir, x.rel)).equals(fs.readFileSync(path.join(data, x.rel)))) throw new CMError(`${x.rel} is not the same in the new game`);
+    const names = edLog(dir, 100000).reverse(), undone = new Set<string>(); const changes: string[] = []; for (const l of names) { if (l.undoes) undone.add(l.undoes); else if ((l as any).redoes) undone.delete((l as any).redoes); } for (const l of names) if (l.id && !undone.has(l.id) && !l.undoes && !(l as any).redoes) changes.push(l.summary);
+    const r: BuildReport = { dir: path.join(out, "Data"), folder: out, exe, files: mine.length + rest.length + 1, bytes: total, people: db.nStaff, players: db.nPl, clubs: db.nDom, nations: db.nations.length, changes, carried: e.carried, lost: e.lost, warnings: pre.warnings.length, dry: !!a.dry };
+    progress(`5/${n} Finish`, 0, 0, true);
+    if (a.dry) return r;
+    writeExeInfo(data, { ...readExeInfo(data), base: path.join(out, "cm0102.exe") }); fs.rmSync(path.join(stage, ".unfinished"), { force: true });
+    fs.writeFileSync(path.join(stage, "CM Database Builder Report.txt"), ["CM Database Builder", new Date().toString(), "", `Made from: ${game}`, info.source ? `Database: ${info.source}` : "", `Start the game with: ${exe}`, `People: ${r.people}, clubs: ${r.clubs}, nations: ${r.nations}`, "", "Changes:", ...(changes.length ? changes.map(c => "- " + c) : ["- none"])].filter((x, i, l) => x || l[i - 1]).join("\r\n") + "\r\n", "utf8");
+    if (fs.existsSync(out)) fs.rmdirSync(out);
+    for (let i = 0; ; i++) { try { fs.renameSync(stage, out); break; } catch (x: any) { if (i >= 25) throw new CMError(`the new folder could not get its name (${x?.code ?? x?.message}): close every program that looks into it and try again`); const end = Date.now() + 200; while (Date.now() < end) { /* another program (a virus scanner) looks at the new files */ } } }
+    return r;
+  } finally { if (fs.existsSync(stage)) fs.rmSync(stage, { recursive: true, force: true }); useNames(dir); }
+}

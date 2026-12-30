@@ -26,3 +26,6 @@ export * from "./poolapi";
 import { installGuard } from "./preflight";
 installGuard();
 export * from "./exekeys";
+export * from "./game";
+export * from "./draft";
+export * from "./solve";

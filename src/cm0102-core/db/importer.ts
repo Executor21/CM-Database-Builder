@@ -32,6 +32,8 @@ export interface Plan {
   dupSkipped: number;
   unknown: Map<string, { label: string; value: string; rows: number[] }>;
   notes?: string[];
+  /** people of the file who found no free place in their club (option noPlace) */
+  noPlace?: { row: number; name: string; club: string; stays: boolean }[];
 }
 
 export interface DupRow { row: number; summary: string; kept: boolean }
@@ -45,6 +47,8 @@ export interface ImportOptions {
   ignoreStaffId?: boolean;
   /** the numbers of people in the file (staff_id, pref_...) are those of another database */
   otherNumbers?: boolean;
+  /** somebody whose job or squad has no free place in the club: undefined = an error, "free" = a new person comes without a club, somebody who is here already stays where he is (`Plan.noPlace`) */
+  noPlace?: "free";
   /** rows that still have an error are left out and listed, instead of blocking the whole import */
   skipInvalid?: boolean;
   fallbackNation?: string;      // used when a new person has no nation and no club to take it from
@@ -118,6 +122,14 @@ export function editDistance(a: string, b: string, max: number): number {
 const looseCache = new WeakMap<Map<string, number>, Map<string, number>>();
 let curPairs: { club?: FilePairs; nation?: FilePairs; comp?: FilePairs } = {};
 let curRow = 0, curAliases: Record<string, string> = {}, curUnknown: Plan["unknown"] | null = null;
+/** a name of the file in a list of names of the database: as it is, by letters and digits only, or with a few unknown characters. `guess` = also one or two other letters */
+export function findByName(lookup: Map<string, number>, name: string, guess: boolean): number | undefined {
+  const v = lookup.get(norm(name)); if (v !== undefined) return v;
+  let m = looseCache.get(lookup);
+  if (!m) { m = new Map(); for (const [k, id] of lookup) { const lk = loose(k); if (!m.has(lk)) m.set(lk, id); else if (m.get(lk) !== id) m.set(lk, -999); } looseCache.set(lookup, m); }
+  const lv = m.get(loose(name));   // must be unambiguous
+  return lv === undefined ? fuzzyFind(lookup, name, guess) : lv === -999 ? undefined : lv;
+}
 function resolveFk(db: Database, row: InRow, base: string, lookup: Map<string, number>, label: string, current?: number): number | null {
   const idv = row[base + "_id"] ?? "";
   let name = row[base] ?? "";
@@ -142,14 +154,7 @@ function resolveFk(db: Database, row: InRow, base: string, lookup: Map<string, n
       throw new CMError(`${same.length} clubs are called "${name}": write the club_id (${same.slice(0, 6).map(c => `${c} ${db.nationName(clubNation(db, c))}`).join(", ")})`);
     }
   }
-  if (v === undefined) {
-    // fallback: compare only letters/digits (names with odd characters); must be unambiguous
-    let m = looseCache.get(lookup);
-    if (!m) { m = new Map(); for (const [k, id] of lookup) { const lk = loose(k); if (!m.has(lk)) m.set(lk, id); else if (m.get(lk) !== id) m.set(lk, -999); } looseCache.set(lookup, m); }
-    const lv = m.get(loose(name));
-    if (lv !== undefined && lv !== -999) v = lv;
-    else if (lv === undefined) v = fuzzyFind(lookup, name, !(label === "club" && curPairs.club?.other));   // a file of another database has clubs that are not here: "Ellon United" is not "Alton United"
-  }
+  if (v === undefined) v = findByName(lookup, name, !(label === "club" && curPairs.club?.other));   // a file of another database has clubs that are not here: "Ellon United" is not "Alton United"
   if (v === undefined) {
     if (curUnknown) {
       const orig = row[base] ?? name, key = `${label}|${norm(orig)}`;
@@ -359,7 +364,7 @@ function defaultPref(idx: number): Buffer {
   return pf;
 }
 
-const clubNation = (db: Database, cid: number): number =>
+export const clubNation = (db: Database, cid: number): number =>
   cid < 0 ? -1 : cid < db.nDom ? db.cbuf.readInt32LE(cid * S.CLUB_SIZE + S.C_NATION) : db.ncbuf.readInt32LE((cid - db.nDom) * S.CLUB_SIZE + S.C_NATION);
 
 function prepareNew(db: Database, kind: ImportKind, row0: InRow, futureSid: number, opt: ImportOptions, fixes: Record<string, number>, notes: string[] = []): CreateSpec {
@@ -621,6 +626,7 @@ export function planPeople(db: Database, kind: ImportKind, rows: InRow[], opt: I
   for (const c of plan.changes) if (c.ch.some(x => x.name === "club_id" || x.name === "club_job")) moved.add(c.id);
   const futureName = new Map<number, string>();
   for (const c of plan.creates) { moved.add(c.spec.futureSid); futureName.set(c.spec.futureSid, (c.spec.common || `${c.spec.first} ${c.spec.second}`) as string); }
+  if (opt.noPlace === "free") freePlaces(db, plan, mem, membersOf, moved);
   for (const cid of [...plan.touched].sort((a, b) => a - b)) {
     const { failed } = Database.buildRoster(plan.sim.get(cid)!);
     const bad = failed.filter(x => moved.has(x));
@@ -643,6 +649,33 @@ export function planPeople(db: Database, kind: ImportKind, rows: InRow[], opt: I
     }
   }
   return plan;
+}
+
+/** the option noPlace: whoever finds no free place gives up the move. People who were in the club before keep their places. */
+function freePlaces(db: Database, plan: Plan, mem: Map<number, Member[]>, membersOf: (cid: number) => Member[], moved: Set<number>): void {
+  const createOf = new Map(plan.creates.map(c => [c.spec.futureSid, c])), changeOf = new Map(plan.changes.map(c => [c.id, c]));
+  const part = (j: number) => j === 1 ? "chair" : j >= 2 && j <= 4 ? "dir" : j === 5 || j === 12 || j === 14 ? "man" : j === 6 || j === 7 || j === 13 ? "ass" : j === 8 || j === 15 ? "coach" : String(j), squad = (j: number) => j >= 11 && j <= 15;
+  const todo = [...plan.touched]; plan.noPlace = [];
+  while (todo.length) {
+    const cid = todo.pop()!, ml = membersOf(cid); ml.sort((a, b) => a[0] - b[0]);
+    const before = new Set(Database.buildRoster(mem.get(cid) ?? []).failed);
+    for (;;) {
+      const failed = Database.buildRoster(ml).failed.filter(x => moved.has(x) || !before.has(x)); if (!failed.length) break;
+      let out = [...failed].reverse().find(x => moved.has(x));
+      if (out === undefined) {   // somebody who was here lost his place to a newcomer
+        const j = ml.find(m => m[0] === failed[0])![1]; out = [...ml].reverse().find(m => moved.has(m[0]) && (part(m[1]) === part(j) || (squad(j) && squad(m[1]))))?.[0];
+        if (out === undefined) break;
+      }
+      ml.splice(ml.findIndex(m => m[0] === out), 1); moved.delete(out);
+      const c = createOf.get(out);
+      if (c) { c.spec.club = -1; if (c.spec.person === "nonplayer") c.spec.job = -1; plan.noPlace.push({ row: c.row, name: c.spec.common || `${c.spec.first} ${c.spec.second}`, club: db.clubName(cid), stays: false }); continue; }
+      const e = changeOf.get(out)!, o = db.so(out), old = db.sbuf.readInt32LE(o + S.S_CLUB), job = db.sbuf.readInt8(o + S.S_JOB_CLUB);
+      e.ch = e.ch.filter(x => !["club_id", "club_job", "contract_start", "contract_end", "wage", "squad_number"].includes(x.name));
+      plan.noPlace.push({ row: e.row, name: db.fullName(out), club: db.clubName(cid), stays: true });
+      if (old >= 0) { if (old === cid) { ml.push([out, job]); ml.sort((a, b) => a[0] - b[0]); } else { membersOf(old).push([out, job]); todo.push(old); } }
+    }
+  }
+  plan.changes = plan.changes.filter(c => c.ch.length);
 }
 
 export function planClubs(db: Database, rows: InRow[]): Plan {
@@ -711,6 +744,16 @@ function attachNonPlayers(db: Database, sids: number[]): void {
   db.sbuf = Buffer.concat([old.subarray(0, at), ...recs, old.subarray(at)]);
   sids.forEach((sid, k) => db.sbuf.writeInt32LE(db.nNp + k, db.so(sid) + db.L.np_ptr));
   db.nNp += sids.length;
+  db.dirty.add("staff.dat"); db.resetMembers();
+}
+
+/** gives existing staff a (default) player record, like attachNonPlayers */
+export function attachPlayers(db: Database, sids: number[]): void {
+  if (!sids.length) return;
+  const recs = sids.map((_s, k) => defaultPlayer(db.nPl + k)), old = db.sbuf, at = db.pfOff;
+  db.sbuf = Buffer.concat([old.subarray(0, at), ...recs, old.subarray(at)]);
+  sids.forEach((sid, k) => db.sbuf.writeInt32LE(db.nPl + k, db.so(sid) + db.L.pl_ptr));
+  db.nPl += sids.length;
   db.dirty.add("staff.dat"); db.resetMembers();
 }
 

@@ -10,6 +10,7 @@ import { dateGet, dateSet, parseDate } from "./dates";
 import { listBackups, restoreBackup } from "./tools";
 import { templateFile } from "./blank";
 import * as S from "./schema";
+import { CONFIG } from "./config";
 import { readHistory, encodeHistory, hasHistory, HIST_FILE, HIST_TID, edDelete, ALL_JOBS, HistRec } from "./editor";
 import { staffRow } from "./rows";
 
@@ -453,7 +454,7 @@ export function edHistoryDelete(dir: string, people: number[], onlyBadYears = fa
   // an empty table is stored as one placeholder record: that is no line of anybody
   const raw = db.extra.get(HIST_FILE) ?? readOpt(dir, HIST_FILE);
   const h = raw && raw.equals(templateFile(HIST_FILE)) ? [] : readHistory(dir);
-  const keep = h.filter(r => !(who.has(r.staff) && (!onlyBadYears || r.year < 1950 || r.year >= 2002)));
+  const keep = h.filter(r => !(who.has(r.staff) && (!onlyBadYears || r.year < CONFIG.startYear - 51 || r.year > CONFIG.startYear)));
   const removed = h.length - keep.length;
   if (!removed) return { ok: true, removed: 0, backup: "" };
   const b = encodeHistory(keep);
@@ -461,7 +462,7 @@ export function edHistoryDelete(dir: string, people: number[], onlyBadYears = fa
   const backup = db.save() ?? "";
   const back = keep.length ? readHistory(dir) : [];
   // an emptied table keeps one placeholder record (encodeHistory), so count only real lines
-  if ((keep.length ? back.length !== keep.length : back.length > 1) || back.some(r => who.has(r.staff) && (!onlyBadYears || r.year < 1950 || r.year >= 2002)))
+  if ((keep.length ? back.length !== keep.length : back.length > 1) || back.some(r => who.has(r.staff) && (!onlyBadYears || r.year < CONFIG.startYear - 51 || r.year > CONFIG.startYear)))
     throw new CMError(`verification failed - restore the backup ${backup}!`);
   return { ok: true, removed, backup };
 }

@@ -16,7 +16,7 @@ import * as path from "path";
 import { Database } from "./database";
 import * as S from "./schema";
 import { decodeText } from "./text";
-import { REF_HISTORY_COMPS, REF_BRAZIL_STATES, REF_MLS_CLUBS } from "./loaddata";
+import { REF_HISTORY_COMPS, REF_BRAZIL_STATES, REF_MLS_CLUBS, NON_LEAGUE_CUP, FIFTH_LEVEL } from "./loaddata";
 import { filterEuroCfg, euroNations } from "./eurocfg";
 import { cityInLeinster, divisionCounts, LEINSTER_CLUBS } from "./rules";
 import { staffByNation, FILL_TO, NO_VIRTUAL_ABOVE } from "./fixers";
@@ -102,6 +102,7 @@ export function fixHistoryWinners(db: Database, which: "hist_key" | "hist_more",
   const keep = new Set<number>(); const fresh: Buffer[] = [];
   for (const [c] of todo) {
     let pool = top(byDiv.get(c)); const nat = ci.nat[c], cont = ci.cont[c];
+    if (NON_LEAGUE_CUP.test(low(db.comps[c]))) { const f = db.comps.findIndex(n => FIFTH_LEVEL.test(low(n))); if (f >= 0) pool = top(byDiv.get(f)); }
     if (pool.length < 3 && nat >= 0) pool = top(byNat.get(nat));
     if (pool.length < 3 && nat < 0 && cont >= 0) pool = top(byCont.get(cont));
     if (!pool.length) continue;

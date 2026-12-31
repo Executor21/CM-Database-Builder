@@ -13,6 +13,7 @@ import { wakeClub } from "../cm0102-core/db/oldclubs";
 import { orderWith, redealLeague, placeOfNation } from "../cm0102-core/db/swap";
 import { sizeChoices } from "../cm0102-core/db/sizes";
 import { importHistoryData, FileData } from "../cm0102-core/db/historyimport";
+import { addOwnWinners, fixRodos } from "./winners";
 import { moveDates } from "../cm0102-core/db/movedates";
 import { oldNationChoices } from "../cm0102-core/db/oldnations";
 import { filterEuroCfg, euroNations } from "../cm0102-core/db/eurocfg";
@@ -31,6 +32,19 @@ import { setEuroPending, setNamesPending } from "./preflight";
 import { readNames, readPatches, writeNames, setExePatch, useNames, RenameEntry, RenameKind, NAMES_FILE } from "./names";
 import { applyRealPlayers, planRealPlayers, LeagueClub, OldDatabase, RealPlan, RealReport } from "./realplayers";
 import { planPoolPlayers } from "./poolplayers";
+import season1965 from "./seasons/1965.json";
+import season1966 from "./seasons/1966.json";
+import season1967 from "./seasons/1967.json";
+import season1968 from "./seasons/1968.json";
+import season1969 from "./seasons/1969.json";
+import season1971 from "./seasons/1971.json";
+import season1972 from "./seasons/1972.json";
+import season1973 from "./seasons/1973.json";
+import season1974 from "./seasons/1974.json";
+import season1975 from "./seasons/1975.json";
+import season1976 from "./seasons/1976.json";
+import season1978 from "./seasons/1978.json";
+import season1979 from "./seasons/1979.json";
 import season1970 from "./seasons/1970.json";
 import season1977 from "./seasons/1977.json";
 import season1980 from "./seasons/1980.json";
@@ -75,9 +89,9 @@ interface Season {
   /** winners up to the start; without them those of history90.json (1965 to 2001), which the seasons from 1989 share, with other names for some competitions */ history?: { comps: (string | number)[][]; awards: (string | number)[][] }; alias?: Record<string, string>; /** points for a win in the qualifiers, when the season says it */ qualifiers?: number;
 }
 const SEASONS: Record<number, Season> = { 1970: season1970 as unknown as Season, 1977: season1977 as unknown as Season, 1980: season1980 as unknown as Season, 1984: season1984 as unknown as Season };
-for (const s of [season1981, season1982, season1983, season1985, season1986, season1987, season1988, season1989, season1990, season1991, season1992, season1993, season1994, season1995, season1996, season1997, season1998, season1999, season2000]) if (!("gaps" in s) || process.env.CM_UNFINISHED) SEASONS[s.year] = s as unknown as Season; // gaps = a season whose tables are not all there yet
+for (const s of [season1965, season1966, season1967, season1968, season1969, season1971, season1972, season1973, season1974, season1975, season1976, season1978, season1979, season1981, season1982, season1983, season1985, season1986, season1987, season1988, season1989, season1990, season1991, season1992, season1993, season1994, season1995, season1996, season1997, season1998, season1999, season2000]) if (!("gaps" in s) || process.env.CM_UNFINISHED) SEASONS[s.year] = s as unknown as Season; // gaps = a season whose tables are not all there yet
 
-export interface TimeMachineArgs { year: number; /** births, contracts and careers of the people move with the start year (default yes) */ dates?: boolean; /** clubs of the leagues with too few people get new ones (default yes) */ fill?: boolean; /** old databases of the user: the real players of the season come from them */ players?: OldDatabase[]; /** file of the Players And Staff Pool: players and staff of the season come from it, and the old databases are not needed */ pool?: string }
+export interface TimeMachineArgs { year: number; /** births, contracts and careers of the people move with the start year (default yes) */ dates?: boolean; /** clubs of the leagues with too few people get new ones (default yes) */ fill?: boolean; /** old databases of the user: the real players of the season come from them */ players?: OldDatabase[]; /** file of the CM Players And Staff Pool: players and staff of the season come from it, and the old databases are not needed */ pool?: string }
 export interface TimeMachineChoice { year: number; season: string; nations: string[]; /** "" = it can be done */ why: string }
 export interface TimeMachineReport {
   year: number; season: string; divisions: { nation: string; name: string; clubs: string[] }[]; nations: { from: string; to: string }[]; clubs: { from: string; to: string }[]; added: string[]; woken: string[];
@@ -164,7 +178,7 @@ function rename(dir: string, s: Season, row: Map<number, number>, out: TimeMachi
 const writeText = (dir: string, f: string, t: string) => { const p = path.join(dir, f); try { fs.chmodSync(p, 0o666); } catch { /* the write says it */ } fs.writeFileSync(p, t, "latin1"); };
 
 /** Clubs that are gone, last in a final between countries. The game counts the clubs of both finalists by their nation: without one a new game with an Asian cup stops at "comp_stats..cpp 1664" (Al Rasheed, 1989) */
-const HOME: Record<string, string> = { "Al Rasheed": "Iraq", Nissan: "Japan", Furukawa: "Japan", Yomiuri: "Japan", "Mount Wellington": "New Zealand", "West Riffa": "Bahrain" };
+const HOME: Record<string, string> = { "Al Rasheed": "Iraq", Nissan: "Japan", Yangzee: "South Korea", Furukawa: "Japan", Yomiuri: "Japan", "Mount Wellington": "New Zealand", "West Riffa": "Bahrain" };
 function wakeHolders(dir: string): string[] {
   const db = new Database(dir), h = file(dir, "club_comp_history.dat"), cc = file(dir, "club_comp.dat"), ROW = 26, COMP = 107, last = new Map<number, number>(), out: string[] = [];
   for (let i = 0; i + ROW <= h.length; i += ROW) { const c = h.readInt32LE(i + 4), p = last.get(c); if (c >= 0 && (c + 1) * COMP <= cc.length && cc.readInt32LE(c * COMP + 93) < 0 && (p === undefined || h.readUInt16LE(p + 8) <= h.readUInt16LE(i + 8))) last.set(c, i); }
@@ -173,6 +187,18 @@ function wakeHolders(dir: string): string[] {
     wakeClub(db, w, n); out.push(`${db.clubNames[w]} (${db.nations[n]})`);
   }
   if (out.length) db.save(); return out;
+}
+/** The World Club Championship takes two clubs of CONCACAF, both from its last Champions Cup. A cup without a final (Transvaal, 1973) gives one, and a new game can stop at "comp_stats..cpp 1664": the last other club that lost a final stands in it, as adaptApply does */
+function secondOfConcacaf(dir: string): string | null {
+  const db = new Database(dir), h = file(dir, "club_comp_history.dat"), c = db.comps.findIndex(n => norm(n) === "concacaf champions cup"), l: number[] = []; if (c < 0) return null;
+  for (let i = 0; i + 26 <= h.length; i += 26) if (h.readInt32LE(i + 4) === c) l.push(i); l.sort((x, y) => h.readUInt16LE(y + 8) - h.readUInt16LE(x + 8));
+  const win = l.length ? h.readInt32LE(l[0] + 10) : -1; if (win < 0 || h.readInt32LE(l[0] + 14) >= 0) return null;
+  for (const k of [14, 10]) for (const i of l.slice(1)) {
+    const w = h.readInt32LE(i + k); if (w < 0 || w >= db.nDom || w === win || db.cbuf.readInt32LE(w * CLUB + S.C_NATION) < 0) continue;
+    h.writeInt32LE(w, l[0] + 14); const p = path.join(dir, "club_comp_history.dat"); try { fs.chmodSync(p, 0o666); } catch { /* the write says it */ } fs.writeFileSync(p, h);
+    return `CONCACAF Champions Cup ${h.readUInt16LE(l[0] + 8)}: it had no final and the game needs a second club, so ${db.clubNames[w]} stands there.`;
+  }
+  return null;
 }
 /** Played for the first time after the start of 1991. With its row of 1992 the history counts it as known, takes that row out as too late and leaves nobody, and the game stops at "fifa_confed..cpp 881" */
 const FIRST = ["Confederations Cup"];
@@ -278,6 +304,8 @@ function england(dir: string, s: Season, at: (r: Ref) => number): void {
   for (let c = 0; c < db.nDom; c++) if (div.includes(u32(b, c * CLUB + S.C_DIV)) && !playing.has(c)) was.add(c);
   const size = (d: number) => { let k = 0; for (let c = 0; c < db.nDom; c++) if (u32(b, c * CLUB + S.C_DIV) === d) k++; return k; };
   e.clubs.forEach((l, t) => l.forEach(r => { const [x, pos] = e.last[String(r)]; put(at(r), div[t], div[x], pos); }));
+  // with the small database size a new game drops English clubs of 500 reputation or less, and their division ends short (eng_prm..cpp 84): 1000 is what Adapt gives such clubs
+  for (const r of e.clubs.flat()) { const o = at(r) * CLUB + S.C_REP; if (b.readInt16LE(o) <= 500) b.writeInt16LE(1000, o); }
   // a club of a lower division that came down from here in the summer of the database is no club of last season any more: the FA Cup counts them (a club too many = one drawn twice)
   for (let c = 0; c < db.nDom; c++) if (!playing.has(c) && !was.has(c) && div.includes(u32(b, c * CLUB + S.C_LASTDIV))) b.writeInt32LE(u32(b, c * CLUB + S.C_DIV), c * CLUB + S.C_LASTDIV);
   let k = 0; for (const c of was) { const d = down.get(c) ?? lower.slice().sort((x, y) => size(x) - size(y))[0]; put(c, d, d, 21 + (k++ % 20)); }
@@ -304,9 +332,9 @@ function go(dir: string, a: TimeMachineArgs, opened: (p: RealPlan["read"]) => vo
   // ---- who played where: read while the clubs still have the names and the people of the original database
   const real = a.pool || a.players?.length ? readPlayers(dir, s, a) : null, parts = new Map<string, string>(); if (real) opened(real.read);
   // ---- nations and league sizes
-  step(1);
+  step(1); addOwnWinners(dir);   // winners and top scorers that the original database lacks, while everything still has its original name
   const old = oldNationChoices(dir).filter(o => s.old.includes(o.key) && (o.state === "ready" || o.state === "named"));
-  const homes = s.year > 1980 && s.year !== 1984 && s.leagues.includes("soviet") ? asianHomes(new Database(dir)) : new Map<string, number[]>();
+  const homes = ![1970, 1977, 1980, 1984].includes(s.year) && s.leagues.includes("soviet") ? asianHomes(new Database(dir)) : new Map<string, number[]>();
   if (old.length) for (const r of oldNationsApply(dir, old.map(o => ({ key: o.key, merge: true, rename: true, league: s.leagues.includes(o.key) }))).reports) { for (const p of r.parts) parts.set(norm(p), r.nation); out.nations.push(...r.renames.filter(x => x.kind === "nation" && norm(x.to) === norm(r.nation)).map(({ from, to }) => ({ from, to }))); if (!out.nations.some(n => n.to === r.nation)) out.nations.push({ from: r.parts.join(", "), to: r.nation }); }
   for (const p of s.places ?? []) if (placeOfNation(dir, p.nation) !== p.slot) { swapApply(dir, { slot: p.slot, nation: p.nation, names: p.names }); useNames(dir); }
   const sizes = sizeChoices(dir), no = sizes.find(c => s.sizes.includes(c.place) && c.why); if (no) throw new CMError(`${no.place}: ${no.why}`);
@@ -322,13 +350,13 @@ function go(dir: string, a: TimeMachineArgs, opened: (p: RealPlan["read"]) => vo
   settle(dir, s, at, out); england(dir, s, at);
   for (const [n, tiers] of Object.entries(s.deal)) { if (CHANGE_PLACES.includes(n)) { changePlaces(dir, n, tiers.map(l => l.map(at))); continue; } const l = tiers.flat().map(at), mine = new Set(l); redealLeague(dir, n, [...l, ...orderWith(dir, n, []).filter(c => !mine.has(c))]); }
   // ---- winners up to the start, then the names
-  step(3);
+  step(3); if (added.has("Rodos")) fixRodos(dir);
   const alias = (r: (string | number)[]) => [s.alias?.[String(r[0])] ?? r[0], ...r.slice(1)], upTo = (last: number, cup: number) => ({ comps: history90.comps.filter(r => Number(r[1]) <= (FIRST.includes(String(r[0])) ? cup : last)).map(alias), awards: history90.awards.filter(r => Number(r[1]) <= last).map(alias) });
   const asData = (rows: { comps: (string | number)[][]; awards: (string | number)[][] }): FileData => ({ comps: rows.comps.map(r => ({ name: String(r[0]), year: Number(r[1]), season: !!r[2], who: [r[3], r[4], r[5]].map(String), points: [0, 0, 0], host: String(r[6] ?? ""), check: 0 })), awards: rows.awards.map(r => ({ name: String(r[0]), year: Number(r[1]), season: false, who: [r[2], r[3], r[4]].map(String), points: [r[5], r[6], r[7]].map(Number), host: "", check: 0 })), marked: false, faults: null, bad: [] });
   // first all winners up to 2001: many years are in both then, so the counting of the years is sure (the FA Trophy has two years in common in 1992, one of them wrong in the game: it came in two years late or not at all). Then up to the start
   const cup = openCupWas(dir), first = s.history ? [] : importHistoryData(dir, asData(upTo(STARTS, STARTS)), { start: STARTS }).plan.woken;
   const plan = importHistoryData(dir, asData(s.history ?? upTo(s.year + 1, s.year)), { start: s.year }).plan; const kept = openCup(dir, s.year, cup); if (kept) out.notes.push(`US Open Cup: its winners before ${s.year} are not in the database, so ${kept} keeps it.`);
-  out.woken.push(...wakeHolders(dir));
+  out.woken.push(...wakeHolders(dir)); const second = secondOfConcacaf(dir); if (second) out.notes.push(second);
   dropLaterCups(dir, s.year); dropEmptyLast(dir, s.year); const wales = welshCup(dir); if (wales) out.notes.push(wales);
   out.woken.push(...[...first, ...plan.woken].map(w => `${w.club} (${w.nation})`)); if (plan.removed) out.notes.push(`${plan.removed} winners after the start of ${s.year} are taken out of the history, ${plan.added} earlier ones come in.`);
   rename(dir, s, row, out);

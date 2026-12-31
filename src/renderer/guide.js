@@ -35,11 +35,11 @@
       { name: "Cups", line: "Rounds, replays, prize money and draw of 51 cups.", act: "cups", exe: true, find: "money knockout κύπελλο έπαθλα χρήματα κλήρωση" },
     ]],
     ["Older Times", [
-      { name: "Time Machine", line: "The whole database goes back to one of 23 seasons from 1970-71 to 2000-01, with the leagues, clubs, winners and people of that time.", act: "timeMachine", exe: true, find: "retro 1970 1977 1980 1981 1982 1983 1984 1985 1986 1987 1988 1989 1990 1991 1992 1993 1994 1995 1996 1997 1998 1999 2000 czechoslovakia east germany hungary soviet τσεχοσλοβακία ανατολική γερμανία ουγγαρία πρωταθλήματα year real players squads πραγματικοί παίκτες ρόστερ παλιά σεζόν χρονιά" },
-      { name: "Players And Staff Pool", line: "Every player and coach of all times in one list: search, add, correct.", act: "pool", find: "all players history career retired legends encyclopedia παίκτες προσωπικό καριέρα παλιοί βάση όλοι προπονητές" },
+      { name: "Time Machine", line: "The whole database goes back to one of 36 seasons from 1965-66 to 2000-01, with the leagues, clubs, winners and people of that time.", act: "timeMachine", exe: true, find: "retro 1965 1966 1967 1968 1969 1970 1971 1972 1973 1974 1975 1976 1977 1978 1979 1980 1981 1982 1983 1984 1985 1986 1987 1988 1989 1990 1991 1992 1993 1994 1995 1996 1997 1998 1999 2000 czechoslovakia east germany hungary soviet τσεχοσλοβακία ανατολική γερμανία ουγγαρία πρωταθλήματα year real players squads πραγματικοί παίκτες ρόστερ παλιά σεζόν χρονιά" },
+      { name: "CM Players And Staff Pool", line: "Every player and coach of all times in one list: search, add, correct.", act: "pool", find: "all players history career retired legends encyclopedia παίκτες προσωπικό καριέρα παλιοί βάση όλοι προπονητές" },
       { name: "Old Nations", line: "Soviet Union, West Germany, Yugoslavia and others.", act: "oldNations", exe: true, find: "ussr czechoslovakia east zaire σοβιετική γερμανία γιουγκοσλαβία τσεχοσλοβακία" },
       { name: "Clubs Without A Nation", line: "Old clubs that are only in lists of winners play again.", act: "oldClubs", find: "defunct dead παλιές ομάδες" },
-      { name: "Import History", line: "Winners and awards of past seasons, from a file.", act: "importHistory", find: "winners honours titles excel τίτλοι νικητές βραβεία" },
+      { name: "Import History", line: "Winners and awards of past seasons: hundreds up to 2001 that are ready, or from a file.", act: "importHistory", find: "winners honours titles excel τίτλοι νικητές βραβεία" },
       { name: "Move Dates", line: "Births, contracts and seasons, some years back or forward.", act: "moveDates", find: "age year birth ηλικία ημερομηνία γέννηση" },
     ]],
   ];
@@ -78,7 +78,7 @@
     const strip = h("ol", { class: "steps" }, ...l.map((x, i) => h("li", { class: x.done ? "done" : i === next ? "now" : "" }, h("div", { class: "stephead" }, h("b", { text: x.done ? "✓" : String(i + 1) }), h("span", { text: T(x.title) })), h("p", { text: x.text }), x.buttons.length ? h("div", { class: "btns" }, ...x.buttons) : null)));
     if (!st.dir) {
       box.replaceChildren(h("div", { class: "homein" }, h("div", { class: "hello" }, h("img", { src: "icon.png", alt: "" }), h("div", {}, h("h2", { text: "CM Database Builder" }), h("p", { text: T("Changes the database of Championship Manager 01/02: players, clubs, nations, leagues and cups. You can also drop a folder here.") }))), strip,
-        h("section", {}, h("h3", { text: T("Without A Database") }), h("div", { class: "tasks" }, h("button", { class: "task", onclick: () => run("pool") }, h("b", { text: T("Players And Staff Pool") }), h("span", { class: "nocap", text: T("Every player and coach of all times in one list: search, add, correct.") })))),
+        h("section", {}, h("h3", { text: T("Without A Database") }), h("div", { class: "tasks" }, h("button", { class: "task", onclick: () => run("pool") }, h("b", { text: T("CM Players And Staff Pool") }), h("span", { class: "nocap", text: T("Every player and coach of all times in one list: search, add, correct.") })))),
         rec.length ? h("div", { class: "recent" }, h("h3", { text: T("Recent Databases") }), ...rec.map(r => h("button", { text: r, title: r, onclick: () => APP.openDb(r).catch(APP.fail) }))) : null)); return;
     }
     const q = h("input", { value: query, placeholder: T("Search: Player, Cup, League, Year…"), spellcheck: false }), cards = h("div");

@@ -1,4 +1,4 @@
-// What the window asks from the Players And Staff Pool. The first argument of every function is the pool file; it stays open in the worker of the pool until the page is left.
+// What the window asks from the CM Players And Staff Pool. The first argument of every function is the pool file; it stays open in the worker of the pool until the page is left.
 import * as fs from "fs";
 import * as path from "path";
 import { CMError } from "../cm0102-core/db/binary";

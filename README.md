@@ -11,7 +11,7 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 - **Find** by name or id, with filters (nation, club, division, position, age, ability, contract) and conditions on any field.
 - **Many at once**: select people to change, delete or export; copy and paste attributes; fill a club, a division or a whole nation with players and staff.
 - **Excel / CSV**: ready import files with explanations, all wrong rows listed together, export of any list. The page Excel and its More Options take every kind of data: people, clubs, nations, competitions, referees, cities, stadiums, winners, awards and careers.
-- **Import History**: winners, second and third places and awards from Excel or CSV, up to the year in which the game starts. The last holders stay right.
+- **Import History**: hundreds of winners and top scorers that come with the program, or winners, second and third places and awards from Excel or CSV, up to the year in which the game starts. The last holders stay right.
 - **Move Dates**: the years of competitions, awards, births, contracts and careers, for the whole database, a nation, a club or one competition.
 - **Rename safely** nations, clubs, competitions and awards. The names are collected and one game exe is made at the end, from the original cm0102.exe.
 - **Swap League / Nation**: a nation takes the place of another one in the leagues that the game plays, two nations change places, or two divisions change their clubs. The clubs, competitions, awards and the exe change together.
@@ -20,8 +20,8 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 - **Promotion And Relegation**: other numbers of clubs up and down in 20 nations, or no play-offs.
 - **Points For A Win**: two or three points, for each of 69 leagues of any database.
 - **Cups**: how each round of 51 cups is played, prize money, draw, number of clubs, small cups left out.
-- **Players And Staff Pool**: every player and coach of all databases once, with his whole career, in one separate file. Search, add, correct, import from Excel; the Time Machine takes the people of a season from it
-- **Time Machine**: the whole database goes back to one of 23 seasons, 1970-71, 1977-78 and every one from 1980-81 to 2000-01: nations, clubs with their old names in their divisions, leagues, awards, winners, European cups, dates and the exe with its start year. The program shows which nations have their clubs of the season: up to 1992-93 also those that are gone, such as West Germany, the Soviet Union, Yugoslavia and Czechoslovakia.
+- **CM Players And Staff Pool**: every player and coach of all databases once, with his whole career, in one separate file. Search, add, correct, import from Excel; the Time Machine takes the people of a season from it
+- **Time Machine**: the whole database goes back to one of 36 seasons, every one from 1965-66 to 2000-01: nations, clubs with their old names in their divisions, leagues, awards, winners, European cups, dates and the exe with its start year. The program shows which nations have their clubs of the season: up to 1992-93 also those that are gone, such as West Germany, the Soviet Union, Yugoslavia and Czechoslovakia.
 - **Clubs Without A Nation**: old clubs that stand only in the lists of winners get their nation back and play again.
 - **Undo, Redo and Restore Backup**: every change makes a backup first.
 - English and Greek, light and dark theme (View menu).
@@ -70,9 +70,9 @@ For 1977-78 three things of the game had to change, and the season file has them
 
 Real players (`src/core/realplayers.ts`): the user shows a folder with old databases for CM 01/02. Clubs are matched by the careers that two databases share (same person, season, games and goals), then by name. The squad of a season comes from the database of that season, from the careers, or, as an estimate, from the last database before. People whose year of birth was only moved (many in CM 89-90) are left out. No data of these databases is in the program.
 
-## Players And Staff Pool
+## CM Players And Staff Pool
 
-Game World > Players And Staff Pool. The pool is one file (`.cmpool`), a separate download, never inside the exe. The page reads it only while it is open and draws only the rows on the screen. The user's changes go to `<pool> - My Changes.json` next to it, so a newer pool keeps them (`src/core/pool.ts`).
+Game World > CM Players And Staff Pool. The pool is one file (`.cmpool`), a separate download, never inside the exe. The page reads it only while it is open and draws only the rows on the screen. The user's changes go to `<pool> - My Changes.json` next to it, so a newer pool keeps them (`src/core/pool.ts`).
 
 - One person is one entry: the same name and date of birth is the same man, the same name alone is asked. Two people can be joined and separated again, and one can be made two. Undo and Redo go through all changes.
 - The job stands in every line of a career, so the same man is a player in 1975 and a manager in 1990.
@@ -95,6 +95,8 @@ The database and exe code is the shared library cm0102-core (`src/cm0102-core`).
 - The pool: the databases of CM 98-99, 99-00, 00-01 and 01-02 by Sports Interactive; the old seasons by the makers named above and davdav; the updates of the CM 01/02 Update Team, Saturn, Sawczuk Update, maxevans60 and others. The makers of CM 91-92 to 00-01 are not known: many hands, their names were lost in time. Who finds his work here can tell us: his name comes in, or his data go out.
 - Careers in the pool: English Wikipedia and its contributors (CC BY-SA 4.0), Wikidata (CC0) and RSSSF (rsssf.org), its authors are named in the file of the pool. The pool is not under the MIT licence of this program: its sources and terms are in the file "Sources And Terms" next to it.
 - Clubs, tables and winners of 1970, 1977, 1980 and 1984: Wikipedia (English, German, Czech, Slovak, Dutch and Portuguese) and its contributors (CC BY-SA 4.0). Second leagues of Yugoslavia 1970-71, 1977-78 and 1984-85, Greece, Soviet Union 1970 and 1984, East Germany and European cups 1970-71: RSSSF (rsssf.org), Rec.Sport.Soccer Statistics Foundation. National teams: martj42/international_results (CC0).
+- Seasons 1965-66 to 1979-80 (without 1970-71 and 1977-78): league tables, European cups and winners from RSSSF (rsssf.org) and Wikipedia and its contributors (CC BY-SA 4.0). Capacities and gates of clubs that the game does not have are estimates.
+- Winners up to 2001 and top scorers of Import History: Wikipedia and its contributors (CC BY-SA 4.0) and RSSSF.
 - Seasons 1981-82 to 1983-84, 1985-86 to 2000-01: league tables, winners and European cups from Wikipedia and its contributors (CC BY-SA 4.0) and RSSSF (rsssf.org); divisions below them from the old season databases of the champman0102 community and the databases of Championship Manager 3 (Sports Interactive).
 - What the league code reads: CM0102 Rust by Lucas Pacheco and contributors (MIT) and the function map by maxevans60 (CC BY 4.0).
 

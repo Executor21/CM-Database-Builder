@@ -20,7 +20,7 @@ import { euroNations, filterEuroCfg } from "../cm0102-core/db/eurocfg";
 import { decodeText } from "../cm0102-core/db/text";
 import { oldNationChoices, type OldNationArgs } from "../cm0102-core/db/oldnations";
 import { oldNationsApply } from "./oldnationsapply";
-import { baseYear, DRAFT, SOLVED, exeYearOf, findOriginal, nxExeYear, nxMakeExe, nxStartYear } from "./game";
+import { baseYear, DRAFT, SOLVED, exeYearOf, findOriginal, nxExeYear, nxMakeExe, nxSeasonOf, nxStartYear, type Season } from "./game";
 import { planPoolPlayers } from "./poolplayers";
 import { applyRealPlayers, planRealPlayers, type OldDatabase, type RealReport } from "./realplayers";
 
@@ -29,7 +29,7 @@ const BASE_YEAR = 2001, YEARLY: MoveWhat[] = ["births", "contracts", "careers", 
 const cycles = (years: number): number => Math.floor(years / 4) * 4 || 0;
 /** not a part of a database: backups, notes about an exe that is not there, saved games */
 const NOT_DATA = /^(cm0102db_backup|cm start year backup|cm0102db_writing\.json|cm start year\.json|cm0102db_exe_made\.gz)$/i;
-export interface DraftInfo { game: string; source: string; made: string; notes: string[]; /** the season that the dates of the database belong to, when that is not 2001/02 */ base?: number }
+export interface DraftInfo { game: string; source: string; made: string; notes: string[]; /** the season that the dates of the database belong to, when that is not 2001/02 */ base?: number; season?: Season; /** the user wants to start in 2001 all the same */ stay?: boolean }
 export function nxDraftInfo(dir: string): DraftInfo | null { try { return JSON.parse(fs.readFileSync(path.join(dir, DRAFT), "utf8")); } catch { return null; } }
 
 function filesOf(root: string, skip: (rel: string) => boolean): { rel: string; size: number }[] {
@@ -69,10 +69,10 @@ export function nxWinnersBy(dir: string): number {
   for (const f of fs.readdirSync(top).filter(n => /\.exe$/i.test(n))) { const y = exeYearOf(path.join(top, f)); if (y > BASE_YEAR) return BASE_YEAR - y; } return 0;
 }
 /** is this a database that has to be made fit for CM0102 first? */
-export function nxSourceCheck(source: string, gameData: string): { dir: string; why: string; missing: number; retro: boolean; report: string[]; year: number } {
+export function nxSourceCheck(source: string, gameData: string): { dir: string; why: string; missing: number; retro: boolean; report: string[]; year: number; season?: Season } {
   const f = path.resolve(source), dir = fs.existsSync(path.join(f, "index.dat")) ? f : path.join(f, "Data"), no = (why: string) => ({ dir: "", why, missing: 0, retro: false, report: [], year: BASE_YEAR });
   if (!fs.existsSync(path.join(dir, "index.dat"))) return no("this folder has no database: it needs the file index.dat");
-  try { const p = adaptPlan(dir, gameData); return p.blockers.length ? no(p.blockers.join("; ")) : { dir, why: "", missing: p.missing, retro: p.retro, report: p.unresolved.slice(0, 20), year: nxSourceYear(dir) }; } catch (e: any) { return no(String(e?.message ?? e)); }
+  try { const p = adaptPlan(dir, gameData), year = nxSourceYear(dir); return p.blockers.length ? no(p.blockers.join("; ")) : { dir, why: "", missing: p.missing, retro: p.retro, report: p.unresolved.slice(0, 20), year, ...(year === BASE_YEAR ? { season: nxSeasonOf(dir) } : {}) }; } catch (e: any) { return no(String(e?.message ?? e)); }
 }
 
 /** CM 65-66 to 84-85: West Germany and the Soviet Union play in the leagues of Germany and Russia (Adapt did that) and have their own names again, which the new
@@ -124,7 +124,7 @@ export function nxDraftNew(root: string, a: { game: string; source?: string }): 
     }
     progress(`${n}/${n} Read The Draft`, 0, 0, true); const db = new Database(data); if (db.problems.length) throw new CMError("the draft does not load: " + db.problems.join("; "));
     writeExeInfo(data, { exe: "", base: path.join(top, "cm0102.exe"), made: null });
-    fs.writeFileSync(path.join(data, DRAFT), JSON.stringify({ game: path.dirname(g.data), source: other ? path.resolve(a.source!) : "", made: d.toISOString(), notes, ...(base !== BASE_YEAR ? { base } : {}) } as DraftInfo, null, 1));
+    fs.writeFileSync(path.join(data, DRAFT), JSON.stringify({ game: path.dirname(g.data), source: other ? path.resolve(a.source!) : "", made: d.toISOString(), notes, ...(base !== BASE_YEAR ? { base } : {}), ...(other && base === BASE_YEAR ? { season: nxSeasonOf(from) } : {}) } as DraftInfo, null, 1));
     if (base !== BASE_YEAR) nxSetYear(data, { year: base, move: true });   // the dates of an older season stay, the exe gets its year
     if (retro) notes.push(...oldNationsOf(data, from));
     if (other) notes.push(...mlsPlayers(data));
@@ -142,15 +142,46 @@ export function nxDraftDelete(root: string, dir: string): void {
   const top = path.dirname(path.resolve(dir)); if (path.dirname(top).toLowerCase() !== path.resolve(root).toLowerCase() || !nxDraftInfo(dir)) throw new CMError("this is not a draft"); fs.rmSync(top, { recursive: true, force: true });
 }
 
+/** the season of the people in this draft. It is looked up once and written down: real players from the pool would change the answer */
+export function nxSeason(dir: string): Season & { stay: boolean } {
+  const i = nxDraftInfo(dir), none = { real: 0, people: 0, unknown: false, stay: false } as Season & { stay: boolean }; if (!i || baseYear(dir) !== BASE_YEAR || readPatches(dir).some(p => /^time-machine/.test(p.id))) return none;
+  if (!i.season) { i.season = nxSeasonOf(dir, moved(dir)); fs.writeFileSync(path.join(dir, DRAFT), JSON.stringify(i, null, 1)); } return { ...i.season, stay: !!i.stay };
+}
+/** the user keeps 2001 (or takes that back): then no step recommends the other year */
+export function nxSeasonStay(dir: string, stay: boolean): void { const i = nxDraftInfo(dir); if (!i) throw new CMError("this is not a draft"); i.stay = stay; fs.writeFileSync(path.join(dir, DRAFT), JSON.stringify(i, null, 1)); }
+
+/** World Cups that were played: they show by how many years the winners of the national teams stand before their real years, which are not always those of the people */
+const WORLD_CUPS: { [year: number]: string } = { 1970: "Brazil", 1974: "Germany", 1978: "Argentina", 1982: "Italy", 1986: "Argentina", 1990: "Germany", 1994: "Brazil", 1998: "France", 2002: "Brazil", 2006: "Italy", 2010: "Spain", 2014: "Germany", 2018: "France", 2022: "Argentina" };
+/** the years from the winners in the database to the real ones, null: they do not fit. near: about how many it must be */
+export function worldCupShift(dir: string, near: number): number | null {
+  const db = new Database(dir), read = (f: string) => { const p = path.join(dir, f); return fs.existsSync(p) ? fs.readFileSync(p) : Buffer.alloc(0); }, t = read("nation_comp.dat"), h = read("nation_comp_history.dat"); let cup = -1; for (let i = 0; (i + 1) * S.COMP_SIZE <= t.length; i++) if (/^(FIFA )?World Cup$/i.test(decodeText(t, i * S.COMP_SIZE + 4, 51).trim())) cup = db.comps.length + i;
+  const rows: [number, string][] = []; for (let o = 0; o + 26 <= h.length; o += 26) if (cup >= 0 && h.readInt32LE(o + 4) === cup) rows.push([h.readInt16LE(o + 8), db.clubName(h.readInt32LE(o + 10)).replace(/^(East|West) /, "")]);
+  const last = rows.sort((a, b) => b[0] - a[0]).slice(0, 4); if (last.length < 3) return null;
+  for (const d of [0, 1, -1, 2, -2, 3, -3]) if (last.every(([y, n]) => WORLD_CUPS[y + near + d] === n)) return near + d; return null;
+}
+
 const moved = (dir: string): number => Number((readPatches(dir).find(p => p.id === "start-year")?.data as any)?.moved ?? 0);
+/** how many years the dates go for a start in this year. The dates of two databases are not the whole way behind their season */
+const yearsFor = (s: Season, base: number, year: number): number => year - base - (s.real && s.dates !== undefined ? s.real - base - s.dates : 0);
 /** the start year, and (move) all dates of the database with it, so that everybody is as old as he was */
 export function nxSetYear(dir: string, a: { year: number; move: boolean }): { year: number; notes: string[] } {
-  const base = baseYear(dir), was = moved(dir), to = a.move ? a.year - base : 0, notes: string[] = []; nxStartYear(dir, a.year);
-  if (to !== was) { progress("apply", 0, 0, true); const r = moveDates(dir, { years: to - was, what: YEARLY, scope: "all" } as any); notes.push(...r.notes); const c = cycles(to) - cycles(was); if (c) moveDates(dir, { years: c, what: ["nationcomps"], scope: "all" } as any); }
+  const base = baseYear(dir), was = moved(dir), sea = a.move && a.year !== base ? nxSeason(dir) : null, to = sea ? yearsFor(sea, base, a.year) : 0, notes: string[] = [], home = !!sea && sea.real === a.year, hadCups = cupsMoved(dir) ?? cycles(was); nxStartYear(dir, a.year);
+  // the winners of the national teams go by whole cycles of four years; in the season that the database is of they go to their real years
+  const left = home ? worldCupShift(dir, to - hadCups) : null, cups = left === null ? cycles(to) : hadCups + left;
+  if (to !== was) { progress("apply", 0, 0, true); const real = home ? realContracts(dir, a.year, was) : null, r = moveDates(dir, { years: to - was, what: YEARLY, scope: "all" } as any); notes.push(...r.notes); if (real) notes.push(...real()); }
+  if (cups !== hadCups) moveDates(dir, { years: cups - hadCups, what: ["nationcomps"], scope: "all" } as any);
   // a database of another season keeps the line for 2001 too: it remembers how far the dates went
-  const p = readPatches(dir).find(x => x.id === "start-year") ?? (base !== BASE_YEAR ? { id: "start-year", year: a.year, note: `Start year ${a.year}/${String((a.year + 1) % 100).padStart(2, "0")}`, bytes: [] } : null); if (p) setExePatch(dir, "start-year", { ...p, data: { moved: to, ...(base !== BASE_YEAR ? { base } : {}) } }); useNames(dir); return { year: a.year, notes };
+  const p = readPatches(dir).find(x => x.id === "start-year") ?? (base !== BASE_YEAR ? { id: "start-year", year: a.year, note: `Start year ${a.year}/${String((a.year + 1) % 100).padStart(2, "0")}`, bytes: [] } : null); if (p) setExePatch(dir, "start-year", { ...p, data: { moved: to, ...(cups !== cycles(to) ? { cups } : {}), ...(base !== BASE_YEAR ? { base } : {}) } }); useNames(dir); return { year: a.year, notes };
 }
-export function nxYearPreview(dir: string, a: { year: number; move: boolean }): string[] { const to = a.move ? a.year - baseYear(dir) : 0, by = to - moved(dir); return by ? previewMoveDates(dir, { years: by, what: YEARLY, scope: "all" } as any).warnings : []; }
+/** how far the winners of the national teams went, when that is not a number of whole cycles */
+const cupsMoved = (dir: string): number | undefined => (readPatches(dir).find(p => p.id === "start-year")?.data as any)?.cups;
+/** Some contracts of an update have their real years already (Saturn v8: until 2019 to 2023, in a database of 2001). They stay when the other dates go to the real season; the game takes no contract that ends later than nine years after its start */
+function realContracts(dir: string, year: number, was: number): (() => string[]) | null {
+  const db = new Database(dir), late = BASE_YEAR + was + 10, keep: [number, number, number][] = [], E = S.S_EXPIRY + 2, J = S.S_JOINED + 2;
+  for (let s = 0; s < db.nStaff; s++) { const o = s * db.L.size, y = db.sbuf.readInt16LE(o + E), j = db.sbuf.readInt16LE(o + J); if (y > late && y >= year && y <= year + 12) keep.push([s, Math.min(y, year + 9), j > BASE_YEAR + was + 1 && j <= y ? j : 0]); }
+  return keep.length ? () => { const now = new Database(dir); for (const [s, y, j] of keep) { const o = s * now.L.size; now.sbuf.writeInt16LE(y, o + E); if (j) now.sbuf.writeInt16LE(j, o + J); } now.dirty.add("staff.dat"); now.save(); return [`${keep.length} contracts had their real years already and stay.`]; } : null;
+}
+export function nxYearPreview(dir: string, a: { year: number; move: boolean }): string[] { const base = baseYear(dir), to = a.move && a.year !== base ? yearsFor(nxSeason(dir), base, a.year) : 0, by = to - moved(dir); return by ? previewMoveDates(dir, { years: by, what: YEARLY, scope: "all" } as any).warnings : []; }
 
 /** Real players and staff of the season that this database starts in, from the pool or from old databases of the user (Time Machine does it by itself for its seasons) */
 export function nxPeopleOfYear(dir: string, a: { pool?: string; players?: OldDatabase[]; /** only for these clubs: everybody who is in the database stays where he is */ clubs?: number[] }): { report: RealReport; notes: string[] } {

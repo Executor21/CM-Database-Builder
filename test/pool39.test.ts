@@ -1,4 +1,4 @@
-// 3.9: Players And Staff Pool. A small pool file made here, so the tests need no download. CM_POOL = the real pool file, for the season test.
+// 3.9: CM Players And Staff Pool. A small pool file made here, so the tests need no download. CM_POOL = the real pool file, for the season test.
 import test from "node:test"; import assert from "node:assert"; import * as fs from "fs"; import * as os from "os"; import * as path from "path"; import * as zlib from "zlib";
 import * as api from "../src/core/api"; import { Pool, SRC } from "../src/core/pool"; import { jobInSeason, longGap } from "../src/core/poolseason"; import { lifePotential } from "../src/core/poolplayers"; import { Database } from "../src/cm0102-core/db/database";
 import * as S from "../src/cm0102-core/db/schema";
@@ -37,7 +37,7 @@ test("one potential for the whole life, never below the best ability", () => {
 test("a pool: list, person, estimates, what is not a pool", () => {
   const f = small(), i = api.poolOpen(f); assert.equal(i.people, 3); assert.equal(api.poolList(f, { text: "test" }, 0, 10).total, 2); assert.equal(api.poolList(f, { season: 1985, role: "staff" }, 0, 10).rows[0].name, "John Test");
   assert.deepEqual(api.poolPerson(f, 101).guesses.map(l => [l.year, l.club]), [[1981, "Milan"], [1982, "Milan"], [1983, "Juventus"], [1984, "Juventus"]]); assert.equal(api.poolPairs(f, 0, 10, "").total, 1); api.poolClose();
-  const bad = f + ".txt"; fs.writeFileSync(bad, "something else entirely"); assert.throws(() => new Pool(bad), /not a Players And Staff Pool/); fs.writeFileSync(bad, fs.readFileSync(f).subarray(0, 900)); assert.throws(() => new Pool(bad));
+  const bad = f + ".txt"; fs.writeFileSync(bad, "something else entirely"); assert.throws(() => new Pool(bad), /not a CM Players And Staff Pool/); fs.writeFileSync(bad, fs.readFileSync(f).subarray(0, 900)); assert.throws(() => new Pool(bad));
 });
 test("changes: add, correct, undo, redo; they stay in their own file and find the people in a newer pool", () => {
   const f = small(), was = fs.readFileSync(f); api.poolOpen(f); const id = api.poolSave(f, null, { first: "New", second: "Man", dob: "1960-05-06", nation: "Italy", pos: 7, ca: 120, pa: 140 }, [{ year: 1984, club: "Milan [Italy]", job: 11, loan: false, apps: 0, goals: 0, src: SRC.mine }]);

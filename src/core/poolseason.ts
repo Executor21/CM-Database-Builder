@@ -1,4 +1,4 @@
-// Players And Staff Pool: what a person was in one season, out of the lines of his career. The page of the pool and the Time Machine ask the same question here.
+// CM Players And Staff Pool: what a person was in one season, out of the lines of his career. The page of the pool and the Time Machine ask the same question here.
 import { playsAs, SRC } from "./pool";
 
 /** a line of a career; club: a number or a text, two lines with the same one are the same club */

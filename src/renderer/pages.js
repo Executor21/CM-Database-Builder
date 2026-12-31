@@ -46,7 +46,7 @@
       return [
         { label: "Person", draw(_, F) {
           const c = F.card("Name"); c.text("first_name", "First Name", b.first_name, { max: 50 }); c.text("second_name", "Second Name", b.second_name, { max: 50 }); c.text("common_name", "Common Name", b.common_name, { max: 50, note: "The name the game shows, when there is one" });
-          const d = F.card("Birth And Nation"); d.text("dob", "Date Of Birth", b.dob, { placeholder: "1980-12-31" }); d.num("year_of_birth", "Year Of Birth", b.year_of_birth, 0, 2010); d.pick("nation1", "Nation", "nation", b.nation1); d.pick("nation2", "Second Nation", "nation", b.nation2);
+          const d = F.card("Birth And Nation"); d.text("dob", "Date Of Birth", b.dob, { placeholder: "1980-12-31" }); d.num("year_of_birth", "Year Of Birth", b.year_of_birth, 0, 2030); d.pick("nation1", "Nation", "nation", b.nation1); d.pick("nation2", "Second Nation", "nation", b.nation2);
           d.num("caps", "International Caps", b.caps, 0, 255); d.num("goals", "International Goals", b.goals, 0, 255);
           const k = F.card("Contract"); k.pick("club", "Club", "club", b.club); k.select("club_job", "Job", b.club_job, JOBS); k.text("contract_start", "Joined", b.contract_start, { placeholder: "2000-07-01" }); k.text("contract_end", "Contract Ends", b.contract_end, { placeholder: "2004-06-30" }); k.num("wage", "Wage A Year (£)", b.wage, 0, 2000000000); k.num("value", "Value (£)", b.value, 0, 2000000000);
           if (p.isPlayer) k.num("squad_number", "Squad Number", p.player.squad_number, 0, 99);

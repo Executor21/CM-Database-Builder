@@ -23,10 +23,10 @@ test("points: with every rule of Promotion And Relegation, before and after it",
       if (first) { pts(); api.placesApply(d, [{ place, option: o }]); } else { api.placesApply(d, [{ place, option: o }]); pts(); }
       const now = new Map(api.pointsChoices(d).map(c => [c.key, c])); for (const k of keys) assert.equal(now.get(k)!.win, 2, `${place} ${o} ${k} ${first}`); assert.equal(placeOn(place, readPatches(d) as any), o, `${place} ${o} ${first}`); once(d); const b = exeOf(d); for (const k of keys) assert.ok(has(b, k, 2), k); assert.ok(placePatch(place, o)); } });
 });
-for (const y of [1970, 1977, 1980, 1981, 1982, 1983, 1984, 1985, 1986, 1987, 1988, 1989, 1990, 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000]) test(`points: every league of ${y} can change both ways`, { skip: skip || !EXE }, () => {
+for (const y of [1965, 1966, 1967, 1968, 1969, 1970, 1971, 1972, 1973, 1974, 1975, 1976, 1977, 1978, 1979, 1980, 1981, 1982, 1983, 1984, 1985, 1986, 1987, 1988, 1989, 1990, 1991, 1992, 1993, 1994, 1995, 1996, 1997, 1998, 1999, 2000]) test(`points: every league of ${y} can change both ways`, { skip: skip || !EXE }, () => {
   const s = JSON.parse(fs.readFileSync(path.join(__dirname, `../src/core/seasons/${y}.json`), "utf8")), d = copy(); let n = 0; const put = (id: string, bytes: any[]) => bytes.length && setExePatch(d, `time-machine:${id}`, { id: `time-machine:${id}`, note: "x", bytes });
   put("leagues", s.era?.bytes ?? []); put("sizes", (s.extraSizes ?? []).flatMap((x: any) => x.bytes)); put("points", Object.values(s.patches).flat() as any[]); put("start-year", s.startYear);
-  const l = api.pointsChoices(d), ok = l.filter(c => !c.why); for (const c of l) if (c.why) { assert.equal(c.key, "DenSecond", c.key); assert.equal(y, 1970); }
+  const l = api.pointsChoices(d), ok = l.filter(c => !c.why); for (const c of l) if (c.why) { assert.equal(c.key, "DenSecond", c.key); assert.ok(y < 1980, String(y)); }
   if (y <= 1993) assert.equal(l.find(c => c.key === "ItaSerA")!.win, 2); assert.equal(l.find(c => c.key === "EngPrm")!.win, y >= 1981 ? 3 : 2);
   for (const win of [3, 2] as const) { api.pointsApply(d, ok.map(c => ({ key: c.key, win }))); assert.ok(api.pointsChoices(d).filter(c => !c.why).every(c => c.win === win)); once(d); const b = exeOf(d); for (const c of ok) { assert.ok(has(b, c.key, win), c.key); n++; } } assert.equal(n, ok.length * 2);
 

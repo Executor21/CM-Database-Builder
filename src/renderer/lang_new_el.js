@@ -373,6 +373,7 @@ window.LANG_EL_NEW = {
 Object.assign(window.LANG_EL = window.LANG_EL || {}, window.LANG_EL_NEW);
 
 window.LANG_EL_PATTERNS = [
+  [/^People shown with the name that is known: (\d+)$/, "Άτομα που φαίνονται με το γνωστό όνομα: $1"],
   [/^Links corrected: (\d+)$/, "Συνδέσεις που διορθώθηκαν: $1"],
   [/^Career history lines removed: (\d+)$/, "Γραμμές καριέρας που αφαιρέθηκαν: $1"],
   [/^People who are coaches now: (\d+)$/, "Άτομα που έγιναν προπονητές: $1"],

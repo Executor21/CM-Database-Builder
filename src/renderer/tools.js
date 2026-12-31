@@ -6,7 +6,8 @@
   const int = (v, lo, hi, what) => { const n = Number(v); if (String(v).trim() === "" || !Number.isInteger(n) || n < lo || n > hi) throw new Error(T("{0}: write a whole number from {1} to {2}.", T(what), lo, hi)); return n; };
   /** before a window that writes: unsaved changes are saved or dropped first */
   const ready = async () => needDb() && (await APP.leave());
-  const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { fail(e); return false; } };
+  /** runs an action and shows its error. While it still reads the database, a second click on the same button does nothing: two clicks opened two windows on top of each other */
+  const guard = fn => { let on = false; return async (...a) => { if (on) return false; on = true; try { return await fn(...a); } catch (e) { fail(e); return false; } finally { on = false; } }; };
   const act = (o, need = true) => { for (const [k, f] of Object.entries(o)) A[k] = guard(async (...a) => (need && !(await ready()) ? false : f(...a))); };
 
   // ---------------------------------------------------------------- databases

@@ -11,6 +11,8 @@ The Time Machine has every season from 1965-66 to 2000-01, and a database of a l
 - **Start in 2005, 2009, 2013, 2017, 2021 or 2025: the first World Cup has its 32 real nations,** with the real holder and host. Before, the game stopped at `world_cup..cpp 1438`, had some nations twice, or took the rest from the start of the alphabet.
 - **Import History knows hundreds of winners by itself:** seasons of competitions up to 2001 and top scorers that the original database lacks. No file is needed. An Excel or CSV file of your own works as before.
 - **Better ability for real players whom no database knows:** a young man gets his potential from his later career, and games and goals move the ability a little. Players with an ability from a database stay as they are.
+- **People of the pool with one known name** are shown with it alone. The game showed "Davlakos, ?". Check And Fix finds such people in databases that you made before and repairs them. Start a new game after it: a saved game keeps its names.
+- **Time Machine:** a second click while the database was still being read opened a second window, which looked like a return to the first step after Make The Change. Now only one window opens.
 - **October 2026 with France, started in 2026:** the French League Cup stopped the game (`fra_lge_cup..cpp 73`). It finds its clubs now at every start year.
 - **Seasons before 1970:** the last holder of the FA Trophy is a club of the fifth level. The database took Manchester United, who were then in the FA Cup twice.
 - Built on cm0102-core 3.7.

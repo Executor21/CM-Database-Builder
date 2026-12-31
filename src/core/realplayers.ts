@@ -2,6 +2,7 @@
 // A database of a later year knows where its people played before (staff_history.dat), so it also gives squads of years that have no database of their own.
 // planRealPlayers reads and decides (nothing is written); applyRealPlayers puts the plan into a database that the Time Machine has moved to the season.
 import * as fs from "fs";
+import { writeNames } from "../cm0102-core/db/loadchecks";
 import * as path from "path";
 import { CMError, norm } from "../cm0102-core/db/binary";
 import * as S from "../cm0102-core/db/schema";
@@ -314,8 +315,7 @@ export function applyRealPlayers(dir: string, plan: RealPlan, t: RealTarget): Re
   join.forEach((j, k) => {
     if (k % 1000 === 0) progress("apply", k, join.length); const { who, pl, pa } = j.i, he = man(j.e.pid), works = j.job >= 1 && j.job <= 10, rec = Buffer.alloc(db.L.size), x = texts[k], pid = j.e.pid, id = first + k; let ca = j.i.ca, guess = 0;
     if (who) who.staff.copy(rec, 0, who.so, who.so + S.S_VALUATION + 1); else rec.fill(10, 86, 94); rec.writeInt32LE(id, 0);
-    for (const [kind, off] of [["first", S.S_FIRST], ["second", S.S_SECOND], ["common", S.S_COMMON]] as [S.NameKind, number][]) rec.writeInt32LE(x[kind] ? db.getName(kind, x[kind], x.nation) : -1, off);
-    if (rec.readInt32LE(S.S_FIRST) < 0) rec.writeInt32LE(db.getName("first", x.common || "?", x.nation), S.S_FIRST); if (rec.readInt32LE(S.S_SECOND) < 0) rec.writeInt32LE(db.getName("second", x.common || x.first || "?", x.nation), S.S_SECOND);
+    writeNames(db, rec, 0, x, x.nation);   // who has one name only is shown with it alone, never with a "?"
     const n2 = natId(he.nation2); rec.writeInt32LE(x.nation, S.S_NATION1); rec.writeInt32LE(n2 === x.nation ? -1 : n2, S.S_NATION2);
     if (he.dob) { dateSet(rec, S.S_DOB, he.dob); rec.writeInt16LE(he.born, S.S_YOB); } else if (he.guessed) { dateSet(rec, S.S_DOB, iso(he.born, 1 + (pid % 12), 1 + (pid % 28))); rec.writeInt16LE(he.born, S.S_YOB); }
     // caps: a part of those he has later, by the seasons he has played

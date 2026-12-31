@@ -28,6 +28,7 @@ export interface HistoryArgs {
   /** also put rows right that say something else than the file (only rows that the file marks as checked, or all when it marks none) */ correct?: boolean;
   /** leave out rows that the file marks as not confirmed by a second source */ onlyChecked?: boolean;
   /** default: both */ competitions?: boolean; awards?: boolean;
+  /** how the original database counts the years of a competition (stored = real + this), for those with too few rows to tell. A database whose years are all moved is noticed by the others */ told?: Record<string, number>;
 }
 export interface HistoryLine { name: string; kind: Kind; /** years moved: stored = real + shift */ shift: number; /** how a year is stored, "1980-81 = 1980" */ stored: string; added: number; filled: number; corrected: number; removed: number; before: string; after: string; changed: boolean }
 export interface HistoryPlan {
@@ -160,6 +161,11 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
         }
         for (const [q, m] of pairs) { const l = [...m].sort((x, y) => y[1] - x[1]), t = l.reduce((z, x) => z + x[1], 0); if (l[0][1] < 2 || l[0][1] < 0.8 * t) continue; learnt.set(q, l[0][0]); const all = "*|" + q.slice(q.indexOf("|") + 1); learnt.set(all, (learnt.get(all) ?? l[0][0]) === l[0][0] ? l[0][0] : -1); }
       }
+      if (a.told) {
+        // the other competitions say how far the years of this database are from those of the original one
+        const told = new Map(Object.entries(a.told).map(([k, v]) => [norm(k), v])), by = new Map<number, number>(); for (const c of todo) { const s = shifts.get(c.id), t = told.get(norm(c.name)); if (s !== null && s !== undefined && t !== undefined) by.set(s - t, (by.get(s - t) ?? 0) + 1); }
+        const moved = [...by].sort((x, y) => y[1] - x[1])[0]?.[0] ?? 0; for (const c of todo) { const t = told.get(norm(c.name)); if (c.file && t !== undefined && shifts.get(c.id) === null) shifts.set(c.id, t + moved); }
+      }
       const done = new Map<number, Row[]>();
       for (const c of todo) {
         used.add(norm(c.name)); const known = shifts.get(c.id), nation = db.nationName(c.nat), s = known ?? (openAtStart(c.name, nation) ? 0 : usual(c.nat)), team = teamOf(c, u21(c)), last = newest(c.old);   // a cup at the start of the season has the same year in both ways of counting
@@ -219,7 +225,7 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
     for (const c of todo) {
       used.add(norm(c.name)); const s = shifts.get(c.id) ?? usual, last = newest(c.old);
       // awards of a season are given before a July start, those of a calendar year after it: only the first ones have the newest year of the database
-      const season = !!last && last.year === max, cap = a.start !== undefined ? a.start + s - (season ? 0 : 1) : Math.max(last?.year ?? 0, max - 2);
+      const season = !!last && last.year === max, cap = a.start !== undefined ? a.start + s - (season ? 0 : 1) : last ? Math.max(last.year, max - 2) : max;   // an award without any row has no newest one that has to stay
       const keep = c.old.filter(r => r.year <= cap), say = (r: Row | undefined) => (r ? `${r.year}: ${nameAt(r, 0) || "-"}` : ""), line: HistoryLine = { name: c.name, kind: "award", shift: s, stored: `1980 = ${1980 + s}`, added: 0, filled: 0, corrected: 0, removed: c.old.length - keep.length, before: say(last), after: "", changed: false };
       if (c.file) for (const x of c.file.values()) {
         const y = x.year + s, was = keep.filter(r => r.year === y); if (y > cap || y < 1 || !fit(x.who[0])) continue;
@@ -274,6 +280,8 @@ function build(dir: string, data: FileData, a: HistoryArgs): Work {
 
 /** what Import History would do; nothing is written */
 export async function previewHistory(dir: string, file: string, a: HistoryArgs = {}): Promise<HistoryPlan> { return build(dir, await readHistoryFile(file), a).plan; }
+/** the same with rows that are not in a file */
+export function planHistoryData(dir: string, data: FileData, a: HistoryArgs = {}): HistoryPlan { return build(dir, data, a).plan; }
 /** writes it, as one change */
 export async function importHistory(dir: string, file: string, a: HistoryArgs = {}): Promise<{ notes: string[]; backup: string; plan: HistoryPlan }> { return importHistoryData(dir, await readHistoryFile(file), a); }
 /** the same with rows that are not in a file */

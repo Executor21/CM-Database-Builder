@@ -1,4 +1,4 @@
-// The page of the Players And Staff Pool: the list on the left, the person on the right, the pairs that may be one man, people from Excel. It needs no open database.
+// The page of the CM Players And Staff Pool: the list on the left, the person on the right, the pairs that may be one man, people from Excel. It needs no open database.
 (function () {
   "use strict";
   const UI = window.UI, APP = window.APP, { T, h, num, say } = UI, store = APP.store, ask = UI.call, JOBS = APP.JOBS.filter(j => j[0] !== "0" && j[0] !== "17"), ROW = 40, PAGE = 100;
@@ -21,9 +21,9 @@
   APP.poolClose = async () => { if (!APP.poolOpen()) return true; if (!(await leave())) return false; box.classList.add("hide"); S.info = null; S.p = null; S.id = null; S.rows = []; UI.closePop(); await ask("poolClose"); return true; };
   async function load(file) {
     const before = store.get(KEY, ""); tell(T("Opening the pool…")); S.info = await ask("poolOpen", file, before); S.file = file; store.set(KEY, file); S.id = null; S.p = null; S.q = {}; frame(); await reload();
-    if (S.info.lost.length) UI.dialog({ title: "Players And Staff Pool", text: T("These people of yours are not in the new pool any more, so their changes were left out:") + "\n" + S.info.lost.join("\n") });
+    if (S.info.lost.length) UI.dialog({ title: "CM Players And Staff Pool", text: T("These people of yours are not in the new pool any more, so their changes were left out:") + "\n" + S.info.lost.join("\n") });
   }
-  const choose = async () => { if (!(await leave())) return; const f = await window.cm.pickOpen(T("Pool File"), [{ name: "Players And Staff Pool", extensions: ["cmpool"] }]); if (f) await load(f); };
+  const choose = async () => { if (!(await leave())) return; const f = await window.cm.pickOpen(T("Pool File"), [{ name: "CM Players And Staff Pool", extensions: ["cmpool"] }]); if (f) await load(f); };
   /** a changed person: saves or leaves the changes; false = stay */
   async function leave() {
     if (!S.dirty) return true; const a = await UI.ask("Unsaved Changes", T("Save the changes of {0}?", S.p?.name || T("the new person")), ["Save", "Do Not Save", "Cancel"]); if (a === 0) return (await saveIt()) !== false; if (a !== 1) return false; S.dirty = false; return true;
@@ -40,9 +40,9 @@
   function frame() {
     S.form = null; note = h("div", { class: "poolnote" }); bar = h("div", { class: "poolbar" }); main = h("div", { class: "poolmain" });
     if (!S.info) {
-      bar.append(h("h2", { text: T("Players And Staff Pool") }), h("span", { class: "grow" }), btn("Close", () => APP.poolClose()));
+      bar.append(h("h2", { text: T("CM Players And Staff Pool") }), h("span", { class: "grow" }), btn("Close", () => APP.poolClose()));
       main.append(h("div", { class: "poolhello card" }, h("h3", { text: T("Every Player And Coach Of All Databases, In One File") }), h("p", { text: T("Each person is there once, with his whole career, also those who retired long ago. You can search, add people and correct them. The Time Machine takes from here the people of the season you choose.") }),
-        h("ol", { class: "todo" }, h("li", { text: T("Download \"Players And Staff Pool\" and unzip it in a folder of its own.") }), h("li", { text: T("Press the button and choose the file that ends in .cmpool.") })), h("p", { class: "note", text: T("It is a separate file, so the program stays small. It is read only while this page is open. The game never sees it: it gets only the people of one season.") }), h("div", { class: "btns" }, btn("Choose Pool File…", choose, { class: "primary" }))));
+        h("ol", { class: "todo" }, h("li", { text: T("Download \"CM Players And Staff Pool\" and unzip it in a folder of its own.") }), h("li", { text: T("Press the button and choose the file that ends in .cmpool.") })), h("p", { class: "note", text: T("It is a separate file, so the program stays small. It is read only while this page is open. The game never sees it: it gets only the people of one season.") }), h("div", { class: "btns" }, btn("Choose Pool File…", choose, { class: "primary" }))));
       box.replaceChildren(bar, note, h("div", { class: "poolbody" }, main)); return;
     }
     const q = h("input", { class: "poolq", placeholder: T("Search: Name…"), spellcheck: false, value: S.q.text ?? "" }), F = h("div", { class: "filters" }); let t = null; const set = (k, v) => { if ((S.q[k] ?? "") === (v ?? "")) return; if (v) S.q[k] = v; else delete S.q[k]; listBox.scrollTop = 0; reload().catch(fail); };
@@ -55,7 +55,7 @@
       h("label", { text: T("Order") }), sel("sort", [["", "By Name"], ["ability", "Best First"]]), h("label", { text: T("Show") }), sel("show", [["", "Everybody"], ["mine", "Only What I Added Or Changed"], ["gap", "Careers With A Long Gap (Maybe Two People)"]]));
     cap = h("span"); info = h("span", { class: "poolinfo" }); space = h("div", { class: "poolspace" }); listBox = h("div", { class: "list", tabIndex: 0 }, space); listBox.addEventListener("scroll", () => requestAnimationFrame(rows));
     listBox.addEventListener("keydown", e => { const d = { ArrowDown: 1, ArrowUp: -1, PageDown: 10, PageUp: -10 }[e.key]; if (!d) return; e.preventDefault(); const i = Math.max(0, Math.min(S.total - 1, S.rows.findIndex(r => r?.id === S.id) + d)), r = S.rows[i]; if (r) pick(r.id).then(() => { const y = i * ROW; if (y < listBox.scrollTop) listBox.scrollTop = y; else if (y + ROW > listBox.scrollTop + listBox.clientHeight) listBox.scrollTop = y + ROW - listBox.clientHeight; }); });
-    bar.append(h("div", { class: "pooltitle" }, h("h2", { text: T("Players And Staff Pool") }), info), h("span", { class: "grow" }), btn("Possible Doubles…", pairs), btn("Import From Excel…", importing), S.undo = btn("Undo", () => step("undo"), { title: "Ctrl+Z" }), S.redo = btn("Redo", () => step("redo"), { title: "Ctrl+Y" }), btn("Other File…", choose), btn("Close", () => APP.poolClose()));
+    bar.append(h("div", { class: "pooltitle" }, h("h2", { text: T("CM Players And Staff Pool") }), info), h("span", { class: "grow" }), btn("Possible Doubles…", pairs), btn("Import From Excel…", importing), S.undo = btn("Undo", () => step("undo"), { title: "Ctrl+Z" }), S.redo = btn("Redo", () => step("redo"), { title: "Ctrl+Y" }), btn("Other File…", choose), btn("Close", () => APP.poolClose()));
     box.replaceChildren(bar, note, h("div", { class: "poolbody" }, h("div", { class: "listpane" }, h("div", { class: "listhead" }, h("div", { class: "searchrow" }, q), F, h("div", { class: "listcap" }, cap, h("button", { class: "link", text: T("Clear Filter"), onclick: guard(async () => { S.q = {}; frame(); await reload(); }) }))), listBox, h("div", { class: "listfoot" }, btn("+ New Person…", fresh))), main)); state(); draw();
   }
   function state() { const i = S.info; info.textContent = T("{0} people, {1} clubs", num(i.people), num(i.clubs)) + (i.changes ? " · " + T("{0} changes of yours", num(i.changes)) : ""); info.title = i.file + "\n" + T("Your changes: {0}", i.mineFile); S.undo.disabled = !i.undo; S.redo.disabled = !i.redo; }

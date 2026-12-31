@@ -121,6 +121,12 @@ export function nxStartYear(dir: string, year: number): { year: number } {
   const p: ExePatch = { id: "start-year", year, note: `Start year ${year}/${String((year + 1) % 100).padStart(2, "0")}`, bytes: runs(u8(a), b).map(r => ({ at: r.at, old: hex(r.old), new: hex(r.nw) })) };
   setExePatch(dir, "start-year", p); return { year };
 }
+export interface Season { /** the season of the people, when it is another one than that of their dates (a community update); 0: their dates are the real ones, or nothing can be said */ real: number; /** how many people say so */ people: number; /** how many years its dates go in that season, when it is not the whole way from 2001 */ dates?: number; /** the dates of birth are the real ones of 2001, but it is not the original database: an update whose season is written nowhere */ unknown: boolean }
+/** An update of the community (Nick, Tapani, Saturn) has dates that were moved back to 2001. Its people tell which season it is of, see exe/core/realyear.js */
+export function nxSeasonOf(dir: string, moved = 0): Season {
+  const R = need("exe/core/realyear"), x = R.birthShift(dir) as { by: number | null; people: number; original: boolean }, own = moved ? 0 : R.knownSeason(dir) as number, real = own || (x.by === null ? 0 : R.BASE + x.by + moved), later = real > R.BASE && real <= sy().MAX_YEAR;
+  return { real: later ? real : 0, people: x.people, ...(own ? { dates: x.by ?? 0 } : {}), unknown: !later && x.by === 0 && !moved && !x.original };
+}
 /** what is known about the year: who set it, and what can be chosen */
 export function nxYearInfo(dir: string): { year: number; by: "" | "user" | "timeMachine"; min: number; max: number; base: number } {
   const p = readPatches(dir).find(x => x.year), S = sy(); return { year: p?.year ?? S.BASE_YEAR, by: !p ? "" : p.id === "start-year" ? "user" : "timeMachine", min: S.MIN_YEAR, max: S.MAX_YEAR, base: baseYear(dir) };

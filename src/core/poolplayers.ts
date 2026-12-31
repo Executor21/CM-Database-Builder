@@ -1,4 +1,4 @@
-// The people of a season for the Time Machine, out of the Players And Staff Pool: players and staff, each in the job he had then (jobInSeason says which).
+// The people of a season for the Time Machine, out of the CM Players And Staff Pool: players and staff, each in the job he had then (jobInSeason says which).
 // The pool is only read. Its clubs are the ones of the original database (the pool knows their rows); clubs that the season adds are found by their names.
 import { norm } from "../cm0102-core/db/binary";
 import * as S from "../cm0102-core/db/schema";
@@ -44,9 +44,9 @@ class PoolPeople implements People {
   static born(p: Pool, id: number, year: number): { born: number; guessed: boolean } { const f = p.fields(id), y = f.dob ? +f.dob.slice(0, 4) : f.yob; if (y) return { born: y, guessed: false }; const l = p.lines(id)[0]; return { born: l && playsAs(l.job) && l.year < year ? Math.max(year - 34, l.year - 19) : year - (l && !playsAs(l.job) ? 45 : 18 + (id % 13)), guessed: true }; }
   key(id: number): string { return `${nameOf(this.pool.fields(id))}|${PoolPeople.born(this.pool, id, this.year).born}`; }
   person(id: number): Somebody {
-    const f = this.pool.fields(id), { born, guessed } = PoolPeople.born(this.pool, id, this.year), [n1, n2] = this.nations.get(id) ?? ["", ""], lines: Row[] = [];
-    for (const l of this.pool.lines(id)) if (playsAs(l.job) && l.year < this.year) for (const c of this.pool.clubsOf(l.nation ? `${l.club} [${l.nation}]` : l.club)) { if (this.club[c] >= 0) lines.push({ year: l.year, club: this.club[c], loan: l.loan, apps: l.apps, goals: l.goals }); break; }
-    return { first: f.first, second: f.second, common: f.common, nation1: f.nation || n1, nation2: n2 === f.nation ? n1 : n2, born, guessed, dob: f.dob || undefined, records: this.records.get(id) ?? [], lines, ca: f.ca || undefined, pa: f.pa || lifePotential(this.records.get(id) ?? [], born, f.ca) || undefined, line: POS_LINE[f.pos] || undefined, caps: f.caps || undefined, goals: f.goals || undefined };
+    const f = this.pool.fields(id), { born, guessed } = PoolPeople.born(this.pool, id, this.year), [n1, n2] = this.nations.get(id) ?? ["", ""], lines: Row[] = [], later: Row[] = [];
+    for (const l of this.pool.lines(id)) if (playsAs(l.job)) for (const c of this.pool.clubsOf(l.nation ? `${l.club} [${l.nation}]` : l.club)) { if (this.club[c] >= 0) (l.year < this.year ? lines : later).push({ year: l.year, club: this.club[c], loan: l.loan, apps: l.apps, goals: l.goals }); break; }
+    return { first: f.first, second: f.second, common: f.common, nation1: f.nation || n1, nation2: n2 === f.nation ? n1 : n2, born, guessed, dob: f.dob || undefined, records: this.records.get(id) ?? [], lines, later, ca: f.ca || undefined, pa: f.pa || lifePotential(this.records.get(id) ?? [], born, f.ca) || undefined, line: POS_LINE[f.pos] || undefined, caps: f.caps || undefined, goals: f.goals || undefined };
   }
   close(): void { this.pool.close(); }
 }
@@ -76,7 +76,7 @@ function plan(P: Pool, db: Database, file: string, year: number, extra: { name: 
     for (const e of l) { const w = who.get(e.pid)!; if (kept.some(k => { const x = who.get(k.pid)!; return (x.name === w.name || x.full === w.full) ? Math.abs(x.born - w.born) <= 5 || !x.born || !w.born : !!w.dob && x.dob === w.dob && x.full.split(" ").some(t => t.length > 2 && w.full.split(" ").includes(t)); })) continue; kept.push(e); }
     entries.push(...kept);
   }
-  return { year, sources: [{ dir: file, year, name: "Players And Staff Pool", people: P.size, careers: P.head.lines, why: "" }], entries, added: new Map(extra.map((e, i) => [e.name, db.nDom + i])), read: new PoolPeople(P, db.nDom, origin, year, club.to) };
+  return { year, sources: [{ dir: file, year, name: "CM Players And Staff Pool", people: P.size, careers: P.head.lines, why: "" }], entries, added: new Map(extra.map((e, i) => [e.name, db.nDom + i])), read: new PoolPeople(P, db.nDom, origin, year, club.to) };
 }
 
 /** which club of the pool is which of the database (or of those that the season adds): a number of the plan, or -2 and lower for a club that is not there */

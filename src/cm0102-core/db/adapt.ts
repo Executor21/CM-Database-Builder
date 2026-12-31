@@ -31,6 +31,7 @@ import * as S from "./schema";
 import * as dbn from "../exe/core/dbnames";
 // @ts-ignore
 import * as NAMES_J from "../exe/data/names.json";
+import { FIFTH_LEVEL, NON_LEAGUE_CUP } from "./loaddata";
 const NAMES: any = (NAMES_J as any).default ?? NAMES_J;
 /** exe competition (label of the on/off table) <- the names the exe looks for */
 const GLOBAL_KEYS: [string, RegExp][] = [["Confederation Cup", /confederations cup/], ["Inter American Cup", /inter-american/], ["OFC Nations Cup", /oceania nations cup/], ["Olympics", /olympic/], ["Intercontinental Cup", /intercontinental/], ["World Club Championship", /world club|club world/], ["Asian Cup", /^asian cup$/], ["African Nations Cup", /african (cup of )?nations/], ["European Champioship", /european (football )?championship$/]];
@@ -1188,6 +1189,7 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
         for (const i of then.get(rn) ?? []) { const w = here(gh.readInt32LE(i + 10)); if (w < 0) continue; row(i, w); real2++; }
         if (real2) { known.push(`${nm} ${real2}`); continue; }
         let pool = top(byDiv.get(r));
+        if (NON_LEAGUE_CUP.test(rn)) { const f = Array.from({ length: nComp }, (_, i) => i).find(i => FIFTH_LEVEL.test(refName(decodeText(cc2, i * COMP + 4, 51)))); pool = top(f === undefined ? [] : byDiv.get(f)); }
         if (pool.length < 3 && nat >= 0) pool = top(byNat.get(nat));
         if (pool.length < 3 && nat < 0 && cont >= 0) pool = top(byCont.get(cont));
         if (!pool.length) continue;
@@ -1206,13 +1208,16 @@ export function adaptApply(dir: string, outDir: string, choices: Record<string, 
       }
     }
   }
-  // The French League Cup takes 54 clubs at a start before 2001: 14 of the National that played there last season (16 in 2001), those that came up to it until there
-  // are 16, and the first two divisions with 18 and 20. The makers of the old databases have nobody who came up, so two are missing (fra_lge_cup..cpp 73)
-  if (opts.startYear) {
+  // The French League Cup (0x5bd160) takes 54 clubs: the first two divisions with 18 and 20, and 16 of the National. At a start in 2001 these can all have played there
+  // last season; at any other start 14 of them, and the rest must have come up from the CFA. The makers of the old databases have nobody who came up, October 2026 has
+  // one (fra_lge_cup..cpp 73). A club without a division of last season is not counted at all, so such a club comes first; the start year can change later, so this is done always
+  {
     const cl = F["club.dat"], cn = names(F["club_comp.dat"], COMP, 4, 51).map(low), id = (n: string) => cn.indexOf(n), nat = id("french national"), cfa = id("french cfa"), all: number[] = [];
     if (nat >= 0 && cfa >= 0) for (let o = 0; o + CLUB <= cl.length; o += CLUB) if (cl.readInt32LE(o + 87) === nat) all.push(o);
-    const up = all.filter(o => cl.readInt32LE(o + 91) === cfa).length, take = all.length >= 16 ? all.filter(o => cl.readInt32LE(o + 91) !== cfa).sort((x, y) => cl.readInt16LE(x + 128) - cl.readInt16LE(y + 128)).slice(0, Math.max(0, 2 - up)) : [];
-    for (const o of take) cl.writeInt32LE(cfa, o + 91); if (take.length) { changed.add("club.dat"); report.push(`FRANCE: ${take.map(o => `"${decodeText(cl, o + 4, 51)}"`).join(" and ")} count as promoted to the National, because the French League Cup needs two clubs that came up`); }
+    const last = (o: number) => cl.readInt32LE(o + 91), take: number[] = [], rest = all.filter(o => last(o) !== cfa).sort((x, y) => Number(last(x) >= 0) - Number(last(y) >= 0) || cl.readInt16LE(x + 128) - cl.readInt16LE(y + 128));
+    let up = all.length - rest.length, stay = rest.filter(o => last(o) >= 0).length;
+    if (all.length >= 16) while (Math.min(stay, 14) + up < 16 && rest.length) { const o = rest.shift()!; if (last(o) >= 0) stay--; up++; take.push(o); }
+    for (const o of take) cl.writeInt32LE(cfa, o + 91); if (take.length) { changed.add("club.dat"); report.push(`FRANCE: ${take.map(o => `"${decodeText(cl, o + 4, 51)}"`).join(" and ")} count as promoted to the National, because the French League Cup needs clubs that came up`); }
   }
   // The World Club Championship takes two clubs of CONCACAF, both from the last Champions Cup of the continent: the winner, then the runner-up.
   // Without a runner-up (1970) it gets no club: comp_stats..cpp 1664 when the United States are played. The last club that lost a final takes the place.

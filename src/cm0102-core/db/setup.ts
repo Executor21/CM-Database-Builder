@@ -6,7 +6,7 @@
 // - the person is found by staff_find_by_names 0x7a50f0: a name is compared (case matters, first 25 letters) only when
 //   the line gives it and the person has it; with a club, only people of that club; without a club the FIRST person of
 //   the whole table with those names, whatever his job (fault F118: a coach of the same name gets the loan).
-// - years must be 1980..2010 or the line is skipped (0x7a4f97, 0x7a4cac).
+// - years must be 1980..2010 (start year + 9 in an exe of another start year) or the line is skipped (0x7a4f97, 0x7a4cac).
 // - a loan is signed only when its start is on or before the game date and its end on or after it (add_config_loan 0x8bf400).
 // - a loan to the player's own club puts him twice in one squad: match_man..cpp 1225 (fault F117).
 // - a loan to a club with no nation leaves him with a contract and no club: Database..cpp 17353 (fault F118).
@@ -122,11 +122,13 @@ export interface SetupItem {
 }
 const dmy = (d: string, m: string, y: string) => `${d.padStart(2, "0")}/${m.padStart(2, "0")}/${y}`;
 const dnum = (d: number, m: number, y: number) => y * 10000 + m * 100 + d;
+/** the years that the game reads in player_setup.cfg: from 1980 to nine years after its start (2010 in the original exe; every exe of another start year has its own number there, 0x7a4842 and six more places) */
+export const setupYears = (): [number, number] => [1980, CONFIG.startYear + 9];
 /** the start day in the year that the game of this database starts in */
 const startDay = (): number => dnum(GAME_START.d, GAME_START.m, CONFIG.startYear);
 
 export function setupItems(db: Database, f: SetupFile): { items: SetupItem[]; others: Record<string, number> } {
-  const START = startDay(), day = `14/07/${CONFIG.startYear}`;
+  const START = startDay(), [LOW, HIGH] = setupYears(), day = `14/07/${CONFIG.startYear}`;
   const ix = personIndex(db), items: SetupItem[] = [], others: Record<string, number> = {};
   for (const e of f.entries) {
     const kind: SetupKind | null = e.type === "LOAN" ? "loan" : e.type === "FUTURE_TRANSFER" ? "future" : null;
@@ -140,7 +142,7 @@ export function setupItems(db: Database, f: SetupFile): { items: SetupItem[]; ot
       it.start = n.length >= 3 ? dmy(String(num(0)), String(num(1)), String(num(2))) : ""; it.end = n.length >= 6 ? dmy(String(num(3)), String(num(4)), String(num(5))) : "";
       if (n.length < 6 || [0, 1, 2, 3, 4, 5].some(i => !Number.isInteger(num(i)))) P("warn", "the line needs a start and an end date - the game skips it");
       else {
-        if ([num(2), num(5)].some(y => y < 1980 || y > 2010)) P("warn", "years must be 1980-2010 - the game skips the line");
+        if ([num(2), num(5)].some(y => y < LOW || y > HIGH)) P("warn", `years must be ${LOW}-${HIGH} - the game skips the line`);
         const a = dnum(num(0), num(1), num(2)), b = dnum(num(3), num(4), num(5));
         if (b < a) P("warn", "the loan ends before it starts");
         else if (a > START || b < START) P("warn", `the game signs a loan only when it is running on the start day of a new game (${day}) - this one is skipped`);
@@ -149,7 +151,7 @@ export function setupItems(db: Database, f: SetupFile): { items: SetupItem[]; ot
       it.start = n.length >= 3 ? dmy(String(num(0)), String(num(1)), String(num(2))) : ""; it.fee = n[3] ?? ""; it.wages = n[4] ?? ""; it.years = n[5] ?? "";
       if (n.length < 6 || [0, 1, 2, 3, 4, 5].some(i => !Number.isInteger(num(i)))) P("warn", "the line needs a date, a fee, wages and contract years - the game skips it");
       else {
-        if (num(2) < 1980 || num(2) > 2010) P("warn", "the year must be 1980-2010 - the game skips the line");
+        if (num(2) < LOW || num(2) > HIGH) P("warn", `the year must be ${LOW}-${HIGH} - the game skips the line`);
         if (dnum(num(0), num(1), num(2)) <= START) P("warn", `the date is not after the start of the game (${day})`);
       }
     }
@@ -209,7 +211,7 @@ function parseDmy(s: string, what: string): [number, number, number] {
   if (!m) throw new CMError(`${what}: write the date as DD/MM/YYYY`);
   const d = +m[1], mo = +m[2], y = +m[3];
   if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) throw new CMError(`${what}: not a real date`);
-  if (y < 1980 || y > 2010) throw new CMError(`${what}: the game reads only the years 1980-2010`);
+  const [low, high] = setupYears(); if (y < low || y > high) throw new CMError(`${what}: the game reads only the years ${low}-${high}`);
   return [d, mo, y];
 }
 /** builds the text of one line; the names and club are taken from the database so the game finds the right person */

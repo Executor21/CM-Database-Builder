@@ -20,7 +20,7 @@ import { u21Problems, reserveShortProblems, divNoNationProblems, squadTwice, ded
 import { zoneProblems, fixZones, irishProblems, fixShortDivisions } from "./fixers3";
 import { fixClubNation, fixNoPlace, fixDobRange, fixSetupSkipped, skippedSetupLines } from "./fixers2";
 import { linkChecks, fixLinks, findingText, shiftText, LINK_TEXTS, LinkFinding, LinkShift } from "./linkcheck";
-import { loadChecks, fixHistoryWinners, fixEnglishRep } from "./loadchecks";
+import { loadChecks, fixHistoryWinners, fixEnglishRep, fixQuestionNames } from "./loadchecks";
 import { readHistory, encodeHistory, hasHistory, HIST_FILE, HIST_TID, addRecord, orphanRecords, ALL_JOBS, nameIndexProblems } from "./editor";
 
 /** stop: the game can stop with an error (or a new game cannot start); warn: the game plays but not as you expect; info: tidy-up */
@@ -364,6 +364,7 @@ export function edValidateFix(dir: string, ids: string[], target: Target = "auto
     const sb = db.extra.get(SETUP_FILE) ?? readOpt(dir, SETUP_FILE);
     if (sb) { const r = utf8Setup(sb); if (r.n) { db.extra.set(SETUP_FILE, r.buf); done.setupTexts = r.n; } }
   }
+  if (want.has("names_question")) { done.names_question = fixQuestionNames(db); }
   if (want.has("name_runs")) { done.name_runs = db.repairNames(); }
   // name_index: save() writes the right name counts every time
   trace(`fix: ${[...want].join(", ")}: changes made, saving`);

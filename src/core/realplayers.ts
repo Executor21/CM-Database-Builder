@@ -2,6 +2,7 @@
 // A database of a later year knows where its people played before (staff_history.dat), so it also gives squads of years that have no database of their own.
 // planRealPlayers reads and decides (nothing is written); applyRealPlayers puts the plan into a database that the Time Machine has moved to the season.
 import * as fs from "fs";
+import { writeNames } from "../cm0102-core/db/loadchecks";
 import * as path from "path";
 import { CMError, norm } from "../cm0102-core/db/binary";
 import * as S from "../cm0102-core/db/schema";
@@ -23,8 +24,8 @@ export type Known = "squad" | "career" | "between" | "estimate";
 /** what a database of one year knows of somebody: his staff record, the player record and the non-player record (null: he has none), each with its place in a buffer */
 export interface YearRecord { year: number; staff: Buffer; so: number; player: Buffer | null; po: number; work: Buffer | null; wo: number; /** six clubs (numbers of the plan) and six people that he likes or dislikes, -1 = none */ prefs?: () => number[] }
 /** somebody who comes into the database; club numbers are those of the plan */
-export interface Somebody { first: string; second: string; common: string; nation1: string; nation2: string; born: number; /** no database knows his age */ guessed: boolean; /** ISO, when it is not in the records */ dob?: string; records: YearRecord[]; lines: Row[]; /** the best ability of his life, as the user wrote it */ ca?: number; /** his potential, the same in every season; -1 and -2 = the game draws it */ pa?: number; /** part of the team for somebody without a player record */ line?: string; /** caps and goals of the whole career */ caps?: number; goals?: number }
-/** where the people of a plan come from: old databases or the Players And Staff Pool */
+export interface Somebody { first: string; second: string; common: string; nation1: string; nation2: string; born: number; /** no database knows his age */ guessed: boolean; /** ISO, when it is not in the records */ dob?: string; records: YearRecord[]; lines: Row[]; /** his career from this season on, when it is known */ later?: Row[]; /** the best ability of his life, as the user wrote it */ ca?: number; /** his potential, the same in every season; -1 and -2 = the game draws it */ pa?: number; /** part of the team for somebody without a player record */ line?: string; /** caps and goals of the whole career */ caps?: number; goals?: number }
+/** where the people of a plan come from: old databases or the CM Players And Staff Pool */
 export interface People { /** clubs of the original database */ rows: number; person(pid: number): Somebody; /** "name|year of birth" */ key(pid: number): string; /** the same of each person of the original database, "" = no name */ origin: string[]; /** staff comes from here too, so nobody of 2001 keeps his name */ staff: boolean; /** before the first person is asked for */ ready(pids: Set<number>): void; close(): void }
 export interface Row { year: number; club: number; loan: boolean; apps: number; goals: number }
 export interface Entry { pid: number; club: number; how: Known; /** club_job, 11 = player */ job?: number; /** the club when the first one is not in the database */ other?: number }
@@ -139,8 +140,8 @@ class Reader implements People {
       records.push({ year: s.year, staff: d.sbuf, so: d.so(id), player: po < 0 ? null : d.sbuf, po, work: null, wo: -1, prefs: () => Array.from({ length: 12 }, (_, k) => { const v = pr < 0 ? -1 : d.sbuf.readInt32LE(pr + 4 * k); if (v < 0) return -1; if (k < 6) return v < d.nDom ? s.club[v] : -1; return v < d.nStaff ? s.pid[v] : -1; }) });
     }
     const near = records.slice().sort((x, y) => Math.abs(x.year - this.year) - Math.abs(y.year - this.year)), w = near.find(x => x.player) ?? near[0], d = this.sources[a[2 * records.indexOf(w)]].db, b = w.staff, o = w.so, n = (k: S.NameKind, at: number) => d.nameText(k, b.readInt32LE(o + at));
-    let lines: Row[] = []; for (const c of this.lists) { const l = (c.get(pid) ?? []).filter(r => r.year < this.year); if (l.length > lines.length) lines = l; }   // the database that knows most of his career
-    return { first: n("first", S.S_FIRST), second: n("second", S.S_SECOND), common: n("common", S.S_COMMON), nation1: d.nationName(b.readInt32LE(o + S.S_NATION1)), nation2: d.nationName(b.readInt32LE(o + S.S_NATION2)), born, guessed: this.guessed.has(pid), records, lines };
+    let lines: Row[] = [], later: Row[] = []; for (const c of this.lists) { const all = c.get(pid) ?? [], l = all.filter(r => r.year < this.year), a = all.filter(r => r.year >= this.year); if (l.length > lines.length) lines = l; if (a.length > later.length) later = a; }   // the database that knows most of his career
+    return { first: n("first", S.S_FIRST), second: n("second", S.S_SECOND), common: n("common", S.S_COMMON), nation1: d.nationName(b.readInt32LE(o + S.S_NATION1)), nation2: d.nationName(b.readInt32LE(o + S.S_NATION2)), born, guessed: this.guessed.has(pid), records, lines, later };
   }
   /** the lines of a person's career in one database */
   careers(pids: Set<number>): Map<number, Row[]>[] { return this.sources.map(s => { const m = new Map<number, Row[]>(); Reader.each(s.hist, (p, r) => { if (!this.good(s, p, r)) return; const i = s.pid[p]; if (!pids.has(i)) return; const l = m.get(i), x = { ...r, club: s.club[r.club] }; if (l) l.push(x); else m.set(i, [x]); }); return m; }); }
@@ -219,6 +220,20 @@ const AGE = [0.6, 0.65, 0.71, 0.765, 0.81, 0.85, 0.885, 0.915, 0.94, 0.96, 0.975
 const AGE_KEEPER = [0.6, 0.65, 0.7, 0.74, 0.765, 0.79, 0.815, 0.84, 0.865, 0.885, 0.91, 0.93, 0.95, 0.97, 0.98, 0.995, 1, 1, 1, 0.99, 0.97, 0.955, 0.935, 0.915, 0.895, 0.875];
 /** the part of his best ability that a player has at an age */
 export function shape(age: number, keeper: boolean): number { const t = keeper ? AGE_KEEPER : AGE, i = Math.max(0, Math.round(age) - 15); return i < t.length ? t[i] : Math.max(0.6, t[t.length - 1] - 0.02 * (i - t.length + 1)); }
+/** A real player whose ability no database knows. His club says how good he is, his age how much of it he has, his caps, games and goals move it a little.
+ *  A young man gets the potential of the clubs where he played later: a bigger club later means more potential. `mid`: the middle of what a club of this reputation has */
+export function estimateAbility(o: { age: number; line?: string; /** lowest and highest ability at his club */ range: [number, number]; caps: number; /** seasons around this one */ near: { apps: number; goals: number }[]; /** seasons after this one, with the middle of the range of that club */ later: { age: number; mid: number }[] }): { ca: number; pa: number } {
+  const [lo, hi] = o.range, mid = (lo + hi) / 2, capped = o.caps ? Math.min(hi - lo, o.caps) / 2 : 0, seen = o.near.filter(r => r.apps > 0); let move = 0;
+  if (seen.length) {
+    const games = seen.reduce((t, r) => t + r.apps, 0), goals = seen.reduce((t, r) => t + r.goals, 0), each = games / seen.length, rate = goals / games; move += each >= 28 ? 4 : each >= 18 ? 2 : each >= 8 ? 0 : -4;
+    if (games >= 10 && o.line !== "gk") move += rate >= 0.5 ? 5 : rate >= 0.3 ? 3 : rate >= 0.15 ? 1 : 0;
+  }
+  const ca = Math.max(1, Math.min(200, Math.round((mid + capped + move) * Math.min(1, shape(o.age, o.line === "gk"))))); let pa = Math.min(200, ca + 5);
+  if (o.age <= 24) {
+    const l = o.later.filter(r => r.age > o.age && r.age >= 20).map(r => r.mid).sort((a, b) => b - a).slice(0, 3); if (l.length) { while (l.length < 3) l.push(Math.min(mid, l[l.length - 1])); pa = Math.max(pa, Math.min(200, Math.round((l[0] + l[1] + l[2]) / 3 + capped + Math.max(0, move)))); }
+  }
+  return { ca, pa };
+}
 const isKeeper = (b: Buffer, o: number) => b.readInt8(o + 15) >= 15;
 const LINES: [string, number, string[]][] = [["gk", 2, ["gk"]], ["d", 7, ["sw", "d", "wb"]], ["m", 7, ["dm", "m", "am"]], ["st", 4, ["st"]]];
 const POS = new Map(S.POSITIONS);
@@ -298,10 +313,9 @@ export function applyRealPlayers(dir: string, plan: RealPlan, t: RealTarget): Re
   const texts = join.map(j => { const x = man(j.e.pid), n = natId(x.nation1); return { first: x.first, second: x.second, common: x.common, nation: n >= 0 ? n : j.c >= 0 ? clubNat(j.c) : 0 }; });
   db.reserveNames(texts.flatMap(x => (["first", "second", "common"] as const).map(kind => ({ kind, text: x[kind], nation: x.nation }))));
   join.forEach((j, k) => {
-    if (k % 1000 === 0) progress("apply", k, join.length); const { who, pl, pa } = j.i, he = man(j.e.pid), works = j.job >= 1 && j.job <= 10, rec = Buffer.alloc(db.L.size), x = texts[k], pid = j.e.pid, id = first + k; let ca = j.i.ca;
+    if (k % 1000 === 0) progress("apply", k, join.length); const { who, pl, pa } = j.i, he = man(j.e.pid), works = j.job >= 1 && j.job <= 10, rec = Buffer.alloc(db.L.size), x = texts[k], pid = j.e.pid, id = first + k; let ca = j.i.ca, guess = 0;
     if (who) who.staff.copy(rec, 0, who.so, who.so + S.S_VALUATION + 1); else rec.fill(10, 86, 94); rec.writeInt32LE(id, 0);
-    for (const [kind, off] of [["first", S.S_FIRST], ["second", S.S_SECOND], ["common", S.S_COMMON]] as [S.NameKind, number][]) rec.writeInt32LE(x[kind] ? db.getName(kind, x[kind], x.nation) : -1, off);
-    if (rec.readInt32LE(S.S_FIRST) < 0) rec.writeInt32LE(db.getName("first", x.common || "?", x.nation), S.S_FIRST); if (rec.readInt32LE(S.S_SECOND) < 0) rec.writeInt32LE(db.getName("second", x.common || x.first || "?", x.nation), S.S_SECOND);
+    writeNames(db, rec, 0, x, x.nation);   // who has one name only is shown with it alone, never with a "?"
     const n2 = natId(he.nation2); rec.writeInt32LE(x.nation, S.S_NATION1); rec.writeInt32LE(n2 === x.nation ? -1 : n2, S.S_NATION2);
     if (he.dob) { dateSet(rec, S.S_DOB, he.dob); rec.writeInt16LE(he.born, S.S_YOB); } else if (he.guessed) { dateSet(rec, S.S_DOB, iso(he.born, 1 + (pid % 12), 1 + (pid % 28))); rec.writeInt16LE(he.born, S.S_YOB); }
     // caps: a part of those he has later, by the seasons he has played
@@ -323,8 +337,11 @@ export function applyRealPlayers(dir: string, plan: RealPlan, t: RealTarget): Re
     // the player record; somebody who is a coach in every database that knows him gets the abilities of a player of his club
     const p = Buffer.alloc(S.PL_SIZE), was = pl ? pl.player.readInt16LE(pl.po + S.P_CA) : 0;
     if (works) { /* he plays no more */ } else if (pl) pl.player.copy(p, 0, pl.po, pl.po + S.PL_SIZE); else if (j.use >= 0) db.sbuf.copy(p, 0, db.po(j.use), db.po(j.use) + S.PL_SIZE); else throw new CMError(`no abilities for ${R.key(pid)}`);
-    if (!pl && !works) { const [lo, hi] = caOfReputation(rep(j.c)); if (!ca) ca = Math.max(1, Math.round(((lo + hi) / 2 + (he.caps ? Math.min(hi - lo, he.caps) / 2 : 0)) * Math.min(1, shape(age, false)))); for (const f of [S.S_WAGE, S.S_VALUE]) rec.writeInt32LE(db.sbuf.readInt32LE(db.so(j.use) + f), f); rec[S.S_SQUAD_TYPE] = 1; rec[S.S_CLASS] = 2; }
-    p.writeInt32LE(db.nPl + pls.length, 0); p[S.P_SQUADNO] = 0; p.writeInt16LE(ca, S.P_CA); p.writeInt16LE(pl ? pa : Math.max(pa, Math.min(200, ca + 5)), S.P_PA);
+    if (!pl && !works) { if (!ca) {
+        const all = [...he.lines, ...(he.later ?? [])].filter(r => !r.loan), midOf = (c: number) => { const r = clubRow(c); if (r < 0) return 0; const [lo, hi] = caOfReputation(rep(r)); return (lo + hi) / 2; };
+        const e = estimateAbility({ age, line: he.line, range: caOfReputation(rep(j.c)), caps: he.caps ?? 0, near: all.filter(r => Math.abs(r.year - year) <= 1), later: all.filter(r => r.year > year).map(r => ({ age: r.year - he.born, mid: midOf(r.club) })).filter(r => r.mid > 0) }); ca = e.ca; if (!pa) guess = e.pa;
+      } for (const f of [S.S_WAGE, S.S_VALUE]) rec.writeInt32LE(db.sbuf.readInt32LE(db.so(j.use) + f), f); rec[S.S_SQUAD_TYPE] = 1; rec[S.S_CLASS] = 2; }
+    p.writeInt32LE(db.nPl + pls.length, 0); p[S.P_SQUADNO] = 0; p.writeInt16LE(ca, S.P_CA); p.writeInt16LE(pl ? pa : guess || Math.max(pa, Math.min(200, ca + 5)), S.P_PA);
     if (pl && !works && was > 0) { const f = Math.min(1.3, ca / was); for (const q of [S.P_HOME, S.P_CUR, S.P_WORLD]) p.writeInt16LE(Math.max(1, Math.min(200, Math.round(p.readInt16LE(q) * f))), q); rec.writeInt32LE(Math.max(0, Math.round(rec.readInt32LE(S.S_VALUE) * f * f)), S.S_VALUE); }
     // people and clubs that he likes, when they are here
     const prefs = who?.prefs?.().map((v, i) => (v < 0 ? -1 : i < 6 ? clubRow(v) : sid.get(v) ?? -1)) ?? Array(12).fill(-1) as number[];

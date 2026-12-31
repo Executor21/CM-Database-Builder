@@ -217,8 +217,18 @@ function writeSeasons(buf, year, rec) {
   const w = writer(buf, rec);
   for (const [o, y] of seasonSites(year)) w.u16(o, y);
 }
-// Everything that this tool adds to CM0102Patcher's year change for years before 2001.
-function writeOldYears(buf, year, rec) { writeLongAgo(buf, year, rec); writeSeasons(buf, year, rec); }
+// The first World Cup of a game that starts the summer before one (2005, 2009, 2013, 2017, 2021, 2025). The game
+// makes the running qualifiers up at once and they do not fill its list: "world_cup..cpp 1438" at the draw (or at
+// once, in a game that begins after it), nations that are in it twice, and Afghanistan, Albania... for the rest.
+// The 2001 game has the 32 nations of 2002 in its code; here the real 32 of that World Cup take their place, with
+// the real holder and host, and the qualifiers begin with the next campaign, as in 2001. [offset, bytes] for each
+// year in data/firstworldcup.json. In 2026 there were 48 nations: the 32 of the knockout stage, but Iran and South
+// Korea for Cape Verde and Congo DR, because nine African nations do not go into eight groups.
+const FIRST_WORLD_CUP = require('../data/firstworldcup.json');
+function writeFirstWorldCup(buf, year, rec) { if (FIRST_WORLD_CUP[year]) writer(buf, rec).patch(FIRST_WORLD_CUP[year]); }
+function firstWorldCupRight(buf) { return (FIRST_WORLD_CUP[currentYear(buf)] || []).every(([o, h]) => hexBytes(h).every((v, i) => buf[o + i] === v)); }
+// Everything that this tool adds to CM0102Patcher's year change.
+function writeOldYears(buf, year, rec) { writeLongAgo(buf, year, rec); writeSeasons(buf, year, rec); writeFirstWorldCup(buf, year, rec); }
 
 function writeBefore2001(buf, w, year) {
   // Euro
@@ -313,7 +323,7 @@ function inspect(buf) {
   const ok = isV3968(buf);
   if (!ok) return { ok: false };
   const shift = hasDateShift(buf);
-  return { ok: true, year: currentYear(buf), dateShift: shift.any, keepHistory: shift.any && !shift.history, longAgoRight: longAgoRight(buf), seasonsRight: seasonsRight(buf), titles: titles(buf), size: buf.length };
+  return { ok: true, year: currentYear(buf), dateShift: shift.any, keepHistory: shift.any && !shift.history, longAgoRight: longAgoRight(buf), seasonsRight: seasonsRight(buf), firstWorldCupRight: firstWorldCupRight(buf), titles: titles(buf), size: buf.length };
 }
 
 // Change the start year. Returns the new file contents (the input is not changed).
@@ -340,6 +350,6 @@ function setStartYear(input, year, { titles: doTitles = true, dateShift = false,
 
 module.exports = {
   BASE_YEAR, MIN_YEAR, MAX_YEAR, EXE_SIZE, PRISTINE_SHA256, START_YEAR, YEAR_SITES,
-  TITLE_SHORT, TITLE_LONG, isV3968, currentYear, hasDateShift, addDateShift, nationStepCode, removeDateShift, undoYear, writeYear, writeLongAgo, longAgo, longAgoRight, LONG_AGO, seasonSites, seasonsRight, writeSeasons, writeOldYears, FIXTURES_FROM, QUALIFIERS, writeTitles, titles,
+  TITLE_SHORT, TITLE_LONG, isV3968, currentYear, hasDateShift, addDateShift, nationStepCode, removeDateShift, undoYear, writeYear, writeLongAgo, longAgo, longAgoRight, LONG_AGO, seasonSites, seasonsRight, writeSeasons, writeOldYears, FIRST_WORLD_CUP, firstWorldCupRight, writeFirstWorldCup, FIXTURES_FROM, QUALIFIERS, writeTitles, titles,
   inspect, setStartYear, PATCHES, NATION_STEP_AT,
 };

@@ -37,6 +37,6 @@ test("4.5: every change of a season and of the points for a win has its name", {
   const B = require(path.resolve("src/exe/core/builder.js")), exe = fs.readFileSync(process.env.CM_ORIGINAL_EXE!), Y = require(path.resolve("src/cm0102-core/exe/core/startyear.js"));
   const d = copy(); api.useNames(d); const l = api.pointsChoices(d); api.pointsApply(d, l.map(c => ({ key: c.key, win: 2 as const }))); const b = Buffer.from(exe), at: number[] = [];
   for (const p of readPatches(d)) for (const x of p.bytes) for (let i = 0; i < x.new.length / 2; i++) { const v = parseInt(x.new.slice(2 * i, 2 * i + 2), 16); if (b[x.at + i] !== v) { b[x.at + i] = v; at.push(x.at + i); } }
-  const own = B.owners(new Uint8Array(b)); assert.ok(at.length > 60); assert.deepEqual(at.filter(o => !own.has(o)), []); assert.deepEqual(B.DATA.seasons.map((s: any) => s.year), [1970, 1977, ...Array.from({ length: 21 }, (_, i) => 1980 + i)]);
+  const own = B.owners(new Uint8Array(b)); assert.ok(at.length > 60); assert.deepEqual(at.filter(o => !own.has(o)), []); assert.deepEqual(B.DATA.seasons.map((s: any) => s.year), Array.from({ length: 36 }, (_, i) => 1965 + i));
   assert.ok(Y.currentYear(new Uint8Array(b)) === 2001); fs.rmSync(path.dirname(d), { recursive: true, force: true });
 });

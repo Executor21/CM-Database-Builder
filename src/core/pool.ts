@@ -1,4 +1,4 @@
-// Players And Staff Pool: every person of all databases once, with his whole career, in one file next to the program (never inside the exe).
+// CM Players And Staff Pool: every person of all databases once, with his whole career, in one file next to the program (never inside the exe).
 // The file is only read. What the user adds or corrects goes to a small file of his own next to it ("<pool> - My Changes.json"), so a newer pool file keeps his work.
 // File: "CMPOOL1\n", length of the header, header (JSON: the sections with name, type, size, place), sections (deflate), records in blocks (read one by one when a person is opened).
 import * as fs from "fs";
@@ -40,12 +40,17 @@ export class Pool {
   constructor(readonly file: string) {
     this.fd = fs.openSync(file, "r");
     try {
-      const h = Buffer.alloc(12); fs.readSync(this.fd, h, 0, 12, 0); if (h.toString("latin1", 0, 8) !== "CMPOOL1\n") throw new CMError("this is not a Players And Staff Pool file");
+      const h = Buffer.alloc(12); fs.readSync(this.fd, h, 0, 12, 0); if (h.toString("latin1", 0, 8) !== "CMPOOL1\n") throw new CMError("this is not a CM Players And Staff Pool file");
       const n = h.readUInt32LE(8), j = Buffer.alloc(n); fs.readSync(this.fd, j, 0, n, 12); this.head = JSON.parse(j.toString("utf8")); if (this.head.version !== 1) throw new CMError("this pool file is for a newer CM Database Builder"); this.base = 12 + n;
       if (fs.fstatSync(this.fd).size < this.base + this.head.recordsAt + this.head.recordOffsets[this.head.recordOffsets.length - 1]) throw new CMError("the pool file is not whole: copy or download it again");
       const t = this.raw("text"); this.texts = t.toString("utf8").split("\n"); const ids = this.a("p.id"); for (let i = 0; i < ids.length; i++) this.at.set(ids[i], i);
     } catch (e) { fs.closeSync(this.fd); throw e; }
-    this.mineFile = path.join(path.dirname(file), path.basename(file).replace(/\.cmpool$/i, "") + " - My Changes.json"); this.readMine();
+    this.mineFile = path.join(path.dirname(file), path.basename(file).replace(/\.cmpool$/i, "") + " - My Changes.json"); this.takeOld(); this.readMine();
+  }
+  /** up to 1.9 the pool had the name "Players And Staff Pool": the changes of the user next to it come along by themselves (his old file stays) */
+  private takeOld(): void {
+    const old = path.join(path.dirname(this.file), "Players And Staff Pool - My Changes.json"); if (!/^CM Players And Staff Pool\.cmpool$/i.test(path.basename(this.file)) || fs.existsSync(this.mineFile) || !fs.existsSync(old)) return;
+    try { fs.copyFileSync(old, this.mineFile, fs.constants.COPYFILE_EXCL); } catch (e: any) { throw new CMError(`your changes in "${old}" could not be taken over (${e?.code ?? e?.message}): the folder of the pool must not be read only`); }
   }
   close(): void { try { fs.closeSync(this.fd); } catch { /* closed */ } }
   private raw(name: string): Buffer { const s = this.head.sections.find(x => x[0] === name); if (!s) throw new CMError(`the pool file has no part "${name}"`); const b = Buffer.alloc(s[4]); fs.readSync(this.fd, b, 0, s[4], this.base + s[3]); return zlib.inflateRawSync(b); }

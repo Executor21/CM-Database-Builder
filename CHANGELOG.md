@@ -1,5 +1,22 @@
 # Changelog
 
+## 4.6
+The Time Machine has every season from 1965-66 to 2000-01, and a database of a later season starts in its real year.
+- **Time Machine: 13 new seasons, 1965-66 to 1969-70, 1971-72 to 1976-77, 1978-79 and 1979-80** (36 in all). The first two divisions of England, Italy, Spain, France, West Germany, Holland, Belgium, Portugal, Scotland, Greece, the Soviet Union, Yugoslavia, Czechoslovakia, East Germany and Hungary have the clubs that really played in them, with the names and the sizes of the time and two points for a win.
+- The European cups of the first season have their real clubs, the World Cups and European Championships their real hosts, from England 1966 on.
+- Real players, managers and staff of these seasons come from **CM Players And Staff Pool 2.0**. That is the new name of the pool. Your own changes to the old one are taken over by themselves.
+- **The real season of a database is recommended as its start year.** The updates of Nick, Saturn and Tapani hold the players of 2008 to 2026 with births moved back to 2001. Create A Game finds the season from these births and has a button for it, marked Recommended: "Start In 2018/19" for Saturn v7. Staying in 2001/02 is a button too. When the season cannot be found, the program says so and does not guess.
+- **The dates go to the real season together:** ages, contracts and winners.
+- **Loans and future transfers stay after 2001.** With a later start year the check took thousands of good lines of `player_setup.cfg` for wrong and removed them.
+- **Start in 2005, 2009, 2013, 2017, 2021 or 2025: the first World Cup has its 32 real nations,** with the real holder and host. Before, the game stopped at `world_cup..cpp 1438`, had some nations twice, or took the rest from the start of the alphabet.
+- **Import History knows hundreds of winners by itself:** seasons of competitions up to 2001 and top scorers that the original database lacks. No file is needed. An Excel or CSV file of your own works as before.
+- **Better ability for real players whom no database knows:** a young man gets his potential from his later career, and games and goals move the ability a little. Players with an ability from a database stay as they are.
+- **People of the pool with one known name** are shown with it alone. The game showed "Davlakos, ?". Check And Fix finds such people in databases that you made before and repairs them. Start a new game after it: a saved game keeps its names.
+- **Time Machine:** a second click while the database was still being read opened a second window, which looked like a return to the first step after Make The Change. Now only one window opens.
+- **October 2026 with France, started in 2026:** the French League Cup stopped the game (`fra_lge_cup..cpp 73`). It finds its clubs now at every start year.
+- **Seasons before 1970:** the last holder of the FA Trophy is a club of the fifth level. The database took Manchester United, who were then in the FA Cup twice.
+- Built on cm0102-core 3.7.
+
 ## 4.5
 Every season from 1980-81 to 2000-01 in the Time Machine, and two or three points for a win in any league.
 - **Time Machine: 19 new seasons.** With 1970-71 and 1977-78 there are 23, and every one from 1980-81 to 2000-01 is there. Each has its leagues with the real clubs, the names of that time, the winners up to that year, the clubs of the European cups and the real people from the Players And Staff Pool.

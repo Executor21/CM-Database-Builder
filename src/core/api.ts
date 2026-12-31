@@ -30,3 +30,4 @@ export * from "./exekeys";
 export * from "./game";
 export * from "./draft";
 export * from "./solve";
+export { previewHistory, importHistory } from "./winners";

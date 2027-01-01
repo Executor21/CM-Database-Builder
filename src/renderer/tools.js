@@ -300,16 +300,56 @@
   /** what cannot be done is not shown; when nothing is left, the first reason tells why */
   function can(l) { const ok = l.filter(c => !c.why); if (l.length && !ok.length) throw new Error(say(l[0].why)); return ok; }
   // ---------------------------------------------------------------- League Sizes
+  // three ways for a nation: the numbers of the game, those of a season, own numbers. Own numbers can never be impossible: when one changes, the divisions below it (then those above) follow
+  const seasonName = y => `${y}-${String((y + 1) % 100).padStart(2, "0")}`, SEASONS = Array.from({ length: 36 }, (_, i) => 1965 + i);
+  const LONG_AGO = { Croatia: "Yugoslavia", Russia: "Soviet Union" };   // whose league the numbers were up to 1991-92
   A.leagueSizes = guard(async () => {
-    if (!(await ready())) return; const l = can(await call("sizeChoices", st.dir)), ticks = [];
+    if (!(await ready())) return; const l = can(await call("sizeChoices", st.dir)).sort((a, b) => Number(!a.free) - Number(!b.free)), ticks = [], setters = [];   // first those that take own numbers
     const line = c => {
-      const on = h("input", { type: "checkbox", checked: c.on, disabled: !!c.why }); on.onchange = () => d.say(""); ticks.push({ c, on });
-      const rows = c.divisions.filter(x => x.size !== null).map(x => h("tr", { class: x.size === x.normal ? "" : "changed" }, h("td", { text: x.name }), h("td", { text: num(x.game) }), h("td", { text: num(x.size) })));
-      return h("div", { class: "oldnation" + (c.why ? " off" : "") }, h("label", { class: "nocap oldhead" }, on, h("b", { text: c.nation }), h("em", { text: c.on ? T("Now: Sizes Of {0}", c.season) : T("Now: Sizes Of The Game") })), c.why ? h("p", { class: "note", text: say(c.why) }) : null,
-        h("table", { class: "sizes" }, h("thead", {}, h("tr", {}, h("th", { text: T("Division") }), h("th", { text: T("Game") }), h("th", { text: c.season }))), h("tbody", {}, ...rows)));
+      const f = c.free, old = c.season ? parseInt(c.season, 10) : 0;   // the season whose numbers came first (1980-81, Germany 1981-82) keeps its own change of the exe
+      const seasons = f?.seasons?.length ? f.seasons.map(x => ({ ...x, sizes: x.year === old && !x.sizes ? [] : x.sizes })) : old ? SEASONS.map(year => ({ year, sizes: year === old ? [] : null, why: "no numbers for this season here" })) : [];
+      const clubs = (x, y) => { const s = seasons.find(q => q.year === y), k = f?.seasonDivisions.findIndex(d => d.name === x.name) ?? -1; if (y === old && x.size !== null) return x.size; return s?.sizes && k >= 0 && s.sizes[k] ? s.sizes[k] : x.game; };
+      const was = c.on ? "season" : f?.now ? (f.season ? "season" : "own") : "game", wasYear = c.on ? old : f?.season || 0, mine = f ? f.divisions.map(x => f.now?.[x.key] ?? x.game) : [], body = h("tbody"), rule = h("p", { class: "note" }); let note = "";
+      const open = seasons.filter(x => x.sizes), year = h("select", { "aria-label": `${c.nation}: ${T("Season")}` }, ...open.map(x => h("option", { value: String(x.year), text: seasonName(x.year) }))); year.value = String(wasYear || (open.some(x => x.year === 1980) ? 1980 : open[0]?.year ?? ""));
+      const sel = h("select", { "aria-label": c.nation }, h("option", { value: "game", text: T("As In The Game") }), open.length ? h("option", { value: "season", text: T("A Season") }) : null, f ? h("option", { value: "own", text: T("My Own Numbers") }) : null); sel.value = was;
+      const fit = k => {   // the other divisions make room, the lowest first
+        const all = f.exactly || f.atMost, on = f.divisions.map((d, i) => (d.counts ? i : -1)).filter(i => i >= 0), sum = () => on.reduce((a, i) => a + mine[i], 0); if (!on.includes(k)) return;
+        const move = over => { for (const i of [...on].reverse()) if (i !== k && over) { const d = f.divisions[i], n = Math.max(d.min, Math.min(d.max, mine[i] - over)); over -= mine[i] - n; mine[i] = n; } };
+        if (f.exactly || (all && sum() > all)) move(sum() - all); else if (f.atLeast && sum() < f.atLeast) move(sum() - f.atLeast);
+      };
+      const draw = () => {
+        const how = sel.value, y = Number(year.value), rows = c.divisions.filter(x => x.size !== null || f?.divisions.some(d => d.name === x.name) || f?.seasonDivisions.some(d => d.name === x.name)); year.hidden = how !== "season";
+        const times = [];
+        body.replaceChildren(...rows.map(x => {
+          const k = f ? f.divisions.findIndex(d => d.name === x.name) : -1, n = how === "season" ? clubs(x, y) : how === "own" && k >= 0 ? mine[k] : x.game; let cell = h("td", { text: num(n) });
+          if (how === "own" && k >= 0) { const d = f.divisions[k], pick = h("select", { "aria-label": x.name }, ...Array.from({ length: d.max - d.min + 1 }, (_, i) => h("option", { value: String(d.min + i), text: num(d.min + i) }))); pick.value = String(n); pick.dataset.k = k; pick.onchange = () => { mine[k] = Number(pick.value); fit(k); d0().say(""); draw(); body.querySelector(`select[data-k="${k}"]`)?.focus(); }; cell = h("td", {}, pick); }
+          if (how !== "game" && n !== x.game && k >= 0 && Object.keys(f.divisions[k].meets).length) times.push(T("{0}: the clubs meet {1} times.", x.name, num(f.divisions[k].meets[n] ?? 2)));
+          return h("tr", { class: n === x.game ? "" : "changed" }, h("td", { text: x.name }), h("td", { text: num(x.game) }), cell);
+        }));
+        const sum = f ? f.divisions.reduce((a, d, i) => a + (d.counts ? mine[i] : 0), 0) : 0, room = [];
+        if (how === "own") { if (f.exactly) room.push(T("The cups need {0} clubs in these divisions together, so another division follows when you change one.", num(f.exactly))); else { if (f.atMost) room.push(T("The cup has room for {0} clubs of these divisions together. Now: {1}.", num(f.atMost), num(sum))); if (f.atLeast) room.push(T("The cup needs {0} clubs of these divisions together or more. Now: {1}.", num(f.atLeast), num(sum))); } }
+        if (how === "season" && LONG_AGO[c.place] && y < 1992) room.push(T("The numbers of the league of {0}.", T(LONG_AGO[c.place])));
+        rule.textContent = [note, ...room, ...times].filter(Boolean).join(" "); rule.hidden = !rule.textContent;
+      };
+      sel.onchange = year.onchange = () => { note = ""; d0().say(""); draw(); }; draw();
+      setters.push(y => {   // for all nations at once: 0 = as in the game
+        const s = seasons.find(x => x.year === y); note = ""; if (!y) sel.value = "game"; else if (s?.sizes) { sel.value = "season"; year.value = String(y); } else { sel.value = "game"; note = T("{0}: {1}. The numbers of the game stay.", seasonName(y), T(s?.why || "no numbers for this season here")); } draw(); return !!s?.sizes;
+      });
+      ticks.push(() => {   // what this nation should get, null = nothing is different
+        let how = sel.value; const y = Number(year.value), s = seasons.find(x => x.year === y);
+        if (how === "own" && f.divisions.every((d, i) => mine[i] === d.game)) how = "game";
+        if (how === "season" && y !== old && f.seasonDivisions.every((d, i) => s.sizes[i] === (c.divisions.find(x => x.name === d.name)?.game ?? s.sizes[i]))) how = "game";
+        if (how === "own") return was === "own" && f.divisions.every((d, i) => mine[i] === f.now[d.key]) ? null : { place: c.place, on: true, sizes: Object.fromEntries(f.divisions.map((d, i) => [d.key, mine[i]])) };
+        if (how === "season" && y !== old) return was === "season" && y === wasYear ? null : { place: c.place, on: true, season: y, sizes: Object.fromEntries(f.seasonDivisions.map((d, i) => [d.key, s.sizes[i]])) };
+        return how === was && (how === "game" || y === wasYear) ? null : { place: c.place, on: how === "season" };
+      });
+      return h("div", { class: "oldnation" }, h("div", { class: "oldhead" }, h("b", { text: c.nation }), sel, year), h("table", { class: "sizes" }, h("thead", {}, h("tr", {}, ...["Division", "Game", "Your Choice"].map(t => h("th", { text: T(t) })))), body), rule);
     };
-    const d = dialog({ title: "League Sizes", big: true, ok: "Show What Changes…", flow: ["look", 0], text: T("Tick the nations that should play with the numbers of clubs of the early 1980s. Next you see which clubs move."), more: T("Without the tick a nation plays with the numbers of the game.\nThe best clubs go up and the weakest go down, no more than needed."), body: h("div", { class: "oldnations" }, ...l.map(line)),
-      run: async () => { const list = ticks.filter(t => !t.c.why && t.on.checked !== t.c.on).map(t => ({ place: t.c.place, on: t.on.checked })); if (!list.length) throw new Error(T("Nothing is different: tick a nation, or take a tick away.")); const p = await call("previewSizes", st.dir, list); setTimeout(() => sizePlan(list, p)); return true; } });
+    const d0 = () => d, cards = l.map(line);
+    const every = h("select", { id: "sizes-all", "aria-label": T("All Nations") }, h("option", { value: "", text: T("Choose…") }), h("option", { value: "0", text: T("As In The Game") }), ...SEASONS.map(y => h("option", { value: String(y), text: T("Season {0}", seasonName(y)) })));
+    every.onchange = () => { if (!every.value) return; const y = Number(every.value), n = setters.map(f => f(y)).filter(Boolean).length; d.say(y ? T("{0}: {1} nations have the numbers of the season. Each of the others says why not.", seasonName(y), num(n)) : ""); };
+    const d = dialog({ title: "League Sizes", big: true, ok: "Show What Changes…", flow: ["look", 0], text: T("Choose for each nation: the numbers of clubs of the game, those of a season, or your own. Next you see which clubs move."), more: T("A season has the real numbers of clubs of that season, 1965-66 to 2000-01, where the game can play them.\nThe best clubs go up and the weakest go down, no more than needed.\nWith an odd number one club rests in every round.\nStart a new game with the new exe: a saved game keeps its old leagues."), body: h("div", {}, h("div", { class: "oldnation" }, h("div", { class: "oldhead" }, h("b", { text: T("All Nations") }), every)), h("div", { class: "oldnations" }, ...cards)),
+      run: async () => { const list = ticks.map(t => t()).filter(Boolean); if (!list.length) throw new Error(T("Nothing is different: choose other numbers for a nation first.")); const p = await call("previewSizes", st.dir, list); setTimeout(() => sizePlan(list, p)); return true; } });
   });
   function sizePlan(list, reports) {
     const side = r => {
@@ -319,8 +359,8 @@
     };
     dialog({ title: "League Sizes", big: true, ok: "Make The Change", flow: ["look", 1], text: T("This is what changes. Nothing is written until you press the blue button, and Undo brings it back."), body: h("div", { class: "swapbox" }, ...reports.map(side)),
       run: async () => {
-        await APP.write(reports.map(r => r.nation).join(", "), "sizesApply", list); APP.forget(); await APP.refresh(); msg(T("The leagues have their new sizes."));
-        exeNext("The Leagues Are Ready", T("Changed: {0}.", reports.map(r => r.nation).join(", "))); return true;
+        const done = await APP.write(reports.map(r => r.nation).join(", "), "sizesApply", list); APP.forget(); await APP.refresh(); msg(T("The leagues have their new sizes."));
+        exeNext("The Leagues Are Ready", T("Changed: {0}.", reports.map(r => r.nation).join(", ")) + (done?.dropped?.length ? "\n\n" + T("These cups go back to those of the game, because the new numbers write the same code: {0}", done.dropped.join(", ")) : "")); return true;
       } });
   }
   // ---------------------------------------------------------------- Promotion And Relegation, Cups
@@ -364,7 +404,7 @@
   });
   const FORMATS = { single: "One Game, Extra Time And Penalties", penalties: "One Game, Penalties At Once", replay: "One Game And A Replay", replays: "Replays Until There Is A Winner", legs: "Two Games", legsPlain: "Two Games, No Away Goals Rule" }, LAST = { "-1": "Quarter-Final", "-2": "Semi-Final", "-3": "Final", "-4": "The Only Game" };
   A.cups = guard(async () => {
-    if (!(await ready())) return; const l = can(await call("cupsChoices", st.dir)), edits = new Map(), state = c => edits.get(c.key) ?? c.state, box = h("div", { class: "cupbox" }), foot = h("p", { class: "note" });
+    if (!(await ready())) return; const europe = await call("cwcChoice", st.dir), cwc = europe.why ? null : h("input", { type: "checkbox", checked: europe.on }), south = await call("southamChoice", st.dir), sam = south.why ? null : h("input", { type: "checkbox", checked: south.on }), l = can(await call("cupsChoices", st.dir)), edits = new Map(), state = c => edits.get(c.key) ?? c.state, box = h("div", { class: "cupbox" }), foot = h("p", { class: "note" });
     const same = c => JSON.stringify(state(c)) === JSON.stringify(c.state), touched = c => Object.keys(state(c)).length > 0, nations = [...new Set(l.map(c => c.nation))].sort((a, b) => T(a).localeCompare(T(b)));
     const nation = h("select", {}, ...nations.map(n => h("option", { value: n, text: n }))), cup = h("select"), cupOf = () => l.find(c => c.key === cup.value);
     /** keeps what differs from the game, in one order, so that two states can be compared */
@@ -394,10 +434,10 @@
         c.groups ? h("p", { class: "note", text: T("This cup has groups too. They stay as they are; these are its other rounds.") }) : c.key === "EngAutoCup" ? h("p", { class: "note", text: T("This cup is played in two halves, north and south, each with these rounds. The final between the two winners stays as it is.") }) : "", h("div", {}, h("button", { text: T("Everything As In The Game"), onclick: () => { edits.set(c.key, {}); d.say(""); count(); draw(); } })));
     };
     nation.onchange = list; cup.onchange = draw;
-    const d = dialog({ title: "Cups", big: true, ok: "Make The Change", flow: ["direct", 0], text: T("Choose a nation and a cup, and change its rounds or its prize money. You can change many cups before you press Make The Change."), more: T("A round shows only what fits in its dates, and every choice here was played in the game.\nThe cups of Europe cannot change, and new cups cannot be made.\nOnly the game exe changes, and Undo brings it back."), body: h("div", { class: "swapbox" }, h("div", { class: "oldbar" }, h("span", { text: T("Nation") }), nation, h("span", { text: T("Cup") }), cup), box, foot),
+    const d = dialog({ title: "Cups", big: true, ok: "Make The Change", flow: ["direct", 0], text: T("Choose a nation and a cup, and change its rounds or its prize money. You can change many cups before you press Make The Change."), more: T("A round shows only what fits in its dates, and every choice here was played in the game.\nThe other cups of Europe cannot change.\nOnly the game exe changes, and Undo brings it back."), body: h("div", { class: "swapbox" }, cwc ? h("div", { class: "card" }, h("label", { class: "nocap oldhead" }, cwc, h("b", { text: T("European Cups Of The Time") })), h("p", { class: "note", text: T("The Cup Winners' Cup is played until 1998-99, and its first season has the clubs that really played. In games that start up to 1996-97 the Champions Cup has only the champions and the holder, and the UEFA Cup the clubs behind them. All rounds are knockout.") })) : "", sam ? h("div", { class: "card" }, h("label", { class: "nocap oldhead" }, sam, h("b", { text: T("South American Cups Of The Time") })), h("p", { class: "note", text: T("The Supercopa is played from 1988 to 1997 between all the clubs that have won the Copa Libertadores. The Copa CONMEBOL is played from 1992 to 1999 between 16 clubs that finished behind those of the Copa Libertadores, and its first season has the clubs that really played. The Copa Mercosur and the Copa Merconorte begin in 1998, not before. These cups are played when a league of their continent is chosen in the game.") })) : "", h("div", { class: "oldbar" }, h("span", { text: T("Nation") }), nation, h("span", { text: T("Cup") }), cup), box, foot),
       run: async () => {
-        const todo = l.filter(c => !same(c)); if (!todo.length) throw new Error(T("Nothing is different: change something in a cup first.")); const names = short(todo.map(c => c.name));
-        await APP.write(names, "cupsApply", todo.map(c => ({ key: c.key, state: state(c) }))); await APP.refresh(); msg(T("The cups are ready for the game exe.")); exeNext("The Cups Are Ready", T("Changed: {0}.", names), "direct"); return true;
+        const todo = l.filter(c => !same(c)), other = cwc && cwc.checked !== europe.on, american = sam && sam.checked !== south.on; if (!todo.length && !other && !american) throw new Error(T("Nothing is different: change something in a cup first.")); const names = short([...(other ? [T("European Cups Of The Time")] : []), ...(american ? [T("South American Cups Of The Time")] : []), ...todo.map(c => c.name)]);
+        if (other) await APP.write(T("European Cups Of The Time"), "cwcApply", cwc.checked); if (american) await APP.write(T("South American Cups Of The Time"), "southamApply", sam.checked); if (todo.length) await APP.write(short(todo.map(c => c.name)), "cupsApply", todo.map(c => ({ key: c.key, state: state(c) }))); await APP.refresh(); msg(T("The cups are ready for the game exe.")); exeNext("The Cups Are Ready", T("Changed: {0}.", names), "direct"); return true;
       } }); if (nations.includes("England")) nation.value = "England"; list();
   });
   // ---------------------------------------------------------------- Time Machine
@@ -416,7 +456,7 @@
   /** what to choose for the Time Machine: the season and the source of its people. args() = the choice, for the page and for the window */
   async function timeForm(year) {
     const l = can(await call("timeMachineChoices", st.dir)), pick = UI.seasonPicker(l, typeof year === "number" ? year : store.get("timeSeason", 0));
-    const fill = h("input", { type: "checkbox", checked: true });
+    const fill = h("input", { type: "checkbox", checked: true }), cwc = h("input", { type: "checkbox", checked: true }), sam = h("input", { type: "checkbox", checked: true });
     // where the real players come from: the pool, the old databases that the user has, or nowhere. The choice of the last time stays
     let found = [], from = "none"; const KEY = "oldDatabases", FROM = [["pool", "CM Players And Staff Pool", "Players, managers and staff of the season go to their clubs. This is the easiest: it needs one file."], ["old", "Old Databases", "Such as CM 77-78 or CM 84-85, if you have them unzipped in a folder. Players only."], ["none", "Without Real Players", "The players stay those of 2001, with their dates moved back to the season."]];
     const info = { pool: h("p", { class: "note nocap" }), old: h("p", { class: "note nocap" }) }, listed = h("details", { style: "display: none" }), marks = {};
@@ -431,12 +471,14 @@
     showPool(); show(""); if (localStorage.getItem(KEY)) try { await look(localStorage.getItem(KEY)); } catch { found = []; show(""); }   // the folder of the last time may be gone
     const last = store.get("timePeople", ""); mark(last && (last !== "pool" || poolFile()) ? last : poolFile() ? "pool" : found.length ? "old" : "none");
     const el = h("div", {}, pick.el, h("label", { class: "nocap oldhead", style: "margin-top: 14px" }, fill, T("Fill Clubs That Have Too Few People")), h("p", { class: "note", text: T("Clubs with fewer than 18 players get new ones with made-up names.") }),
+        h("label", { class: "nocap oldhead", style: "margin-top: 14px" }, cwc, T("European Cups Of The Time")), h("p", { class: "note", text: T("The Cup Winners' Cup is played until 1998-99, and its first season has the clubs that really played. In games that start up to 1996-97 the Champions Cup has only the champions and the holder, and the UEFA Cup the clubs behind them. All rounds are knockout.") }),
+        h("label", { class: "nocap oldhead", style: "margin-top: 14px" }, sam, T("South American Cups Of The Time")), h("p", { class: "note", text: T("The Supercopa is played from 1988 to 1997 between all the clubs that have won the Copa Libertadores. The Copa CONMEBOL is played from 1992 to 1999 between 16 clubs that finished behind those of the Copa Libertadores, and its first season has the clubs that really played. The Copa Mercosur and the Copa Merconorte begin in 1998, not before. These cups are played when a league of their continent is chosen in the game.") }),
         h("div", { class: "card", style: "margin-top: 14px" }, h("h3", { text: T("Real Players") }), ...sources));
     const args = () => { const t = pick.value(); if (!t) throw new Error(T("This database cannot go to an earlier season.")); store.set("timeSeason", t.year); const good = found.filter(d => !d.why); if (from === "pool" && !poolFile()) throw new Error(T("Choose the pool file first, or another source of players.")); if (from === "old" && !good.length) throw new Error(T("Choose the folder with the old databases first, or another source of players."));
-        const a = { year: t.year, fill: fill.checked, ...(from === "pool" ? { pool: poolFile() } : from === "old" ? { players: good } : {}) }; return a; };
+        const a = { year: t.year, fill: fill.checked, cwc: cwc.checked, southam: sam.checked, ...(from === "pool" ? { pool: poolFile() } : from === "old" ? { players: good } : {}) }; return a; };
     return { el, args, can: !!pick.value() };
   }
-  const TIME = "Takes the whole database back to an earlier season. Use it on the original database, before other changes. Next you see what changes (one or two minutes).", TIME_MORE = "It brings the nations of that time, the clubs with their old names in their divisions, the names of the leagues and awards, the winners up to then and the clubs of the European cups.\nUndo brings everything back in one step.";
+  const TIME = "Takes the whole database back to an earlier season. Use it on the original database, before other changes. Next you see what changes (one or two minutes).", TIME_MORE = "It brings the nations of that time, the clubs with their old names in their divisions, the names of the leagues and awards, the winners up to then and the clubs of the European cups. The competitions between countries have the names of the time, such as Inter-Cities Fairs Cup and Champions Cup, and get their later names while you play.\nUndo brings everything back in one step.";
   A.timeMachine = guard(async year => {
     if (typeof year !== "number" && window.NX) return window.NX.go("time");   // the menu and the first page open the page; the guide has its season already
     if (!(await ready())) return; const f = await timeForm(year);
@@ -527,7 +569,7 @@
   A.newExe = guard(async () => {
     if (window.NX.isDraft(st.dir)) { Object.assign(window.NX.wiz, { step: 3, start: false }); return void window.NX.go("make"); }
     if (!(await ready())) return; const s = await call("exeSettings", st.dir), KN = { nation: "Nation", club: "Club", comp: "Competition", award: "Award", colour: "Colour", continent: "Continent" };
-    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(p.id === "start-year" ? "Start Year" : /^swap/.test(p.id) ? "Swap" : /^league-size/.test(p.id) ? "League Sizes" : /^places:/.test(p.id) ? "Promotion And Relegation" : /^cup(-filling)?:/.test(p.id) ? "Cups" : /^time-machine/.test(p.id) ? "Time Machine" : "European Cups"), b: say(p.note), c: "" }))];
+    const list = [...s.renames.map(r => ({ a: T(KN[r.kind] ?? r.kind), b: r.from, c: r.to })), ...s.patches.map(p => ({ a: T(p.id === "start-year" ? "Start Year" : /^swap/.test(p.id) ? "Swap" : /^(league|free)-size/.test(p.id) ? "League Sizes" : /^places:/.test(p.id) ? "Promotion And Relegation" : /^cup(-filling)?:/.test(p.id) ? "Cups" : /^time-machine/.test(p.id) ? "Time Machine" : /^(south-american-cups|no-empty-winners)$/.test(p.id) ? "Cups" : p.id === "competition-names" ? "Competition" : "European Cups"), b: say(p.note), c: "" }))];
     dialog({ title: "Make Game Exe", big: list.length > 0, flow: list.length ? [lastFlow, lastFlow === "look" ? 2 : 1] : null, text: T(list.length ? "Press Make Exe. The new exe has all the changes of the list below, and you start the game with it. The original cm0102.exe does not change." : "You do not need it now: this database plays with the original cm0102.exe."), more: list.length ? T("The game looks for nations, clubs and competitions by name, and the rules of its leagues are in the exe. That is why such changes need a new one.\nThe new exe goes next to the Data folder. Make it again after more changes.") : "",
       body: list.length ? UI.table([{ label: "What", get: r => r.a }, { label: "Original Name", get: r => r.b }, { label: "New Name", get: r => r.c }], list) : null, fields: [{ key: "exe", label: "Name Of The New Exe", value: s.exe || "My Game.exe" }, { key: "base", label: "Original cm0102.exe (3.9.68)", type: "path", filters: EXE, value: s.base }], ok: "Make Exe",
       run: async v => { const r = await callAs("", "nxMakeExe", st.dir, v.exe, v.base || undefined); await APP.state(); if (st.state && !st.state.pending) setTimeout(() => A.play(), 60); return [T("Ready: {0}", r.file), r.carried.length ? T("Your patches are in the new exe too: {0}.", r.carried.join(", ")) : "", r.lost.length ? T("These could not go into the new exe: {0}. CM Patch Manager can put them in.", r.lost.join(", ")) : "", notes(r.notes.filter(n => !/^\w+ ".*" (?:→|->) ".*"/.test(n)))].filter(Boolean).join("\n"); } });

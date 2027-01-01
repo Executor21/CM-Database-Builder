@@ -29,10 +29,10 @@
     ]],
     ["Leagues And Cups Of The Game", [
       { name: "Swap League Or Nation", line: "A nation without a league takes the place of one that has it.", act: "swap", exe: true, find: "playable add league exchange παίξιμη ανταλλαγή λίγκα" },
-      { name: "League Sizes", line: "The numbers of clubs of the early 1980s, in six nations.", act: "leagueSizes", exe: true, find: "teams number 22 μέγεθος αριθμός ομάδων" },
+      { name: "League Sizes", line: "The numbers of clubs of each division: of any season from 1965-66, or your own.", act: "leagueSizes", exe: true, find: "teams number 22 μέγεθος αριθμός ομάδων" },
       { name: "Promotion And Relegation", line: "How many clubs go up and down, in 20 nations.", act: "promotion", exe: true, find: "play-off playoff rules άνοδος υποβιβασμός μπαράζ" },
       { name: "Points For A Win", line: "Two or three points, for each league.", act: "points", exe: true, find: "2 3 two three points win βαθμοί πόντοι νίκη δύο τρεις" },
-      { name: "Cups", line: "Rounds, replays, prize money and draw of 51 cups.", act: "cups", exe: true, find: "money knockout κύπελλο έπαθλα χρήματα κλήρωση" },
+      { name: "Cups", line: "Rounds, replays, prize money and draw of 51 cups.", act: "cups", exe: true, find: "european cup winners cup champions uefa κυπελλούχων πρωταθλητριών money knockout κύπελλο έπαθλα χρήματα κλήρωση" },
     ]],
     ["Older Times", [
       { name: "Time Machine", line: "The whole database goes back to one of 36 seasons from 1965-66 to 2000-01, with the leagues, clubs, winners and people of that time.", act: "timeMachine", exe: true, find: "retro 1965 1966 1967 1968 1969 1970 1971 1972 1973 1974 1975 1976 1977 1978 1979 1980 1981 1982 1983 1984 1985 1986 1987 1988 1989 1990 1991 1992 1993 1994 1995 1996 1997 1998 1999 2000 czechoslovakia east germany hungary soviet τσεχοσλοβακία ανατολική γερμανία ουγγαρία πρωταθλήματα year real players squads πραγματικοί παίκτες ρόστερ παλιά σεζόν χρονιά" },

@@ -85,7 +85,7 @@
       const [swap, sizes, promo, points, cups, old, table, s] = await Promise.all([call("swapChoices", W.dir), call("sizeChoices", W.dir), call("promotionChoices", W.dir), call("pointsChoices", W.dir), call("cupsChoices", W.dir).catch(() => []), call("oldNationChoices", W.dir).catch(() => []), call("leagueTable", W.dir), call("exeSettings", W.dir)]);
       const plays = swap.nations.filter(n => n.place), short = table.filter(r => r.need > 0 && (r.clubs < r.need || r.empty || r.short)), cards = [];
       if (swap.nations.some(n => n.partners?.length)) cards.push(["Swap League Or Nation", "A nation without a league takes the place of one that has it.", "swap"]);
-      if (sizes.some(c => !c.why)) cards.push(["League Sizes", "The numbers of clubs of the early 1980s, in six nations.", "leagueSizes"]);
+      if (sizes.some(c => !c.why)) cards.push(["League Sizes", "The numbers of clubs of each division: of any season, or your own in 17 nations.", "leagueSizes"]);
       if (promo.some(c => !c.why)) cards.push(["Promotion And Relegation", "How many clubs go up and down, in 20 nations.", "promotion"]);
       if (points.some(c => !c.why)) cards.push(["Points For A Win", "Two or three points, for each league.", "points"]);
       if (cups.length) cards.push(["Cups", "Rounds, replays, prize money and draw of 51 cups.", "cups"]);

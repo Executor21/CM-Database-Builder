@@ -9,6 +9,7 @@ The code of CM Database Builder is by Executor21, under the MIT licence (see LIC
 - **CM0102 Rust** by Lucas Pacheco and contributors, MIT: a source for what the code of the game reads.
 - **Seasons of the Time Machine** (src/core/seasons): league tables, European cups and winners from Wikipedia and its contributors ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)) and RSSSF, The Rec.Sport.Soccer Statistics Foundation (rsssf.org); England also from engsoccerdata by James P. Curley. Divisions below them from the old season databases of the champman0102 community and the databases of Championship Manager 3 (Sports Interactive). Capacities and gates of clubs that the game does not have are estimates.
 - **Winners up to 2001 and top scorers** that Import History adds (src/core/winners2001.json): from Wikipedia and its contributors ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)) and RSSSF (rsssf.org).
+- **Clubs of the cups of the time** (src/core/seasons/cwc.json, conmebol.json): from RSSSF (rsssf.org) and Wikipedia and its contributors ([CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)). The code of these cups (tools) is ours.
 - **ExcelJS**, **unzipper**, MIT: Excel files. Licences in their own packages.
 
 ## Parts without a licence, by their authors

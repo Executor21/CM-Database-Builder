@@ -1,37 +1,43 @@
 // Promotion And Relegation, and Cups, for the window: the rules are in the game exe only (core db/comps.ts), so a change here writes no database file, only the list from which the
 // game exe is made. `logged` keeps that list for Undo.
 import { placeChoices, placeOn, placePatch, placePatchId, cupChoices, cupPatch, cupPatchId, cupStates, germanCupFilling, isCupPatch, isPlacePatch, PlaceChoice, CupChoice, CupState, CompPatch, CompBytes } from "../cm0102-core/db/comps";
-import { sizedPlaces } from "../cm0102-core/db/sizes";
+import { sizesNow, isFreeSizePatch } from "../cm0102-core/db/sizes";
 import { CMError } from "../cm0102-core/db/binary";
 import { readPatches, setExePatch, ExePatch } from "./names";
 import { refitPoints } from "./points";
 
 /** England and Italy of the Time Machine come in one change */
 const MACHINE = "time-machine:places", OF_MACHINE = ["England", "Italy"], FILLING = "cup-filling:Germany";
-const sized = (dir: string) => sizedPlaces(readPatches(dir).map(p => p.id));
+/** how many clubs every division with other league sizes has */
+const sized = (dir: string) => sizesNow(readPatches(dir));
 
 // The Time Machine also writes sizes and rounds of the season into leagues and cups. Make Game Exe stops when two changes want other values in the same byte, so what it wrote stays.
 const bytesOf = (l: CompBytes[]) => l.flatMap(b => [...Buffer.from(b.new, "hex")].map((v, i) => [b.at + i, v] as [number, number]));
 /** the bytes that the Time Machine holds; its rules of England and Italy do not count for those two, because placesApply takes them apart */
 const heldBy = (patches: ExePatch[], place?: string) => new Map(patches.filter(p => p.id.startsWith("time-machine:") && !(p.id === MACHINE && place && OF_MACHINE.includes(place))).flatMap(p => bytesOf(p.bytes ?? [])));
 const clash = (held: Map<number, number>, l: CompBytes[]) => held.size > 0 && bytesOf(l).some(([at, v]) => held.has(at) && held.get(at) !== v);
-const TAKEN = "The Time Machine gave it the rules of the season.";
+const TAKEN = "The Time Machine gave it the rules of the season.", TAKEN_BY_SIZES = "Its rounds follow the numbers of clubs of League Sizes.";
+/** the bytes that own numbers of clubs hold: the Scottish League Cup, whose first round grows with the leagues */
+const heldBySizes = (patches: ExePatch[]) => new Map(patches.filter(p => isFreeSizePatch(p.id)).flatMap(p => bytesOf(p.bytes ?? [])));
 
 export function promotionChoices(dir: string): PlaceChoice[] {
   const patches = readPatches(dir);
   return placeChoices(dir, patches as CompPatch[]).map(c => (!c.why && c.options.some((_, i) => clash(heldBy(patches, c.place), placePatch(c.place, i)!.bytes)) ? { ...c, why: TAKEN } : c));
 }
 export function cupsChoices(dir: string): CupChoice[] {
-  const patches = readPatches(dir), held = heldBy(patches);
+  const patches = readPatches(dir), held = heldBy(patches), bySizes = heldBySizes(patches);
   // fixed prize money writes the whole function of the cup, as every other change of its rounds does
   const all = (c: CupChoice): CompBytes[] => [...(c.canStop ? cupPatch(c.key, { off: true })!.bytes : []), ...c.shapes.flatMap((s, i) => cupPatch(c.key, { shape: i, money: s.rounds.map(() => [0, 0] as [number, number]) })!.bytes)];
-  return cupChoices(dir, patches as CompPatch[], sized(dir)).map(c => (!c.why && clash(held, all(c)) ? { ...c, why: TAKEN } : c));
+  return cupChoices(dir, patches as CompPatch[], sized(dir)).map(c => (c.why ? c : clash(held, all(c)) ? { ...c, why: TAKEN } : clash(bySizes, all(c)) ? { ...c, why: TAKEN_BY_SIZES } : c));
 }
 /** After the Time Machine: rules and cups that were chosen before it and want other values in its bytes go out of the list. Gives what each of them was. */
 export function dropTaken(dir: string): string[] {
   const patches = readPatches(dir), held = heldBy(patches), out = patches.filter(p => (isPlacePatch(p.id) || isCupPatch(p.id)) && clash(held, p.bytes as CompBytes[]));
   for (const p of out) setExePatch(dir, p.id, null); return out.map(p => p.note);
 }
+
+/** after League Sizes: cups that were chosen before and want other values in the bytes of the new numbers go out of the list */
+export function dropBySizes(dir: string): string[] { const patches = readPatches(dir), held = heldBySizes(patches), out = patches.filter(p => isCupPatch(p.id) && clash(held, p.bytes as CompBytes[])); for (const p of out) setExePatch(dir, p.id, null); return out.map(p => p.note); }
 
 export interface PlaceArgs { place: string; /** number of the option, -1 = the rules of the game */ option: number }
 export function placesApply(dir: string, list: PlaceArgs[]): { notes: string[] } {

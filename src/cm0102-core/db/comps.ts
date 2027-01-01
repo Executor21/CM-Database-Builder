@@ -15,7 +15,7 @@ import * as fs from "fs";
 import * as path from "path";
 import { decodeText } from "./text";
 import * as S from "./schema";
-import { changedSizes } from "./sizes";
+import { sizesNow } from "./sizes";
 import * as DATA from "./compsdata.json";
 
 export interface CompBytes { at: number; old: string; new: string }
@@ -106,7 +106,7 @@ function gameMoney(c: CupData, s: Shape): { money: [number, number][]; shares: b
   return { money, shares };
 }
 const changed = (s: CupState) => !!(s.off || s.shape || s.formats?.some(f => f !== "game") || s.money || s.seeded !== undefined || s.lowerHome !== undefined);
-const germanSizes = (sized: string[]) => { const m = changedSizes(sized), of = (d: string, n: number) => m.get(norm(d)) ?? n; return of("German First Division", 18) + of("German Second Division", 18); };
+const germanSizes = (sized: Sized) => { const m = Array.isArray(sized) ? sizesNow(sized.map(p => ({ id: "league-size:" + p }))) : sized, of = (d: string, n: number) => m.get(norm(d)) ?? n; return of("German First Division", 18) + of("German Second Division", 18); };
 /** clubs of the lower divisions that the German Cup can take */
 function germanLower(w: Names): number {
   const nat = w.nation("German First Division"), low = w.id("A Lower Division"); let n = 0;
@@ -115,8 +115,10 @@ function germanLower(w: Names): number {
 }
 export function cupStates(patches: CompPatch[]): Map<string, CupState> { const m = new Map<string, CupState>(); for (const p of patches) if (p.id.startsWith(CUP) && D.cups[p.id.slice(CUP.length)]) m.set(p.id.slice(CUP.length), (p.data ?? {}) as CupState); return m; }
 
-/** `sized`: the places whose League Sizes are changed */
-export function cupChoices(dir: string, patches: CompPatch[], sized: string[]): CupChoice[] {
+/** the places whose League Sizes are those of a season, or what sizesNow gives for the list of exe changes (own numbers of clubs too) */
+export type Sized = string[] | Map<string, number>;
+/** `sized`: the League Sizes that are changed */
+export function cupChoices(dir: string, patches: CompPatch[], sized: Sized): CupChoice[] {
   const w = new Names(dir), on = cupStates(patches), teams = germanSizes(sized);
   return Object.entries(D.cups).map(([key, c]) => ({
     key, place: c.place, nation: w.nationName(c.name, c.place), name: w.name(c.name), groups: c.groups, canStop: c.off !== undefined, canSeed: c.shapes[0].rounds.length > 1,
@@ -161,7 +163,7 @@ export function cupPatch(key: string, state: CupState, cupName?: string): CompPa
 }
 /** The German Cup fills its list with clubs of the lower divisions first, up to a fixed number, then with all clubs of the two Bundesligas. The number has to leave exactly their places
  *  free: it follows the size of the Second Division and the size of the cup. null = as in the original exe. */
-export function germanCupFilling(states: Map<string, CupState>, sized: string[]): CompPatch | null {
+export function germanCupFilling(states: Map<string, CupState>, sized: Sized): CompPatch | null {
   const g = states.get("GerCup"), total = D.cups.GerCup.shapes[g && !g.off ? g.shape ?? 0 : 0].rounds[0][1], lower = total - germanSizes(sized); if (lower === 28) return null;
   const v = Buffer.alloc(4); v.writeUInt32LE(lower * 6); return { id: FILL, note: `${D.cups.GerCup.name}: ${lower} clubs of the lower divisions`, bytes: [0x1d95a5, 0x1d960b].map(at => ({ at, old: "a8000000", new: v.toString("hex") })) };
 }

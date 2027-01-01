@@ -8,6 +8,8 @@ if (what === "all" || what === "test") {
   const tests = fs.existsSync("test") ? fs.readdirSync("test").filter(f => f.endsWith(".test.ts")).map(f => "test/" + f) : [];
   fs.rmSync("dist-test", { recursive: true, force: true });
   await build({ ...node, entryPoints: tests, outdir: "dist-test", target: "node22", external: ["exceljs", "electron"] });
+  // the pages of the tools run from src in the tests, and Patches needs this one as JavaScript (not in git)
+  await build({ ...node, entryPoints: ["src/cm0102-core/db/sizes.ts"], outfile: "src/cm0102-core/db/sizes.js", target: "node22" });
 }
 if (what === "all" || what === "app") {
   fs.rmSync("dist", { recursive: true, force: true });
@@ -21,4 +23,6 @@ if (what === "all" || what === "app") {
   copy("src/renderer", "dist/renderer");
   // the code for the exe runs as it is
   copy("src/cm0102-core/exe", "dist/cm0102-core/exe"); copy("src/exe", "dist/exe");
+  // the reading of an exe takes the numbers of clubs out of it with the code that writes them
+  await build({ ...node, entryPoints: ["src/cm0102-core/db/sizes.ts"], outfile: "dist/cm0102-core/db/sizes.js", target });
 }

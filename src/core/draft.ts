@@ -20,6 +20,7 @@ import { euroNations, filterEuroCfg } from "../cm0102-core/db/eurocfg";
 import { decodeText } from "../cm0102-core/db/text";
 import { oldNationChoices, type OldNationArgs } from "../cm0102-core/db/oldnations";
 import { oldNationsApply } from "./oldnationsapply";
+import { refitExe } from "./build2";
 import { baseYear, DRAFT, SOLVED, exeYearOf, findOriginal, nxExeYear, nxMakeExe, nxSeasonOf, nxStartYear, type Season } from "./game";
 import { planPoolPlayers } from "./poolplayers";
 import { applyRealPlayers, planRealPlayers, type OldDatabase, type RealReport } from "./realplayers";
@@ -233,7 +234,7 @@ export function nxBuild(dir: string, a: { out: string; exe: string; dry?: boolea
     if (fs.existsSync(out) && fs.readdirSync(out).length) throw new CMError(`${out} is not empty: choose a new or empty folder`);
     if (!fs.existsSync(path.join(game, "Data"))) throw new CMError(`the game folder is not there any more: ${game}`);
   }
-  progress(`1/${n} Check The Database`, 0, 0, true); const pre = nxPreflight(dir); if (pre.errors.length) throw new CMError(`the database has ${pre.errors.length} problems that stop the game: fix them first`);
+  refitExe(dir); progress(`1/${n} Check The Database`, 0, 0, true); const pre = nxPreflight(dir); if (pre.errors.length) throw new CMError(`the database has ${pre.errors.length} problems that stop the game: fix them first`);
   const stage = a.dry ? fs.mkdtempSync(path.join(os.tmpdir(), "cm-database-builder-dry-")) : out + ".new-part", data = path.join(stage, "Data");
   if (!a.dry && fs.existsSync(stage)) { if (!fs.existsSync(path.join(stage, ".unfinished"))) throw new CMError(`${stage} is there already: delete it or choose another folder`); fs.rmSync(stage, { recursive: true, force: true }); }   // left by a build that was cut off
   try {

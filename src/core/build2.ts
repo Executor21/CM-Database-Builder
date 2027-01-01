@@ -11,6 +11,12 @@ import { withKeyRename, renameProblem, isKeyName } from "../cm0102-core/db/rules
 import { KEY_SLOTS } from "../cm0102-core/db/gamekeys";
 import { KEY_SITES } from "../cm0102-core/db/keysites";
 import { RenameEntry, RenameKind, ExePatch, NAMES_FILE, EXE_FILE, readNames, writeNames, readPatches, readExeInfo, writeExeInfo, signature, useNames, namesStatus } from "./names";
+// @ts-ignore (plain JavaScript module)
+import * as patcher from "../cm0102-core/exe/core/patcher";
+import { refitCwc } from "./cwc";
+import { refitSoutham } from "./southam";
+import { refitCupNames } from "./cupnames";
+import { refitEmptyRows } from "./emptyrows";
 import { exeKeySlots, renameExeKeys } from "./exekeys";
 import { ORIGINAL_EXE_SHA256, gameExesNear, exeKeyNames } from "../cm0102-core/db/gameexe";
 import { renameNation } from "./build";
@@ -51,10 +57,12 @@ function findBase(dir: string, l: { base: string; exe: string }): string | null 
 const slotIndex = (kind: string, name: string): number => (KEY_SLOTS as [string, string[]][]).findIndex(([k, ns]) => k === kind && ns.some(n => low(n) === low(name)));
 const exeSlot = (kind: string, name: string): boolean => exeKeySlots().some(x => x.kind === kind && x.names.some(n => low(n) === low(name)));
 
+const ADDED = 0x6dc000;
 /** the changes that are not names: every one must find the original bytes, or no exe is made */
 function applyPatches(file: string, patches: ExePatch[], notes: string[]): void {
   if (!patches.length) return;
-  const b = fs.readFileSync(file), done = new Map<number, number>();   // two changes may need the same byte (Italian Cup: League Sizes and Promotion And Relegation), when both give it the same value
+  let b: Buffer = fs.readFileSync(file); const done = new Map<number, number>();   // two changes may need the same byte (Italian Cup: League Sizes and Promotion And Relegation), when both give it the same value
+  if (patches.some(p => p.bytes.some(x => x.at >= ADDED)) && !(patcher as any).isExpanded(b)) b = Buffer.from((patcher as any).expand(b));   // new code needs the added part of the exe
   for (const p of patches) {
     for (const x of p.bytes) {
       const was = Buffer.from(x.old, "hex"), now = Buffer.from(x.new, "hex");
@@ -66,10 +74,12 @@ function applyPatches(file: string, patches: ExePatch[], notes: string[]): void 
   fs.writeFileSync(file, b);
 }
 
+/** the changes of the exe that follow the start year, the names or each other. Create A Game calls it before it copies the draft */
+export function refitExe(dir: string): void { refitCwc(dir); refitSoutham(dir); refitCupNames(dir); refitEmptyRows(dir); }
 /** Makes the new exe from the original one with every name changed so far. It is written beside the target first, read back (each changed place looks
  *  for the new name, every other place for its old one) and only then takes the place of an earlier one. */
 export function makeExe(dir: string, name?: string, base?: string): { file: string; changed: number; notes: string[] } {
-  const info = readExeInfo(dir), renames = readNames(dir), patches = readPatches(dir);
+  refitExe(dir); const info = readExeInfo(dir), renames = readNames(dir), patches = readPatches(dir);
   const exe = cleanExeName(name || info.exe);
   const from = base?.trim() || findBase(dir, { base: info.base, exe });
   if (!from) throw new CMError("choose the original cm0102.exe of the game: it was not found next to the Data folder");

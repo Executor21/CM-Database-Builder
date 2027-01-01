@@ -16,10 +16,11 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 - **Rename safely** nations, clubs, competitions and awards. The names are collected and one game exe is made at the end, from the original cm0102.exe.
 - **Swap League / Nation**: a nation takes the place of another one in the leagues that the game plays, two nations change places, or two divisions change their clubs. The clubs, competitions, awards and the exe change together.
 - **Old Nations**: Soviet Union, West Germany, East Germany, Czechoslovakia, Yugoslavia and Zaire with one click, with their clubs, people, titles, competitions and league.
-- **League Sizes**: England, Germany, Greece, Italy, Russia (Soviet Union) and Croatia (Yugoslavia) with the numbers of clubs of the early 1980s, with the clubs moved, the dates, the cups and the exe.
+- **League Sizes**: the real numbers of clubs of any season from 1965-66 to 2000-01 in 15 nations, or your own numbers in 17, with the clubs moved, the dates, the cups and the exe.
 - **Promotion And Relegation**: other numbers of clubs up and down in 20 nations, or no play-offs.
 - **Points For A Win**: two or three points, for each of 69 leagues of any database.
 - **Cups**: how each round of 51 cups is played, prize money, draw, number of clubs, small cups left out.
+- **Cups of the time**: the Cup Winners' Cup until 1998-99 with the old Champions Cup and UEFA Cup, the Supercopa, the Copa CONMEBOL, Mercosur and Merconorte from 1998, in games that start before the summer of 1999 (South America: up to 1999). The names of the international competitions change with the years.
 - **CM Players And Staff Pool**: every player and coach of all databases once, with his whole career, in one separate file. Search, add, correct, import from Excel; the Time Machine takes the people of a season from it
 - **Time Machine**: the whole database goes back to one of 36 seasons, every one from 1965-66 to 2000-01: nations, clubs with their old names in their divisions, leagues, awards, winners, European cups, dates and the exe with its start year. The program shows which nations have their clubs of the season: up to 1992-93 also those that are gone, such as West Germany, the Soviet Union, Yugoslavia and Czechoslovakia.
 - **Clubs Without A Nation**: old clubs that stand only in the lists of winners get their nation back and play again.
@@ -37,16 +38,29 @@ Builds and edits databases for Championship Manager 01/02 (3.9.68) and CM 01/02 
 
 ## League Sizes
 
-| Nation | Sizes of 1980-81 | In the game |
-|---|---|---|
-| England | Premier 22, First 22, Conference 20 | 20, 24, 22 |
-| Germany (1981-82) | Second Division 20 | 18 |
-| Greece | A 18, B 20 | 14, 14 |
-| Italy | Serie A 16 | 18 |
-| Russia | Premier 18, First 24 | 16, 18 |
-| Croatia | First 18 | 16 |
+For each nation: as in the game, a season, or My Own Numbers. Impossible numbers cannot be reached.
 
-Each size was checked for the seasons 1950 to 2060 (number of rounds, no two rounds on one day, no write past a memory block) and played for several seasons with the code of the game. Other sizes are not offered.
+| Nation | Own numbers of clubs |
+|---|---|
+| England | four divisions of 20 to 24, 92 together; Conference 20 to 24 |
+| Italy | Serie A 14 to 20 |
+| Germany | 16 to 20, 14 to 24 |
+| Spain | 10 to 22, 18 to 22 |
+| France | 18 to 20, 18 to 22 |
+| Holland | 14 to 20, 14 to 22 |
+| Belgium | 14 to 20, 14 to 20 |
+| Portugal | 10 to 24, 10 to 24 |
+| Greece | 10 to 24, 10 to 24, at most 44 together |
+| Turkey | 14 to 20, 16 to 20 |
+| Russia | 14 to 20, 16 to 24, at least 34 together |
+| Croatia | 12 to 18, two groups of 14 to 18, at least 48 together |
+| Scotland | First to Third 8 to 14, 30 to 38 together |
+| Northern Ireland | 8 to 16, 8 to 16, 20 to 32 together |
+| Sweden | 10 to 18 |
+| Denmark | 8 to 16, 12 to 18, 12 to 18 |
+| Japan | J2 12 to 22 |
+
+The numbers were checked for the seasons 1950 to 2060 (number of rounds, days between them, no write past a memory block), and low, high and odd numbers of every nation were played for two seasons with the code of the game.
 
 ## Promotion And Relegation, Cups
 
@@ -69,6 +83,8 @@ All seasons were played with the code of the game. The nine nations of 4.0 were 
 For 1977-78 three things of the game had to change, and the season file has them: the game reads no fixtures of a season before 1980, it fills a World Cup without qualifiers with the first nations of the alphabet, and the qualifiers of Europe and South America wait for 2004.
 
 Real players (`src/core/realplayers.ts`): the user shows a folder with old databases for CM 01/02. Clubs are matched by the careers that two databases share (same person, season, games and goals), then by name. The squad of a season comes from the database of that season, from the careers, or, as an estimate, from the last database before. People whose year of birth was only moved (many in CM 89-90) are left out. No data of these databases is in the program.
+
+The code of the cups of the time is our own C and assembler (`tools/cwc`, `tools/southam`, `tools/cupnames`, `tools/emptyrows`; each `build.py` makes the data file in `src/core`). It goes into the added part of the game exe; no database file holds it.
 
 ## CM Players And Staff Pool
 

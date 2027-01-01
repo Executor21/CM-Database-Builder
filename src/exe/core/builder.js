@@ -14,14 +14,20 @@ const at = (buf, o, list) => o >= 0 && o + list.length <= buf.length && list.eve
 
 const toRuns = (l) => l.map(([o, , nw]) => [o, [...bytes(nw)]]);
 const SIZES = Object.entries(D.sizes).map(([place, s]) => ({ place, season: s.season, runs: toRuns(s.runs) }));
+// Own numbers of clubs and those of a season (League Sizes): the shared library reads them out of the exe and knows every byte that belongs to them.
+const { freeSizesIn } = require('../../cm0102-core/db/sizes');
 // Changes that can share bytes with another change of the Builder (a longer instruction that both rewrite): only the
 // bytes that differ from the original count, and only they get the name.
 const changedOnly = (l) => l.flatMap(([o, old, nw]) => { const a = bytes(old), b = bytes(nw); return [...b].map((v, i) => [o + i, [v], a[i]]).filter(x => x[1][0] !== x[2]).map(x => [x[0], x[1]]); });
 const PROMOTION = Object.entries(D.promotion).map(([place, l]) => ({ place, options: l.map(o => ({ runs: changedOnly(o.runs), whole: toRuns(o.runs) })).sort((a, b) => b.runs.length - a.runs.length) }));
 const FILLING = D.filling.map(changedOnly);
-const SEASONS = D.seasons.map(s => ({ year: s.year, leagues: Object.entries(s.leagues).map(([k, l]) => [k, changedOnly(l)]), world: changedOnly(s.world), places: Object.entries(s.places).map(([k, l]) => [k, changedOnly(l)]), points: Object.entries(s.points).map(([k, l]) => [k, changedOnly(l)]) }));
+// D.older: the same season as an older Builder wrote it, for what is left
+// (what: the league changes that it wrote otherwise; not: places of the newer way that it does not have; runs: its own)
+const OLDER = D.older.map(o => { if (!o.what) return o; const l = new Map(D.seasons.find(s => s.year === o.year).leagues[o.what].map(x => [x[0], x])); for (const x of o.not) l.delete(x); for (const x of o.runs) l.set(x[0], x); return { year: o.year, leagues: { [o.what]: [...l.values()].sort((a, b) => a[0] - b[0]) }, world: [], places: {}, points: {} }; });
+const SEASONS = [...D.seasons, ...OLDER].map(s => ({ year: s.year, leagues: Object.entries(s.leagues).map(([k, l]) => [k, changedOnly(l)]), world: changedOnly(s.world), places: Object.entries(s.places).map(([k, l]) => [k, changedOnly(l)]), points: Object.entries(s.points).map(([k, l]) => [k, changedOnly(l)]) }));
 // points for a win of a league: its code in every form that the tools give it, each with three and with two points. The bytes that make the difference get the name
-const POINTS = (D.points || []).map(l => ({ name: l.name, at: l.at, forms: l.code.flatMap(([three, two], i) => { const a = bytes(three), b = bytes(two), diff = [...a.keys()].filter(k => a[k] !== b[k]); return [{ win: 2, code: b, diff }, ...(i ? [{ win: 3, code: a, diff }] : [])]; }) }));
+const differ = (a, b) => [...a.keys()].filter(k => a[k] !== b[k]);
+const POINTS = (D.points || []).map(l => ({ name: l.name, at: l.at, game: bytes(l.code[0][0]), gameDiff: differ(bytes(l.code[0][0]), bytes(l.code[0][1])), forms: l.code.flatMap(([three, two], i) => { const a = bytes(three), b = bytes(two), diff = differ(a, b); return [{ win: 2, code: b, diff }, ...(i ? [{ win: 3, code: a, diff }] : [])]; }) }));
 const CUPS = D.cups.map(c => ({ name: c.name, shapes: c.shapes.map(s => ({ ...s, code: bytes(s.code), extra: toRuns(s.extra) })) }));
 
 // A cup (db/comps.ts): its code is fixed, the rows of its table hold what the user chose. Every value must be one that the
@@ -51,6 +57,10 @@ function cupChoice(buf, s) {
   }
   return [rounds && 'rounds', money && 'prize money', draw && 'draw'].filter(Boolean);
 }
+const CWC = D.cwc ? toRuns(D.cwc.runs) : [];
+const SOUTHAM = D.southam ? toRuns(D.southam.runs) : [];
+const CUPNAMES = D.cupnames ? toRuns(D.cupnames.runs) : [];
+const EMPTYROWS = D.emptyrows ? toRuns(D.emptyrows.runs) : [];
 const NATION = new Map();   // value in the exe -> name
 for (const [n, v] of Object.entries(D.nations)) if (!NATION.has(v)) NATION.set(v, n.replace(/(^|[\s&-])([a-z])/g, (_m, a, b) => a + b.toUpperCase()));
 
@@ -96,19 +106,24 @@ function find(buf) {
   // the seasons share many changes (two points for a win): the season of the exe's start year gives them its name, another season only what is left
   const year = currentYear(buf), named = new Set();
   const add = (label, runs, by) => { if (!has(buf, runs) || runs.every(([o]) => named.has(o))) return; for (const [o] of runs) named.add(o); out.push({ label: label + (by || ' (CM Database Builder)'), runs }); };
-  const season = (s) => {
+  // the user can change the points of a league after the season: where the code of a league is whole in one of its forms, the bytes of
+  // its points do not have to be those of the season. They get the name of the league, the rest that of the season
+  const now = POINTS.map(l => ({ ...l, form: l.forms.find(x => at(buf, l.at, x.code)) })), free = new Set(now.flatMap(l => (l.form ? l.form.diff : at(buf, l.at, l.game) ? l.gameDiff : []).map(k => l.at + k)));
+  const own = (label, runs) => add(label, has(buf, runs) ? runs : runs.filter(([o]) => !free.has(o)));
+  const season = (s, add) => {
     const name = 'Time Machine ' + s.year + '-' + String(s.year + 1).slice(2) + ': ';
     for (const [k, l] of s.leagues) add(name + k, l);
     for (const [k, l] of s.places) if (!out.some(x => x.label.startsWith('Promotion and relegation: ' + k))) add(name + 'promotion and relegation, ' + k, l);
     for (const [k, l] of s.points) add(name + 'two points for a win' + (k === 'points' ? '' : ', ' + k), l);
     add(name + 'World Cups and European Championships', s.world);
   };
-  for (const s of SEASONS) if (s.year === year) season(s);
-  for (const l of POINTS) {
-    const f = l.forms.find(x => at(buf, l.at, x.code)); if (!f) continue;
+  for (const s of SEASONS) if (s.year === year) season(s, own);
+  for (const f of freeSizesIn(buf, o => free.has(o))) add('League sizes of the user: ' + f.place + ' ' + Object.values(f.sizes).join(', '), f.bytes.flatMap(b => [...bytes(b.new)].map((v, k) => [b.at + k, [v]])).filter(([o, v]) => !free.has(o) || buf[o] === v[0]), ' (CM Database Builder)');
+  for (const l of now) {
+    const f = l.form; if (!f) continue;
     add((f.win === 2 ? 'Two' : 'Three') + ' points for a win: ' + l.name, f.diff.map(k => [l.at + k, [f.code[k]]]), ' (CM Database Builder)');
   }
-  for (const s of SEASONS) if (s.year !== year) season(s);
+  for (const s of SEASONS) if (s.year !== year) season(s, add);
   const euro = EURO_AT.map(o => buf[o]), set = EURO_SETS.findIndex(x => x.every((v, i) => v === euro[i]));
   if (set > 0) out.push({ label: 'Places in the European cups (CM Database Builder)', runs: EURO_AT.map((o, i) => [o, [euro[i]]]) });
 
@@ -128,6 +143,13 @@ function find(buf) {
   }
   if (at(buf, ...NO_CUP)) out.push({ label: 'Nation swap: UEFA Cup places of a nation without a cup (CM Database Builder or Database Tool)', runs: [NO_CUP] });
 
+  // the European Cup Winners' Cup: its code, and the list of the clubs of the first season
+  if (D.cwc && CWC.every(([o, b]) => at(buf, o, b))) out.push({ label: 'European Cups Of The Time, With The Cup Winners\' Cup (CM Database Builder)', runs: [...CWC, [D.cwc.realAt, [...buf.subarray(D.cwc.realAt, D.cwc.realAt + D.cwc.realRoom)]]] });
+  // the South American cups of the time: the Supercopa, the Copa CONMEBOL, Mercosur and Merconorte from 1998
+  if (SOUTHAM.length && SOUTHAM.every(([o, b]) => at(buf, o, b))) out.push({ label: 'South American Cups Of The Time (CM Database Builder)', runs: [...SOUTHAM, [D.southam.realAt, [...buf.subarray(D.southam.realAt, D.southam.realAt + D.southam.realRoom)]]] });
+  // the names of the competitions that change with the years
+  if (CUPNAMES.length && CUPNAMES.every(([o, b]) => at(buf, o, b))) out.push({ label: 'Names Of The Competitions By Year (CM Database Builder)', runs: [...CUPNAMES, [D.cupnames.namesAt, [...buf.subarray(D.cupnames.namesAt, D.cupnames.namesAt + D.cupnames.namesRoom)]]] });
+  if (EMPTYROWS.length && EMPTYROWS.every(([o, b]) => at(buf, o, b))) out.push({ label: 'No Empty Years In The History Of These Cups (CM Database Builder)', runs: EMPTYROWS });
   const off = D.switches.filter(o => buf[o] === 0xeb);
   if (off.length) out.push({ label: 'Competitions switched off (CM Database Builder or Database Tool)', runs: off.map(o => [o, [0xeb]]) });
   const h = hidden(buf);
@@ -145,4 +167,4 @@ function owners(buf) {
   for (const c of find(buf)) for (const [o, b] of c.whole || c.runs) for (let i = 0; i < b.length; i++) if (!m.has(o + i)) m.set(o + i, c.label);
   return m;
 }
-module.exports = { find, owners, DATA: D };
+module.exports = { OLDER, find, owners, DATA: D };

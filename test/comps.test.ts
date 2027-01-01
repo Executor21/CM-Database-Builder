@@ -16,7 +16,7 @@ test("no database file changes, the window shows what was chosen, Undo and Redo"
   await assert.rejects(places(d, [["Wales", 0]]), /cannot change/); await assert.rejects(cups(d, [["EngFaCup", { off: true }]]), /cannot be taken out/); assert.deepEqual(ids(d), ["places:England", "places:Spain"]);
 });
 test("everything at once with League Sizes, and the German Cup follows its divisions", { skip }, async () => {
-  const d = copy(), sizes = api.sizeChoices(d).map(c => ({ place: c.place, on: true })), low = () => readPatches(d).find(p => p.id === "cup-filling:Germany")?.note ?? "";
+  const d = copy(), sizes = api.sizeChoices(d).filter(c => c.season).map(c => ({ place: c.place, on: true })), low = () => readPatches(d).find(p => p.id === "cup-filling:Germany")?.note ?? "";
   await cups(d, [["GerCup", { shape: 1 }]]); assert.match(low(), /: 92 /); await run(d, "sizesApply", sizes); assert.match(low(), /: 90 /); await cups(d, [["GerCup", {}]]); assert.match(low(), /: 26 /);
   await places(d, api.promotionChoices(d).map(c => [c.place, 0])); await cups(d, api.cupsChoices(d).map(c => [c.key, c.canStop ? { off: true } : { money: c.shapes[0].rounds.map(() => [5, 1]) }])); if (EXE) exe(d);
   await run(d, "sizesApply", sizes.map(s => ({ ...s, on: false }))); assert.equal(low(), "");

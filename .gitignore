@@ -3,3 +3,4 @@ dist/
 dist-test/
 release/
 __pycache__/
+src/cm0102-core/db/sizes.js

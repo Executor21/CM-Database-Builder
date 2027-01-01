@@ -1,5 +1,32 @@
 # Changelog
 
+## 4.7
+The leagues of any season or with your own numbers of clubs, and the European and South American cups of the time.
+
+**League Sizes: the real sizes of any season, or your own.** For each nation you choose as in the game, a season, or your own numbers. Until now six nations had those of the early 1980s.
+- **Every season from 1965-66 to 2000-01**, for 15 nations, with the real numbers of clubs. One list at the top gives the same season to all nations at once. Where a season has no numbers that the game can play, the nation keeps those of the game and says why.
+- **My Own Numbers in 17 nations:** England with the Conference, Italy, Germany, Spain, France, Holland, Belgium, Portugal, Greece, Turkey, Russia, Croatia, Scotland, Northern Ireland, Sweden, Denmark and Japan. Odd numbers are fine: one club rests in every round.
+- The cups of a nation follow the new numbers. When its cups need a fixed number of clubs together, another division follows by itself. In Denmark, Northern Ireland, Scotland, Japan and Croatia the window says how many times the clubs meet.
+- The best clubs go up and the weakest go down, no more than needed. You see the clubs before anything is written, and Undo brings them back.
+
+**European cups of the time, in games that start before the summer of 1999.** The Time Machine puts them in by itself; you can leave them out, and the window Cups turns them on and off.
+- **The Cup Winners' Cup is played** until 1998-99, as in reality: two legs, one final in May, and its winner plays the Super Cup. The first season has the clubs that really played in it, where the game has them.
+- **The Champions Cup of games that start up to 1996-97** has the champions and the holder only, and **the UEFA Cup** up to 64 clubs behind them. More places come in 1997 and 1999, as in reality. English clubs play in Europe, although they were banned from 1985-86 to 1989-90.
+- All rounds of these cups are knockout. In reality the Champions Cup had groups from 1991-92; the notes of these seasons say so.
+
+**South American cups of the time, in games that start up to 1999.** They are played when a league of South America is chosen in the game.
+- **The Supercopa** from 1988 to 1997, with all the clubs that have won the Copa Libertadores, and **the Copa CONMEBOL** from 1992 to 1999, with 16 clubs.
+- **The Copa Mercosur and the Copa Merconorte** begin in 1998. Before, every old season had them from its first year.
+
+**Competitions between countries have the names of the time.** The Time Machine writes the names of the season, and the game changes them itself on 1 July of the right year: Inter-Cities Fairs Cup and UEFA Cup (1971), European Champions Cup and UEFA Champions League (1992), King Fahd Cup and Confederations Cup (1997), and six more.
+
+**Time Machine: more leagues have their real size.** Sweden, Denmark, Turkey, and the second divisions of Holland and Belgium kept the size of 2001 in many seasons and were filled up. The Dutch Cup fits the leagues of every season.
+- In 1997-98 and 1999-2000 the Copa America and the Confederations Cup of the first summer do not stand twice in the history.
+
+**The step Patches of Create A Game knows every change of this program:** own numbers of clubs, the cups of the time, points for a win that were changed after a season, and the seasons 1970-71, 1977-78 and 1980-81 to the last byte. So no patch writes over them.
+- As with every change of the leagues and cups: make a new game exe and start a new game. A game that you saved before does not go on with the new exe.
+- Built on cm0102-core 3.9.
+
 ## 4.6
 The Time Machine has every season from 1965-66 to 2000-01, and a database of a later season starts in its real year.
 - **Time Machine: 13 new seasons, 1965-66 to 1969-70, 1971-72 to 1976-77, 1978-79 and 1979-80** (36 in all). The first two divisions of England, Italy, Spain, France, West Germany, Holland, Belgium, Portugal, Scotland, Greece, the Soviet Union, Yugoslavia, Czechoslovakia, East Germany and Hungary have the clubs that really played in them, with the names and the sizes of the time and two points for a win.

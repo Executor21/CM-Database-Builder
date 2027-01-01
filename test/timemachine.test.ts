@@ -80,7 +80,8 @@ test(`${Y}: the preview is what comes, no new problem, the exe has the bytes, Un
   // the tournaments that the game plays itself in the first months are not in the history already
   const rowsOfCup = (dir: string, cup: string) => { const nc = fs.readFileSync(path.join(dir, "nation_comp.dat")), nh = fs.readFileSync(path.join(dir, "nation_comp_history.dat")), l: number[] = []; let id = -1; for (let o = 0; o + 107 <= nc.length; o += 107) if (nc.toString("latin1", o + 4, o + 54).split("\0")[0] === cup) id = nc.readInt32LE(o); for (let i = 0; i + 26 <= nh.length; i += 26) if (nh.readInt32LE(i + 4) === id) l.push(nh.readUInt16LE(i + 8)); return l; };
   for (const cup of ["Asian Cup", "Olympic Games"]) { assert.ok(rowsOfCup(d, cup).length > (Y < 1969 ? 2 : 3), cup); assert.ok(rowsOfCup(d, cup).every(y => y < Y), cup); if (Y > 1977 && Y % 4 === 0) assert.ok(rowsOfCup(CLEAN!, cup).includes(Y), cup); }
-  if (Y === 1997 || Y === 1999) for (const cup of ["Copa America", "Confederations Cup"]) { assert.ok(rowsOfCup(d, cup).length > 3, cup); assert.ok(rowsOfCup(d, cup).every(y => y < Y), cup); }
+  // the game plays both after the start in these two years: the winners before the start stay, the one of the year itself goes
+  if (Y === 1997 || Y === 1999) { assert.deepEqual(rowsOfCup(d, "Confederations Cup").sort(), Y === 1997 ? [1992, 1995] : [1992, 1995, 1997]); assert.ok(rowsOfCup(d, "Copa America").length > 3); assert.ok(rowsOfCup(d, "Copa America").every(y => y < Y)); }
   // no club of the League counts as one of a lower division last season, and the other way round (the FA Cup counts them)
   const db = new Database(d), eng = SEASON.england.divisions.map((n: string) => db.comps.indexOf(r.competitions.find(x => x.from === n)?.to ?? n)); assert.ok(eng.every((x: number) => x >= 0));
   for (let c = 0; c < db.nDom; c++) assert.equal(eng.includes(db.cbuf.readInt32LE(c * 581 + 87)), eng.includes(db.cbuf.readInt32LE(c * 581 + 91)), db.clubNames[c]);
